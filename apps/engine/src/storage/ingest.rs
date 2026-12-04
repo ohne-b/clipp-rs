@@ -161,7 +161,11 @@ impl Library {
         let clip = self.detail(id)?;
         let target = checked(std::path::absolute(destination))?;
         let parent = target.parent().ok_or("Choose a destination file")?;
-        let extension = if clip.kind == "screenshot" { "png" } else { "mp4" };
+        let extension = if clip.kind == "screenshot" {
+            "png"
+        } else {
+            "mp4"
+        };
         if !target
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case(extension))

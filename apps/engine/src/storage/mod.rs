@@ -74,7 +74,7 @@ impl Library {
             ffmpeg,
             ffprobe,
         };
-        if let Err(error) = library.clean_screenshot_staging() {
+        if let Err(error) = library.recover_screenshot_staging() {
             eprintln!("Could not check unfinished screenshots: {error}");
         }
         Ok(library)

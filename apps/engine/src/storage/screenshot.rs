@@ -6,6 +6,7 @@ use super::{
 use clipp_protocol::Clip;
 use std::{
     fs::{self, File},
+    io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
     time::SystemTime,
 };
@@ -21,6 +22,17 @@ impl Library {
         staging: &Path,
         game: Option<String>,
     ) -> Result<(), String> {
+        let clip = self.journal_screenshot(staging, game)?;
+        checked(publish_new(staging, &clip.path))?;
+        self.try_thumbnail(&clip.id, &clip.path);
+        checked(
+            self.db
+                .execute("UPDATE clips SET ready=1 WHERE id=?1", [&clip.id]),
+        )?;
+        Ok(())
+    }
+
+    fn journal_screenshot(&self, staging: &Path, game: Option<String>) -> Result<Clip, String> {
         let id = staging
             .file_stem()
             .and_then(|id| id.to_str())
@@ -29,10 +41,17 @@ impl Library {
         if !valid_media_name(id, &filename) {
             return Err("Invalid screenshot filename".into());
         }
-        let file = checked(File::options().write(true).open(staging))?;
+        let mut file = checked(File::options().read(true).write(true).open(staging))?;
         let metadata = checked(file.metadata())?;
-        if metadata.len() == 0 {
-            return Err("No screenshot frame was captured".into());
+        let mut signature = [0; 8];
+        let mut end_chunk = [0; 12];
+        if file.read_exact(&mut signature).is_err()
+            || signature != *b"\x89PNG\r\n\x1a\n"
+            || file.seek(SeekFrom::End(-12)).is_err()
+            || file.read_exact(&mut end_chunk).is_err()
+            || end_chunk != *b"\0\0\0\0IEND\xae\x42\x60\x82"
+        {
+            return Err("No complete screenshot PNG was captured".into());
         }
         checked(file.sync_all())?;
         drop(file);
@@ -51,31 +70,34 @@ impl Library {
             game_icon: None,
         };
         self.insert(&clip, &filename, false, None)?;
-        checked(publish_new(staging, &clip.path))?;
-        self.try_thumbnail(id, &clip.path);
-        checked(
-            self.db
-                .execute("UPDATE clips SET ready=1 WHERE id=?1", [id]),
-        )?;
-        Ok(())
+        Ok(clip)
     }
 
-    pub(super) fn clean_screenshot_staging(&self) -> Result<(), String> {
-        // Only startup can remove an orphan while no capture worker holds the staging directory.
+    pub(super) fn recover_screenshot_staging(&self) -> Result<(), String> {
+        // Only startup scans before any capture worker can write a new stage.
         let media = self.managed_dir("media")?;
         for entry in checked(fs::read_dir(media))? {
             let entry = checked(entry)?;
             let name = entry.file_name();
-            if let Some(name) = name.to_str()
+            if checked(entry.file_type())?.is_file()
+                && let Some(name) = name.to_str()
                 && let Some(id) = name
                     .strip_suffix(".part")
                     .or_else(|| name.strip_suffix(".part.tmp"))
                 && id.starts_with("Screenshot-")
                 && valid_media_name(id, &format!("{id}.png"))
-                && (name.ends_with(".tmp") || !self.has_clip(id)?)
-                && let Err(error) = delete_managed(&entry.path())
             {
-                eprintln!("Could not clear unfinished screenshot {id}: {error}");
+                let result = if name.ends_with(".tmp") {
+                    checked(delete_managed(&entry.path()))
+                } else if !self.has_clip(id)? {
+                    // The PNG encoder atomically renames a complete frame to .part.
+                    self.journal_screenshot(&entry.path(), None).map(|_| ())
+                } else {
+                    Ok(())
+                };
+                if let Err(error) = result {
+                    eprintln!("Could not recover staged screenshot {id}: {error}");
+                }
             }
         }
         Ok(())
@@ -187,6 +209,18 @@ mod tests {
         assert_eq!(fs::read(export).unwrap(), original);
         assert_eq!(fs::read(video).unwrap(), b"existing replay");
         assert_eq!(library.list(false, 0, 10).unwrap().len(), 1);
+        let unindexed = stage(root);
+        let id = unindexed.file_stem().unwrap().to_str().unwrap();
+        fs::write(&unindexed, &original).unwrap();
+        assert!(library.detail(id).is_err());
+        drop(library);
+
+        let library = open();
+        library.recover().unwrap();
+        let recovered = library.detail(id).unwrap();
+        assert_eq!(fs::read(recovered.path).unwrap(), original);
+        assert!(recovered.thumbnail.unwrap().is_file());
+        assert!(!unindexed.exists());
     }
 
     #[test]
@@ -196,7 +230,7 @@ mod tests {
         let library = open();
         let path = dir.path().join("media/Screenshot-a.png");
         fs::write(path.with_extension("part"), b"complete staged image").unwrap();
-        let orphan = dir.path().join("media/Screenshot-b.part");
+        let orphan = dir.path().join("media/Screenshot-b.part.tmp");
         fs::write(&orphan, b"partial image").unwrap();
         library
             .db
