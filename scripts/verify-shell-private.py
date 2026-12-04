@@ -16,9 +16,18 @@ from qa.private_desktop import finish, private_desktop, spawn_private
 from qa.scoped_engine import ScopedEngine, sha, wait
 from qa.windows import u, window
 
+
+class MonitorInfo(c.Structure):
+    _fields_ = [("size", w.DWORD), ("monitor", w.RECT), ("work", w.RECT), ("flags", w.DWORD)]
+
+
 gdi = c.WinDLL("gdi32", use_last_error=True)
 u.GetClientRect.argtypes = [w.HWND, c.POINTER(w.RECT)]
 u.GetWindowRect.argtypes = [w.HWND, c.POINTER(w.RECT)]
+u.IsZoomed.argtypes = [w.HWND]
+u.MonitorFromWindow.argtypes = [w.HWND, w.DWORD]
+u.MonitorFromWindow.restype = w.HANDLE
+u.GetMonitorInfoW.argtypes = [w.HANDLE, c.POINTER(MonitorInfo)]
 u.SetWindowPos.argtypes = [w.HWND, w.HWND, c.c_int, c.c_int, c.c_int, c.c_int, w.UINT]
 u.ScreenToClient.argtypes = [w.HWND, c.POINTER(w.POINT)]
 u.ClientToScreen.argtypes = [w.HWND, c.POINTER(w.POINT)]
@@ -465,6 +474,40 @@ def test_player_transport(desktop, hwnd, clip, report, out):
     report["checks"].append("Player transport clears the native video at normal and minimum sizes")
 
 
+def test_fullscreen(desktop, hwnd, report):
+    def bounds():
+        frame = w.RECT()
+        assert u.GetWindowRect(hwnd, c.byref(frame))
+        return (frame.left, frame.top, frame.right, frame.bottom)
+
+    info = MonitorInfo(size=c.sizeof(MonitorInfo))
+    assert u.GetMonitorInfoW(u.MonitorFromWindow(hwnd, 2), c.byref(info))
+    monitor = (info.monitor.left, info.monitor.top, info.monitor.right, info.monitor.bottom)
+    surface = u.FindWindowExW(hwnd, None, "Static", "Clip playback")
+    assert surface
+    for maximized in (False, True):
+        if maximized:
+            assert u.PostMessageW(hwnd, 0x112, 0xF030, 0)  # SC_MAXIMIZE
+            wait(lambda: u.IsZoomed(hwnd))
+        before = bounds()
+        posted_click(desktop, hwnd, "Enter fullscreen")
+        wait(lambda: bounds() == monitor)
+        rows = wait_names(desktop, hwnd, "Exit fullscreen")
+        assert "Record session" not in {row["name"] for row in rows}
+        assert u.FindWindowExW(hwnd, None, "Static", "Clip playback") == surface
+        if maximized:
+            posted_click(desktop, hwnd, "Exit fullscreen")
+        else:
+            notify_focus(hwnd)
+            posted_click(desktop, hwnd, "Mute")
+            wait_names(desktop, hwnd, "Unmute")
+            for kind in ("press", "release"):
+                key_message(hwnd, 0x1B, kind)
+        wait(lambda: bounds() == before and bool(u.IsZoomed(hwnd)) == maximized)
+        wait_names(desktop, hwnd, "Enter fullscreen")
+    report["checks"].append("Fullscreen retains the video surface and restores normal placement on Escape and maximized placement on button exit")
+
+
 def test_playback_recovery(lab, desktop, hwnd, clip, report):
     path = Path(clip["path"]).resolve()
     assert path.is_relative_to(lab.root.resolve()), path
@@ -642,6 +685,7 @@ def exercise(lab, launch_on, tray_receiver, report, out, fixtures):
         except Exception as error:
             report["keyboard_inconclusive"] = repr(error)
             raise
+        test_fullscreen(launch_on, hwnd, report)
     finally:
         if hwnd:
             u.PostMessageW(hwnd, 0x10, 0, 0)
