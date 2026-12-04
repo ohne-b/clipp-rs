@@ -187,7 +187,7 @@ impl Player {
                     SWP_NOACTIVATE | SWP_NOZORDER,
                 )?;
             }
-            self.bounds = bounds;
+            let previous = std::mem::replace(&mut self.bounds, bounds);
             let rect = RECT {
                 left: 0,
                 top: 0,
@@ -195,6 +195,17 @@ impl Player {
                 bottom: height,
             };
             unsafe { self.engine.UpdateVideoStream(None, Some(&rect), None)? };
+            if self.visible {
+                // Windows clips the dashboard paint at the old child window until the video moves.
+                use slint::private_unstable_api::re_exports::{LogicalRect, WindowInner};
+                let [left, top, w, h] = previous.map(|px| px as f32 / scale);
+                let exposed = LogicalRect::new((left, top).into(), (w, h).into());
+                WindowInner::from_pub(ui.window())
+                    .window_adapter()
+                    .renderer()
+                    .mark_dirty_region(exposed.into());
+                ui.window().request_redraw();
+            }
         }
         Ok(())
     }
