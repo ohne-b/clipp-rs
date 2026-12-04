@@ -8,6 +8,15 @@ change that crosses both, start with the [architecture](architecture.md).
 Use Windows 11 x64, Rust 1.97.1 for MSVC, Visual Studio C++ Build Tools, and the
 Windows SDK. Run commands from the repository root.
 
+For dashboard development, run `python scripts/dev-dashboard.py`. It builds the
+native debug app and watches the dashboard, shared protocol and assets. After a
+successful edit it closes and reopens the dashboard on the same recorder. A
+compile error leaves the last working window open. Close the window to stop
+watching. Its library lives in `%LOCALAPPDATA%\clipp-rs-tests\dev-dashboard`.
+Use tray Quit to stop the development recorder before rebuilding it.
+
+Build and launch the packaged release with PowerShell.
+
 ```powershell
 .\scripts\build-release.ps1
 .\dist\clipp-rs\clipp-dashboard.exe

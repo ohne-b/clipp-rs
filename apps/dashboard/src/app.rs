@@ -76,6 +76,7 @@ pub(crate) fn run() -> Result<()> {
     }
     let _com = ComApartment::init()?;
     let ui = Dashboard::new()?;
+    ui.set_development(clipp_protocol::scope()? == "dev-dashboard");
     let _app = attach(&ui, clip)?;
     let mut instance = None;
     let mut marker = Some(marker);
