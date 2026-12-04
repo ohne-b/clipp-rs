@@ -200,8 +200,11 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         });
     });
     on!(on_seek, |app, ui, value| {
-        app.borrow_mut()
-            .with_player(&ui, |player| player.seek(value));
+        app.borrow_mut().with_player(&ui, |player| {
+            player.seek(value)?;
+            ui.set_play_position(value.clamp(0.0, 1.0));
+            Ok(())
+        });
     });
     on!(on_jump_mark, |app, ui| {
         app.borrow_mut().jump_mark(&ui);
