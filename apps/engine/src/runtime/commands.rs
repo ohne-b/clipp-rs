@@ -16,9 +16,13 @@ fn local_path(path: &Path) -> Result<()> {
 
 impl Engine {
     fn status(&self) -> Status {
+        let mut settings = self.settings.clone();
+        // The v1 dashboard rejects unknown fields inside settings but accepts new status fields.
+        let options = settings.recording_options.take().unwrap_or_default();
         Status {
             pid: std::process::id(),
-            settings: self.settings.clone(),
+            settings,
+            recording_options: Some(options),
             capture: self.capture.status(),
             jobs: self.media.pending_jobs(),
             library_revision: self.media.revision(),
@@ -26,7 +30,11 @@ impl Engine {
             update: self.updates.status(),
         }
     }
-    fn configure(&mut self, next: Settings) -> Result<()> {
+    fn configure(&mut self, mut next: Settings) -> Result<()> {
+        next.recording_options = next
+            .recording_options
+            .or(self.settings.recording_options)
+            .filter(|options| *options != Default::default());
         next.validate()?;
         tray::validate(
             &next.save_hotkey,

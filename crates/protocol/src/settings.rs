@@ -1,5 +1,25 @@
 use serde::{Deserialize, Serialize};
 
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, deny_unknown_fields)]
+pub struct RecordingOptions {
+    pub capture_cursor: bool,
+    pub system_volume: u8,
+    pub mic_volume: u8,
+    pub mono_mic: bool,
+}
+
+impl Default for RecordingOptions {
+    fn default() -> Self {
+        Self {
+            capture_cursor: true,
+            system_volume: 100,
+            mic_volume: 100,
+            mono_mic: false,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
@@ -12,6 +32,8 @@ pub struct Settings {
     pub encoder: String,
     pub desktop_audio: String,
     pub microphone: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recording_options: Option<RecordingOptions>,
     pub replay_enabled: bool,
     pub save_hotkey: String,
     pub session_hotkey: String,
@@ -29,6 +51,7 @@ impl Default for Settings {
             encoder: "auto".into(),
             desktop_audio: "default".into(),
             microphone: String::new(),
+            recording_options: None,
             replay_enabled: false,
             save_hotkey: "F8".into(),
             session_hotkey: "Alt+F7".into(),
@@ -39,6 +62,12 @@ impl Default for Settings {
 impl Settings {
     pub fn validate(&self) -> anyhow::Result<()> {
         use anyhow::ensure;
+        if let Some(options) = self.recording_options {
+            ensure!(
+                options.system_volume <= 100 && options.mic_volume <= 100,
+                "Recording levels must be between 0 and 100 percent"
+            );
+        }
         ensure!(
             (128..=3840).contains(&self.width)
                 && (128..=2160).contains(&self.height)
@@ -85,6 +114,24 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_settings_keep_unity_gain_and_native_cursor_behavior() {
+        let legacy: Settings = serde_json::from_str("{}").unwrap();
+        assert!(
+            serde_json::to_value(&legacy)
+                .unwrap()
+                .get("recording_options")
+                .is_none()
+        );
+        let options = legacy.recording_options.unwrap_or_default();
+        assert_eq!((options.system_volume, options.mic_volume), (100, 100));
+        assert!(options.capture_cursor && !options.mono_mic);
+
+        let invalid: Settings =
+            serde_json::from_str(r#"{"recording_options":{"mic_volume":101}}"#).unwrap();
+        assert!(invalid.validate().is_err());
+    }
 
     #[test]
     fn shortcut_defaults_preserve_saved_bindings() {

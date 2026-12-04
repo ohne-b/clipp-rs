@@ -1,6 +1,6 @@
-use crate::{Dashboard, Shortcuts};
+use crate::{Dashboard, Shortcuts, Store};
 use clipp_protocol::{Choice, Settings, Sources};
-use slint::{ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 const SIZES: [(u32, u32); 4] = [(1280, 720), (1920, 1080), (2560, 1440), (3840, 2160)];
 const FPS: [u32; 3] = [30, 60, 120];
@@ -35,6 +35,14 @@ pub(crate) fn populate_shortcuts(ui: &Dashboard, settings: &Settings, shortcuts:
 }
 
 pub(crate) fn populate(ui: &Dashboard, settings: &Settings, sources: &mut Sources) {
+    let store = ui.global::<Store>();
+    store.set_has_recording_options(settings.recording_options.is_some());
+    if let Some(options) = settings.recording_options {
+        store.set_capture_cursor(options.capture_cursor);
+        store.set_system_volume(options.system_volume.into());
+        store.set_mic_volume(options.mic_volume.into());
+        store.set_mono_mic(options.mono_mic);
+    }
     ui.set_capture_source(capture_source(&settings.target, &sources.targets).into());
     ui.set_source_is_window(settings.target.starts_with("window:"));
     ui.set_replay_duration(settings.replay_seconds as i32);
@@ -94,6 +102,13 @@ pub(crate) fn update_sources(
 }
 
 pub(crate) fn read(ui: &Dashboard, mut settings: Settings, sources: &Sources) -> Settings {
+    if let Some(options) = &mut settings.recording_options {
+        let store = ui.global::<Store>();
+        options.capture_cursor = store.get_capture_cursor();
+        options.system_volume = store.get_system_volume().round() as u8;
+        options.mic_volume = store.get_mic_volume().round() as u8;
+        options.mono_mic = store.get_mono_mic();
+    }
     (settings.width, settings.height) = choice(
         &SIZES,
         ui.get_size_index(),

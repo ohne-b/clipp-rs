@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, bail};
-use clipp_protocol::Choice;
+use clipp_protocol::{Choice, Settings};
 use cpal::{
     Device, FromSample, Sample, SampleFormat, SizedSample, Stream, StreamConfig,
     traits::{DeviceTrait, HostTrait, StreamTrait},
@@ -64,7 +64,13 @@ struct Packet {
     samples: Vec<Stereo>,
 }
 
-fn mix_packets(queue: &mut VecDeque<Packet>, start: u64, dst: &mut [Stereo]) {
+fn mix_packets(
+    queue: &mut VecDeque<Packet>,
+    start: u64,
+    dst: &mut [Stereo],
+    gain: f32,
+    mono: bool,
+) {
     let end = start + dst.len() as u64;
     let mut cursor = start;
     while let Some(p) = queue.front() {
@@ -76,9 +82,15 @@ fn mix_packets(queue: &mut VecDeque<Packet>, start: u64, dst: &mut [Stereo]) {
         let until = end.min(packet_end);
         for i in from..until {
             let frame = &mut dst[(i - start) as usize];
-            let sample = p.samples[(i - p.start) as usize];
-            frame[0] += sample[0];
-            frame[1] += sample[1];
+            let [left, right] = p.samples[(i - p.start) as usize];
+            if mono {
+                let center = (left + right) * 0.5 * gain;
+                frame[0] += center;
+                frame[1] += center;
+            } else {
+                frame[0] += left * gain;
+                frame[1] += right * gain;
+            }
         }
         cursor = cursor.max(until);
         if packet_end > end {
@@ -225,22 +237,35 @@ pub(super) struct Audio {
 }
 
 impl Audio {
-    pub fn start(
-        mut pipe: ChildStdin,
-        desktop: String,
-        mic: String,
-        origin: Instant,
-    ) -> Result<Self> {
+    pub fn start(mut pipe: ChildStdin, settings: &Settings, origin: Instant) -> Result<Self> {
         let stop = Arc::new(OnceLock::<Instant>::new());
         let failure = Arc::new(Mutex::new(None));
         let (ready, init) = mpsc::sync_channel(1);
         let done = stop.clone();
         let error = failure.clone();
+        let options = settings.recording_options.unwrap_or_default();
+        let sources = [
+            (
+                settings.desktop_audio.clone(),
+                true,
+                options.system_volume,
+                false,
+            ),
+            (
+                settings.microphone.clone(),
+                false,
+                options.mic_volume,
+                options.mono_mic,
+            ),
+        ];
         let worker = thread::spawn(move || {
-            let inputs = [(desktop, true), (mic, false)]
+            let inputs = sources
                 .into_iter()
-                .filter(|(name, _)| !name.is_empty())
-                .map(|(name, output)| Input::open(&name, output, origin, error.clone()))
+                .filter(|(name, ..)| !name.is_empty())
+                .map(|(name, output, volume, mono)| {
+                    let input = Input::open(&name, output, origin, error.clone())?;
+                    Ok((input, f32::from(volume) / 100.0, mono))
+                })
                 .collect::<Result<Vec<_>>>();
             let mut inputs = match inputs {
                 Ok(inputs) => {
@@ -268,12 +293,12 @@ impl Audio {
                     break;
                 }
                 let mut mix = [[0.0, 0.0]; BLOCK];
-                for input in &mut inputs {
+                for (input, gain, mono) in &mut inputs {
                     input.queue.extend(input.receiver.try_iter());
                     while input.queue.len() > 128 {
                         input.queue.pop_front();
                     }
-                    mix_packets(&mut input.queue, sample_index, &mut mix);
+                    mix_packets(&mut input.queue, sample_index, &mut mix, *gain, *mono);
                 }
                 for (frame, stereo) in bytes.chunks_exact_mut(4).zip(mix) {
                     for (ch, sample) in frame.chunks_exact_mut(2).zip(stereo) {
@@ -344,8 +369,8 @@ mod tests {
         ]);
         let mut a = [[0.; 2]; 3];
         let mut b = [[0.; 2]; 4];
-        mix_packets(&mut q, 0, &mut a);
-        mix_packets(&mut q, 3, &mut b);
+        mix_packets(&mut q, 0, &mut a, 1.0, false);
+        mix_packets(&mut q, 3, &mut b, 1.0, false);
         assert_eq!(a, [[0.5; 2]; 3]);
         assert_eq!(b, [[0.5; 2], [0.5; 2], [0.25; 2], [0.25; 2]]);
     }
@@ -362,11 +387,26 @@ mod tests {
             },
         ]);
         let mut a = [[0., 0.]; 4];
-        mix_packets(&mut q, 0, &mut a);
+        mix_packets(&mut q, 0, &mut a, 1.0, false);
         assert_eq!(a, [[0., 0.], [0., 0.], [1., 0.5], [1., 0.5]]);
         let mut b = [[0., 0.]; 4];
-        mix_packets(&mut q, 4, &mut b);
+        mix_packets(&mut q, 4, &mut b, 1.0, false);
         assert_eq!(b, [[1., 0.5], [0., 0.], [0., 0.], [0.5, 1.]]);
         assert!(q.is_empty());
+    }
+
+    #[test]
+    fn microphone_downmix_and_volume_preserve_system_stereo() {
+        let packets = |sample| {
+            VecDeque::from([Packet {
+                start: 0,
+                samples: vec![sample],
+            }])
+        };
+        let mut mix = [[0.0; 2]];
+        mix_packets(&mut packets([1.0, -0.5]), 0, &mut mix, 0.5, false);
+        mix_packets(&mut packets([0.0, 1.0]), 0, &mut mix, 0.25, true);
+        mix_packets(&mut packets([1.0, 1.0]), 0, &mut mix, 0.0, false);
+        assert_eq!(mix, [[0.625, -0.125]]);
     }
 }

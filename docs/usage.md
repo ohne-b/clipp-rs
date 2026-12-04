@@ -25,6 +25,12 @@ Choose **System audio** for a playback device and **Microphone** for an input.
 With both enabled, the MP4 contains one stereo mix. Set both to **Off** for a
 silent recording. Use **Refresh sources** after plugging in a device.
 
+Under **Audio mix**, adjust the system and microphone levels independently.
+At 100% a source keeps its original level. **Mono microphone** centers a
+stereo input by averaging its two channels. **Record mouse cursor** controls
+whether the pointer appears over the selected display or window. Select
+**Save settings** to apply these choices to replays and sessions.
+
 **Automatic** tries the available hardware encoders before falling back to
 software. Resolution, frame rate and bitrate apply to saved replays and sessions.
 Finish an active session before changing capture settings.

@@ -46,6 +46,8 @@ pub struct Sources {
 pub struct Status {
     pub pid: u32,
     pub settings: Settings,
+    #[serde(default)]
+    pub recording_options: Option<crate::RecordingOptions>,
     pub capture: Value,
     pub last_event: String,
     pub library_revision: u64,

@@ -88,6 +88,11 @@ export global Store {
     in-out property <int> system-index: 0;
     in property <[string]> mic-options: ["Off", "Default microphone"];
     in-out property <int> mic-index: 0;
+    in property <bool> has-recording-options;
+    in-out property <bool> capture-cursor: true;
+    in-out property <float> system-volume: 100;
+    in-out property <float> mic-volume: 100;
+    in-out property <bool> mono-mic;
     in-out property <int> fps-index: 0;
     in property <[string]> fps-options: ["30 FPS", "60 FPS", "120 FPS"];
     in-out property <int> size-index: 0;

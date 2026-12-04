@@ -1,4 +1,4 @@
-import { ProgressIndicator, ScrollView } from "std-widgets.slint";
+import { ProgressIndicator, ScrollView, Slider } from "std-widgets.slint";
 import { Theme } from "../shared/tokens.slint";
 import { Action } from "../shared/controls.slint";
 import { DropDown } from "../shared/dropdown.slint";
@@ -28,6 +28,20 @@ component SettingsGroup inherits Rectangle {
 component GroupLabel inherits Text {
     color: Theme.soft; font-size: 11px; font-weight: 600;
     height: 36px; vertical-alignment: center;
+}
+
+component RecordingLevel inherits HorizontalLayout {
+    in-out property <float> value <=> slider.value;
+    in property <string> label;
+    spacing: 10px;
+    slider := Slider {
+        minimum: 0; maximum: 100; step: 1;
+        horizontal-stretch: 1; accessible-label: root.label;
+    }
+    Text {
+        width: 40px; text: round(root.value) + "%"; color: Theme.ink;
+        horizontal-alignment: right; vertical-alignment: center; font-size: 12px;
+    }
 }
 
 component SettingSwitch inherits Action {
@@ -105,7 +119,20 @@ export component Settings inherits Rectangle {
                 SettingRow { label: "Frame rate"; DropDown { model: Store.fps-options; current-index <=> Store.fps-index; accessible-label: "Frame rate"; } }
                 SettingRow { label: "Encoder"; DropDown { model: ["Automatic", "Software", "NVIDIA NVENC", "Intel Quick Sync", "AMD AMF"]; current-index <=> Store.encoder-index; accessible-label: "Encoder"; } }
                 SettingRow { label: "Video bitrate"; DropDown { model: Store.quality-options; current-index <=> Store.quality-index; accessible-label: "Video bitrate"; } }
-                SettingRow { label: "Replay buffer"; last: true; DropDown { model: Store.buffer-options; current-index <=> Store.buffer-index; accessible-label: "Replay buffer"; } }
+                SettingRow { label: "Replay buffer"; last: !Store.has-recording-options; DropDown { model: Store.buffer-options; current-index <=> Store.buffer-index; accessible-label: "Replay buffer"; } }
+                if Store.has-recording-options: SettingRow {
+                    label: "Record mouse cursor"; last: true; control-width: 40px;
+                    SettingSwitch { label: "Record mouse cursor"; checked: Store.capture-cursor; clicked => { Store.capture-cursor = !self.checked; } }
+                }
+            }
+            if root.capture && Store.has-recording-options: GroupLabel { text: "AUDIO MIX"; }
+            if root.capture && Store.has-recording-options: SettingsGroup {
+                SettingRow { label: "System audio level"; RecordingLevel { label: "System audio level"; value <=> Store.system-volume; } }
+                SettingRow { label: "Microphone level"; RecordingLevel { label: "Microphone level"; value <=> Store.mic-volume; } }
+                SettingRow {
+                    label: "Mono microphone"; last: true; control-width: 40px;
+                    SettingSwitch { label: "Mono microphone"; checked: Store.mono-mic; clicked => { Store.mono-mic = !self.checked; } }
+                }
             }
             if root.about: GroupLabel { text: "ABOUT"; }
             if root.about: SettingsGroup {

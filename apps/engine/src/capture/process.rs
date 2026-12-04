@@ -91,6 +91,11 @@ impl Encoder {
                 &settings.bitrate_kbps.to_string(),
                 if sound { "1" } else { "0" },
                 &wall_us.to_string(),
+                &settings
+                    .recording_options
+                    .unwrap_or_default()
+                    .capture_cursor
+                    .to_string(),
             ])
             .stdin(Stdio::piped())
             .stderr(Stdio::piped())
@@ -138,8 +143,7 @@ impl Encoder {
         if sound {
             encoder.audio = Some(Audio::start(
                 encoder.child.stdin.take().unwrap(),
-                settings.desktop_audio.clone(),
-                settings.microphone.clone(),
+                settings,
                 origin,
             )?);
         }

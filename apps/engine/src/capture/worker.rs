@@ -183,7 +183,7 @@ fn forward_audio(
 }
 
 pub fn worker(args: &[OsString]) -> Result<()> {
-    ensure!(args.len() == 8, "Invalid capture worker arguments");
+    ensure!(args.len() == 9, "Invalid capture worker arguments");
     let a = args
         .iter()
         .map(|a| a.to_str().context("Invalid worker argument"))
@@ -223,11 +223,12 @@ pub fn worker(args: &[OsString]) -> Result<()> {
         _ => bail!("Invalid audio mode"),
     };
     let epoch = a[7].parse::<u128>()?;
+    let capture_cursor = a[8].parse::<bool>()?;
     // A hard WGC interval at the output rate can miss the next display refresh.
     let capture_fps = fps * 2;
     // H.264 drops alpha. Retain the premultiplied RGB so translucent surfaces fade to black.
     let graph = format!(
-        "gfxcapture={}:max_framerate={capture_fps}:width={width}:height={height}:resize_mode=scale_aspect:premultiplied=1{}",
+        "gfxcapture={}:capture_cursor={capture_cursor}:max_framerate={capture_fps}:width={width}:height={height}:resize_mode=scale_aspect:premultiplied=1{}",
         a[0],
         if matches!(a[1], "qsv" | "software" | "nvenc-nv12" | "amf-nv12") {
             ",hwdownload,format=bgra,scale=threads=4:in_range=pc:out_range=tv:out_color_matrix=bt709,format=nv12"

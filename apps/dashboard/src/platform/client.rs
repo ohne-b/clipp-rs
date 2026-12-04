@@ -215,7 +215,9 @@ fn same_status(old: &Status, new: &Status) -> bool {
 }
 
 fn status() -> Result<Status> {
-    Ok(serde_json::from_value(request(&Command::Status)?)?)
+    let mut status: Status = serde_json::from_value(request(&Command::Status)?)?;
+    status.settings.recording_options = status.recording_options;
+    Ok(status)
 }
 
 fn sources() -> Result<Sources> {
