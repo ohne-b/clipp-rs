@@ -10,7 +10,7 @@ use crate::{
     work::{Media, MediaJob},
 };
 use anyhow::{Result, ensure};
-use clipp_protocol::{Command, Settings};
+use clipp_protocol::{Command, DEFAULT_SCREENSHOT_HOTKEY, Settings};
 use std::{fs, path::PathBuf, sync::mpsc, time::Duration};
 
 pub(crate) enum Event {
@@ -19,6 +19,7 @@ pub(crate) enum Event {
     SaveAndBookmark,
     Toggle,
     Bookmark,
+    Screenshot,
     Quit,
     Notice(String),
     Updated(Box<Result<updates::Completion>>),
@@ -155,11 +156,21 @@ pub(crate) fn run() -> Result<()> {
         settings.replay_enabled = false;
         last = "Select the window again to resume capture".into();
     }
-    if let Err(e) = tray.bind(
-        &settings.save_hotkey,
-        &settings.session_hotkey,
-        &settings.bookmark_hotkey,
-    ) {
+    settings
+        .screenshot_hotkey
+        .get_or_insert_with(|| DEFAULT_SCREENSHOT_HOTKEY.to_owned());
+    if let Err(e) = tray.bind(&settings) {
+        // A newly introduced F7 binding must never block legacy recording shortcuts.
+        if settings
+            .screenshot_hotkey
+            .as_ref()
+            .is_some_and(|key| !key.is_empty())
+        {
+            let screenshot = settings.screenshot_hotkey.replace(String::new());
+            if tray.bind(&settings).is_err() {
+                settings.screenshot_hotkey = screenshot;
+            }
+        }
         last = format!("Shortcut error: {e}");
         tray.notify(&last);
     }
@@ -230,6 +241,7 @@ pub(crate) fn run() -> Result<()> {
                 let result = match action {
                     Event::Save => engine.command(save),
                     Event::Bookmark => engine.command(Command::Bookmark),
+                    Event::Screenshot => engine.command(Command::Screenshot),
                     Event::Toggle if state["recording"] == true => {
                         engine.command(Command::StopSession)
                     }

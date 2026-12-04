@@ -11,6 +11,15 @@ pub(crate) fn invoke(
     name: &str,
     timeout: Duration,
 ) -> Result<Vec<u8>, String> {
+    invoke_until(command, name, timeout, || false)
+}
+
+pub(crate) fn invoke_until(
+    command: &mut Command,
+    name: &str,
+    timeout: Duration,
+    completed: impl Fn() -> bool,
+) -> Result<Vec<u8>, String> {
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -27,15 +36,18 @@ pub(crate) fn invoke(
         let stderr = scope.spawn(move || read_limited(stderr, 4096));
         let deadline = Instant::now() + timeout;
         let status = (|| loop {
+            if completed() {
+                return Ok(None);
+            }
             if let Some(status) = child.try_wait().map_err(|error| error.to_string())? {
-                return Ok(status);
+                return Ok(Some(status));
             }
             if Instant::now() >= deadline {
                 return Err(format!("{name} exceeded its time limit"));
             }
             thread::sleep(Duration::from_millis(20));
         })();
-        if status.is_err() {
+        if !matches!(status, Ok(Some(_))) {
             let _ = child.kill();
             let _ = child.wait();
         }
@@ -47,12 +59,12 @@ pub(crate) fn invoke(
         if stdout.len() > STDOUT_LIMIT {
             return Err(format!("{name} exceeded its output limit"));
         }
-        if status.success() {
+        if status.is_none_or(|status| status.success()) {
             return Ok(stdout);
         }
         let stderr = String::from_utf8_lossy(&stderr);
         let reason = stderr.trim().chars().take(500).collect::<String>();
-        Err(format!("{name} exited with {status}. {reason}"))
+        Err(format!("{name} exited with {}. {reason}", status.unwrap()))
     })
 }
 

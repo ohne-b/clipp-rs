@@ -2,6 +2,7 @@ mod audio;
 pub(crate) mod games;
 mod process;
 mod recovery;
+pub(crate) mod screenshot;
 mod spool;
 mod windows;
 mod worker;

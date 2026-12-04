@@ -19,6 +19,7 @@ impl Engine {
         let mut settings = self.settings.clone();
         // The v1 dashboard rejects unknown fields inside settings but accepts new status fields.
         let options = settings.recording_options.take().unwrap_or_default();
+        let screenshot_hotkey = settings.screenshot_hotkey.take();
         Status {
             pid: std::process::id(),
             settings,
@@ -28,6 +29,7 @@ impl Engine {
             library_revision: self.media.revision(),
             last_event: self.last.clone(),
             update: self.updates.status(),
+            screenshot_hotkey,
         }
     }
     fn configure(&mut self, mut next: Settings) -> Result<()> {
@@ -35,11 +37,15 @@ impl Engine {
             .recording_options
             .or(self.settings.recording_options)
             .filter(|options| *options != Default::default());
+        next.screenshot_hotkey = next
+            .screenshot_hotkey
+            .or_else(|| self.settings.screenshot_hotkey.clone());
         next.validate()?;
         tray::validate(
             &next.save_hotkey,
             &next.session_hotkey,
             &next.bookmark_hotkey,
+            next.screenshot_hotkey.as_deref().unwrap_or_default(),
         )?;
         let mut old_capture = self.settings.clone();
         let options_changed = !old_capture
@@ -52,6 +58,9 @@ impl Engine {
         old_capture
             .bookmark_hotkey
             .clone_from(&next.bookmark_hotkey);
+        old_capture
+            .screenshot_hotkey
+            .clone_from(&next.screenshot_hotkey);
         let status = self.capture.status();
         let recording = status["recording"].as_bool().unwrap_or(false);
         let active = status["active"].as_bool().unwrap_or(false);
@@ -60,11 +69,7 @@ impl Engine {
             !restart || !recording,
             "Stop the current session before changing capture settings"
         );
-        self.tray.bind(
-            &next.save_hotkey,
-            &next.session_hotkey,
-            &next.bookmark_hotkey,
-        )?;
+        self.tray.bind(&next)?;
         let apply = (|| -> Result<()> {
             if restart {
                 if active {
@@ -78,11 +83,7 @@ impl Engine {
             store_settings(&self.root, &next)
         })();
         if let Err(e) = apply {
-            let _ = self.tray.bind(
-                &self.settings.save_hotkey,
-                &self.settings.session_hotkey,
-                &self.settings.bookmark_hotkey,
-            );
+            let _ = self.tray.bind(&self.settings);
             if restart {
                 let _ = self.capture.stop_input();
                 self.collect();
@@ -122,6 +123,10 @@ impl Engine {
             Command::Bookmark => {
                 self.capture.bookmark()?;
                 self.last = "Session bookmarked".into();
+            }
+            Command::Screenshot => {
+                self.media.screenshot(&self.root, &self.settings.target)?;
+                self.last = "Taking screenshot".into();
             }
             Command::StartSession => {
                 let started = self.capture.status()["active"] != true;

@@ -66,10 +66,13 @@ impl Library {
         for entry in checked(fs::read_dir(media))? {
             let entry = checked(entry)?;
             let name = entry.file_name();
-            if let Some(id) = name.to_str().and_then(|name| name.strip_suffix(".part"))
+            if let Some(name) = name.to_str()
+                && let Some(id) = name
+                    .strip_suffix(".part")
+                    .or_else(|| name.strip_suffix(".part.tmp"))
                 && id.starts_with("Screenshot-")
                 && valid_media_name(id, &format!("{id}.png"))
-                && !self.has_clip(id)?
+                && (name.ends_with(".tmp") || !self.has_clip(id)?)
                 && let Err(error) = delete_managed(&entry.path())
             {
                 eprintln!("Could not clear unfinished screenshot {id}: {error}");

@@ -18,8 +18,8 @@ const NOTICE: u32 = WM_APP + 13;
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
-// Win32 registration slots for replay, session, bookmark, and the shared shortcut.
-type Keys = [Option<(u32, u32)>; 4];
+// Win32 registration slots for replay, session, bookmark, shared replay/bookmark and screenshots.
+type Keys = [Option<(u32, u32)>; 5];
 
 fn chord(s: &str) -> Result<Option<(u32, u32)>> {
     if s.trim().is_empty() {
@@ -59,16 +59,25 @@ fn chord(s: &str) -> Result<Option<(u32, u32)>> {
     }
     Ok(Some((mods, key.context("Shortcut needs a key")?)))
 }
-pub fn validate(save: &str, session: &str, bookmark: &str) -> Result<Keys> {
-    let (save, session, bookmark) = (chord(save)?, chord(session)?, chord(bookmark)?);
+pub fn validate(save: &str, session: &str, bookmark: &str, screenshot: &str) -> Result<Keys> {
+    let (save, session, bookmark, screenshot) = (
+        chord(save)?,
+        chord(session)?,
+        chord(bookmark)?,
+        chord(screenshot)?,
+    );
     ensure!(
         session.is_none() || (session != save && session != bookmark),
         "Choose a separate shortcut for starting and stopping a session"
     );
+    ensure!(
+        screenshot.is_none() || ![save, session, bookmark].contains(&screenshot),
+        "Choose a separate screenshot shortcut"
+    );
     if save.is_some() && save == bookmark {
-        Ok([None, session, None, save])
+        Ok([None, session, None, save, screenshot])
     } else {
-        Ok([save, session, bookmark, None])
+        Ok([save, session, bookmark, None, screenshot])
     }
 }
 fn register(hwnd: HWND, keys: Keys) -> Result<()> {
@@ -86,6 +95,7 @@ fn register(hwnd: HWND, keys: Keys) -> Result<()> {
                 "session",
                 "bookmark",
                 "shared replay and bookmark",
+                "screenshot",
             ][i];
             bail!("The {action} shortcut is already in use")
         }
@@ -99,8 +109,13 @@ pub struct Tray {
     notices: SyncSender<String>,
 }
 impl Tray {
-    pub fn bind(&self, a: &str, b: &str, c: &str) -> Result<()> {
-        let keys = validate(a, b, c)?;
+    pub fn bind(&self, settings: &clipp_protocol::Settings) -> Result<()> {
+        let keys = validate(
+            &settings.save_hotkey,
+            &settings.session_hotkey,
+            &settings.bookmark_hotkey,
+            settings.screenshot_hotkey.as_deref().unwrap_or_default(),
+        )?;
         let (tx, rx) = mpsc::sync_channel(1);
         self.binding.try_send((keys, tx))?;
         ensure!(
@@ -268,6 +283,7 @@ pub fn spawn(events: SyncSender<Event>) -> Result<Tray> {
                         2 => 3,
                         3 => 5,
                         4 => 6,
+                        5 => 7,
                         _ => 0,
                     },
                     WM_COMMAND => msg.wParam as u32 & 0xffff,
@@ -279,6 +295,7 @@ pub fn spawn(events: SyncSender<Event>) -> Result<Tray> {
                             (2, "Save replay"),
                             (3, "Start / stop session"),
                             (5, "Bookmark session"),
+                            (7, "Take screenshot"),
                             (4, "Quit clipp-rs"),
                         ] {
                             AppendMenuW(menu, MF_STRING, id, wide(s).as_ptr());
@@ -326,6 +343,9 @@ pub fn spawn(events: SyncSender<Event>) -> Result<Tray> {
                     6 => {
                         let _ = events.try_send(Event::SaveAndBookmark);
                     }
+                    7 => {
+                        let _ = events.try_send(Event::Screenshot);
+                    }
                     4 => {
                         let _ = events.try_send(Event::Quit);
                     }
@@ -352,11 +372,13 @@ mod tests {
             chord("Ctrl+Alt+F8").unwrap(),
             Some((MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 119))
         );
-        assert!(validate("F8", "f8", "").is_err());
-        assert!(validate("", "alt+f7", "F7 + ALT").is_err());
-        assert!(validate("F8", "f8", "F8").is_err());
+        assert!(validate("F8", "f8", "", "").is_err());
+        assert!(validate("", "alt+f7", "F7 + ALT", "").is_err());
+        assert!(validate("F8", "f8", "F8", "").is_err());
+        assert!(validate("f7", "", "", "F7").is_err());
+        assert!(validate("F8", "Alt+F7", "F8", "f8").is_err());
         assert!(chord("Ctrl+Shift").is_err());
-        assert_eq!(validate("", "", "").unwrap(), Keys::default());
+        assert_eq!(validate("", "", "", "").unwrap(), Keys::default());
     }
 
     #[test]
@@ -364,20 +386,20 @@ mod tests {
         let f8 = chord("F8").unwrap();
         let session = chord("Alt+F7").unwrap();
         assert_eq!(
-            validate("F8", "Alt+F7", " f8 ").unwrap(),
-            [None, session, None, f8]
+            validate("F8", "Alt+F7", " f8 ", "F7").unwrap(),
+            [None, session, None, f8, chord("F7").unwrap()]
         );
         assert_eq!(
-            validate("F8", "", "Alt+F7").unwrap(),
-            [f8, None, session, None]
+            validate("F8", "", "Alt+F7", "").unwrap(),
+            [f8, None, session, None, None]
         );
         assert_eq!(
-            validate("", "Alt+F7", "F8").unwrap(),
-            [None, session, f8, None]
+            validate("", "Alt+F7", "F8", "").unwrap(),
+            [None, session, f8, None, None]
         );
         assert_eq!(
-            validate("F8", "Alt+F7", "").unwrap(),
-            [f8, session, None, None]
+            validate("F8", "Alt+F7", "", "").unwrap(),
+            [f8, session, None, None, None]
         );
     }
 }

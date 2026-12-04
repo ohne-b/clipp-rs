@@ -1,9 +1,15 @@
-use crate::{ipc::Reply, runtime::Event, storage::Library};
+use crate::{
+    capture::{games, screenshot},
+    ipc::Reply,
+    media_process::media_dir,
+    runtime::Event,
+    storage::{Library, screenshot::stage},
+};
 use anyhow::{Result, bail};
 use clipp_protocol::Command;
 use serde_json::Value;
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
@@ -15,6 +21,7 @@ use std::{
 pub(crate) enum MediaJob {
     Command(Command),
     Recording(PathBuf, String),
+    Screenshot { path: PathBuf, game: Option<String> },
     Scan,
     Flush(mpsc::Sender<()>),
 }
@@ -24,6 +31,8 @@ pub(crate) struct Media {
     revision: Arc<AtomicU64>,
     rescan: Arc<AtomicBool>,
     thread: thread::JoinHandle<()>,
+    events: SyncSender<Event>,
+    screenshot: Option<thread::JoinHandle<()>>,
 }
 impl Media {
     pub(crate) fn new(library: Library, events: SyncSender<Event>) -> Result<Self> {
@@ -32,6 +41,7 @@ impl Media {
         let revision = Arc::new(AtomicU64::new(1));
         let rescan = Arc::new(AtomicBool::new(true));
         let (n, rev, scan) = (count.clone(), revision.clone(), rescan.clone());
+        let notices = events.clone();
         let thread = thread::Builder::new()
             .name("library".into())
             .spawn(move || {
@@ -58,6 +68,9 @@ impl Media {
                                 p.file_name().unwrap_or_default().to_string_lossy()
                             )
                         }),
+                        MediaJob::Screenshot { path, game } => library
+                            .save_screenshot(&path, game)
+                            .map(|_| "Saved screenshot".into()),
                         MediaJob::Command(Command::Import { path }) => {
                             library.import(&path).map(|added| {
                                 if added {
@@ -77,7 +90,7 @@ impl Media {
                             library.purge(&id).map(|_| "Deleted from Trash".into())
                         }
                         MediaJob::Command(Command::Restore { id }) => {
-                            library.restore(&id).map(|_| "Clip restored".into())
+                            library.restore(&id).map(|_| "Restored from Trash".into())
                         }
                         _ => unreachable!(),
                     };
@@ -93,7 +106,57 @@ impl Media {
             revision,
             rescan,
             thread,
+            events: notices,
+            screenshot: None,
         })
+    }
+    pub(crate) fn screenshot(&mut self, root: &Path, target: &str) -> Result<()> {
+        if self
+            .screenshot
+            .as_ref()
+            .is_some_and(|job| !job.is_finished())
+        {
+            bail!("A screenshot is already being captured");
+        }
+        self.finish_screenshot();
+        let selector = screenshot::selector(target)?;
+        let executable = games::executable(&selector);
+        let root = root.to_owned();
+        let path = stage(&root);
+        let ffmpeg = media_dir()?.join("ffmpeg.exe");
+        let tx = self.tx.clone();
+        let events = self.events.clone();
+        let count = self.count.clone();
+        self.count.fetch_add(1, Ordering::Relaxed);
+        let job = thread::Builder::new()
+            .name("screenshot".into())
+            .spawn(move || {
+                let result = screenshot::take(&ffmpeg, &selector, &path).and_then(|_| {
+                    let game = executable
+                        .as_deref()
+                        .and_then(|exe| games::recognize(&root, exe));
+                    tx.send(MediaJob::Screenshot { path, game })
+                        .map_err(|error| error.to_string())
+                });
+                if let Err(error) = result {
+                    count.fetch_sub(1, Ordering::Release);
+                    let _ = events.try_send(Event::Notice(format!("Screenshot error: {error}")));
+                }
+            });
+        match job {
+            Ok(job) => self.screenshot = Some(job),
+            Err(error) => {
+                self.count.fetch_sub(1, Ordering::Release);
+                return Err(error.into());
+            }
+        }
+        Ok(())
+    }
+
+    fn finish_screenshot(&mut self) {
+        if let Some(job) = self.screenshot.take() {
+            let _ = job.join();
+        }
     }
     pub(crate) fn enqueue(&self, job: MediaJob) -> Result<()> {
         self.count.fetch_add(1, Ordering::Relaxed);
@@ -116,11 +179,13 @@ impl Media {
         let _ = self.tx.try_send(MediaJob::Scan);
     }
 
-    pub(crate) fn finish(self) {
+    pub(crate) fn finish(mut self) {
+        self.finish_screenshot();
         drop(self.tx);
         let _ = self.thread.join();
     }
-    pub(crate) fn flush(&self) -> Result<()> {
+    pub(crate) fn flush(&mut self) -> Result<()> {
+        self.finish_screenshot();
         let (done, drained) = mpsc::channel();
         self.tx
             .send(MediaJob::Flush(done))

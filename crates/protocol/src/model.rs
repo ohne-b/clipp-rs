@@ -54,6 +54,8 @@ pub struct Status {
     pub jobs: u32,
     #[serde(default)]
     pub update: UpdateStatus,
+    #[serde(default)]
+    pub screenshot_hotkey: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -130,6 +132,7 @@ pub enum Command {
     StartSession,
     StopSession,
     Bookmark,
+    Screenshot,
     Purge {
         id: String,
     },

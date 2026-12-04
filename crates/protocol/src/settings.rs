@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+pub const DEFAULT_SCREENSHOT_HOTKEY: &str = "F7";
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
 pub struct RecordingOptions {
@@ -49,6 +51,8 @@ pub struct Settings {
     pub save_hotkey: String,
     pub session_hotkey: String,
     pub bookmark_hotkey: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub screenshot_hotkey: Option<String>,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -67,6 +71,7 @@ impl Default for Settings {
             save_hotkey: "F8".into(),
             session_hotkey: "Alt+F7".into(),
             bookmark_hotkey: "F8".into(),
+            screenshot_hotkey: None,
         }
     }
 }
@@ -112,6 +117,7 @@ impl Settings {
             &self.save_hotkey,
             &self.session_hotkey,
             &self.bookmark_hotkey,
+            self.screenshot_hotkey.as_deref().unwrap_or_default(),
         ] {
             ensure!(
                 s.len() <= 1024 && !s.contains('\0'),
@@ -160,6 +166,14 @@ mod tests {
         assert_eq!(defaults.save_hotkey, "F8");
         assert_eq!(defaults.session_hotkey, "Alt+F7");
         assert_eq!(defaults.bookmark_hotkey, "F8");
+        assert!(defaults.screenshot_hotkey.is_none());
+        assert!(
+            !serde_json::to_value(&defaults)
+                .unwrap()
+                .as_object()
+                .unwrap()
+                .contains_key("screenshot_hotkey")
+        );
 
         let saved: Settings = serde_json::from_str(
             r#"{"save_hotkey":"Ctrl+Alt+F8","session_hotkey":"Win+S","bookmark_hotkey":""}"#,
@@ -168,6 +182,8 @@ mod tests {
         assert_eq!(saved.save_hotkey, "Ctrl+Alt+F8");
         assert_eq!(saved.session_hotkey, "Win+S");
         assert!(saved.bookmark_hotkey.is_empty());
+        let disabled: Settings = serde_json::from_str(r#"{"screenshot_hotkey":""}"#).unwrap();
+        assert_eq!(disabled.screenshot_hotkey.as_deref(), Some(""));
     }
 
     #[test]

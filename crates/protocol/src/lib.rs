@@ -8,7 +8,7 @@ pub use model::{
     Choice, Clip, Command, GAME_PAGE_SIZE, Page, Sources, Status, UpdatePhase, UpdateStatus,
 };
 pub use pipe::{request, scope, serve};
-pub use settings::{RecordingOptions, Settings};
+pub use settings::{DEFAULT_SCREENSHOT_HOTKEY, RecordingOptions, Settings};
 
 pub const MAX_FRAME: usize = 256 * 1024;
 pub const VERSION: u16 = 1;
