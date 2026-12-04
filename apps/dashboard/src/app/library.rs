@@ -29,12 +29,14 @@ impl App {
             self.browse.number = page.number;
             self.remember_browse();
             self.page = page;
+            ui.set_library_filtered(!self.browse.query.is_empty() || self.browse.kind_index != 0);
             ui.set_library_ready(true);
             library::render_page(ui, &self.page);
         }
     }
 
     pub(super) fn browse_current(&mut self, ui: &Dashboard, number: u32) {
+        self.search_timer.stop();
         let view = ui.get_page();
         if view == SETTINGS {
             return;

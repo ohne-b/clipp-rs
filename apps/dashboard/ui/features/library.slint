@@ -121,6 +121,7 @@ export component Library inherits Rectangle {
             clip-search := SearchField {
                 value <=> Store.search;
                 edited(query) => { root.search-changed(query); }
+                cleared => { root.browse-current(); }
             }
             if Store.page != 1: DropDown {
                 width: 108px; height: 32px;
@@ -187,13 +188,25 @@ export component Library inherits Rectangle {
                         }
                     }
                     Text {
-                        text: !Store.library-ready ? (Store.connecting || Store.connected ? "Loading library…" : "Library unavailable") : Store.search != "" || Store.kind-index != 0 ? "No matching clips" : Store.page == 0 ? "No clips yet" : Store.page == 1 ? "No sessions yet" : "Trash is empty";
+                        text: !Store.library-ready ? (Store.connecting || Store.connected ? "Loading library…" : "Library unavailable") : Store.library-filtered ? "No matching clips" : Store.page == 0 ? "No clips yet" : Store.page == 1 ? "No sessions yet" : "Trash is empty";
                         color: Theme.ink;
                         font-size: 16px;
                         font-weight: 600;
                         horizontal-alignment: center;
                     }
-                    if Store.library-ready && Store.search == "" && Store.kind-index == 0 && Store.page == 0: Text {
+                    if Store.library-ready && Store.library-filtered: HorizontalLayout {
+                        alignment: center;
+                        Action {
+                            label: "Reset filters";
+                            clicked => {
+                                Store.search = "";
+                                Store.kind-index = 0;
+                                clip-search.focus();
+                                root.browse-current();
+                            }
+                        }
+                    }
+                    if Store.library-ready && !Store.library-filtered && Store.page == 0: Text {
                         text: "Start a recording or save a replay.";
                         color: Theme.soft;
                         font-size: 12px;

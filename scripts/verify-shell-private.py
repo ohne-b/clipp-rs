@@ -301,29 +301,79 @@ def dismiss_notice(desktop, hwnd):
         wait(lambda: not any(row["name"] == "Dismiss message" for row in inspect(desktop, hwnd)), 6)
 
 
-def test_search(lab, desktop, hwnd, titles, clip, report):
+def test_search(lab, desktop, hwnd, titles, clip, report, out):
     query = "x" if all("x" not in name.casefold() for name in titles) else lab.scope.replace("-", "")
-    def exercise():
-        posted_click(desktop, hwnd, "Search library")
-        wait_names(desktop, hwnd, "Search clips", *titles)
+
+    def type_query():
         for character in query:
             vk = ord(character.upper())
             key_message(hwnd, vk, "press")
             time.sleep(.025)
             key_message(hwnd, vk, "release")
-        wait_names(desktop, hwnd, "No matching clips")
-        for _ in query:
-            key_message(hwnd, 0x08, "press")
-            key_message(hwnd, 0x08, "release")
-        wait_names(desktop, hwnd, *titles, "3 clips")
+        wait_names(desktop, hwnd, "No matching clips", "Clear search", "Reset filters")
+
+    def no_actions(*names):
+        rows = wait_names(desktop, hwnd, *names)
+        assert {"Clear search", "Reset filters"}.isdisjoint(row["name"] for row in rows)
+        return rows
+
+    def caption_search():
+        posted_click(desktop, hwnd, "Search library")
+        no_actions("Search clips", *titles, "3 clips")
+        type_query()
+
+    def select(label, value):
+        posted_click(desktop, hwnd, label, ".ComboBox")
+        rows = wait_names(desktop, hwnd, value)
+        click_bounds(hwnd, next(row["bounds"] for row in rows
+                                if row["name"] == value and row["kind"].endswith(".ListItem")))
+
+    def order(rows):
+        positions = {row["name"]: (row["bounds"][1], row["bounds"][0])
+                     for row in rows if row["name"] in titles and row["kind"].endswith(".Button")}
+        return sorted(titles, key=positions.__getitem__)
 
     posted_click(desktop, hwnd, "Capture source")
     wait_names(desktop, hwnd, "Capture settings")
-    exercise()
+    caption_search()
+    posted_click(desktop, hwnd, "Clear search")
+    newest = order(no_actions(*titles, "3 clips"))
+    type_query()  # Clearing puts typing focus back in the field.
+    for vk in (0x09, 0x0D):
+        key_message(hwnd, vk, "press")
+        key_message(hwnd, vk, "release")
+    no_actions(*titles, "3 clips")
+
     inspect(desktop, hwnd, clip["title"])
     wait_names(desktop, hwnd, "Mute")
-    exercise()
-    report["checks"].append("Caption Search returned to All clips and accepted and cleared posted text from Settings and from playback")
+    caption_search()
+    inspect(desktop, hwnd, "Reset filters")
+    no_actions(*titles, "3 clips")
+    select("Clip sort order", "Oldest first")
+    assert order(wait_names(desktop, hwnd, *titles, "3 clips")) == newest[::-1]
+    select("Filter clip type", "Replays")
+    wait_names(desktop, hwnd, "No matching clips", "Reset filters")
+    posted_click(desktop, hwnd, "Search clips", ".Edit")
+    type_query()
+    report["images"].append(capture(hwnd, out / "search-no-matches.png"))
+    posted_click(desktop, hwnd, "Clear search")
+    rows = wait_names(desktop, hwnd, "No matching clips", "Reset filters")
+    assert "Clear search" not in {row["name"] for row in rows}
+    type_query()
+    inspect(desktop, hwnd, "Reset filters")
+    assert order(no_actions(*titles, "3 clips")) == newest[::-1]
+
+    inspect(desktop, hwnd, "Sessions")
+    no_actions("No sessions yet")
+    posted_click(desktop, hwnd, "Search clips", ".Edit")
+    type_query()
+    inspect(desktop, hwnd, "Reset filters")
+    no_actions("No sessions yet")
+    inspect(desktop, hwnd, "All clips")
+    assert order(no_actions(*titles, "3 clips")) == newest[::-1]
+    select("Clip sort order", "Newest first")
+    assert order(no_actions(*titles, "3 clips")) == newest
+    report["checks"].append("Caption Search from Settings and playback, pointer and keyboard clear with focus restored, and Reset filters preserving sort order and the active library view")
 
 
 def hold_keys(desktop, hwnd, report):
@@ -443,7 +493,7 @@ def exercise(lab, launch_on, tray_receiver, report, out, fixtures):
         test_caption(lab, launch_on, hwnd, titles[0], report, out)
         test_sidebar(launch_on, hwnd, titles[0], report)
         test_type_filter(launch_on, hwnd, titles, report, out)
-        test_search(lab, launch_on, hwnd, titles, play_clip, report)
+        test_search(lab, launch_on, hwnd, titles, play_clip, report, out)
 
         inspect(launch_on, hwnd, "Sessions")
         wait_names(launch_on, hwnd, "No sessions yet")
