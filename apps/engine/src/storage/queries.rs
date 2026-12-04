@@ -56,16 +56,14 @@ impl Library {
             ))?;
             checked(found.collect())?
         };
+        let games = self.game_names(trashed, "")?;
         checked(tx.commit())?;
         Ok(clipp_protocol::Page {
-        let games = self.game_names(trashed, "")?;
             clips,
             total: total as u64,
+            games,
         })
     }
-            games,
-    pub fn detail(&self, id: &str) -> Result<Clip, String> {
-        checked(
 
     pub fn game_names(&self, trashed: bool, after: &str) -> Result<Vec<String>, String> {
         if after.len() > 256 {
@@ -86,6 +84,8 @@ impl Library {
         ))?;
         checked(rows.collect())
     }
+    pub fn detail(&self, id: &str) -> Result<Clip, String> {
+        checked(
             self.db
                 .query_row(
                     &format!("SELECT {COLUMNS} FROM clips WHERE id=?1 AND ready=1 AND trashed<2"),
@@ -123,10 +123,10 @@ impl Library {
             bytes: get_u64(row, 6)?,
             trashed: row.get::<_, i64>(7)? != 0,
             bookmarks_ms,
-        })
-    }
             game: row.get(8)?,
             game_icon: None,
+        })
+    }
 }
 
 #[derive(Deserialize)]

@@ -61,8 +61,8 @@ impl Library {
                 ))?;
             }
         }
-        checked(db.execute(
         checked(db.execute("CREATE INDEX IF NOT EXISTS clips_game ON clips (trashed, game, created_ms, id) WHERE ready=1 AND game IS NOT NULL", []))?;
+        checked(db.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS clips_import_digest ON clips (source_sha256)
              WHERE source_sha256 IS NOT NULL",
             [],
@@ -171,10 +171,10 @@ impl Library {
                 checked(i64::try_from(clip.bytes))?,
                 ready,
                 digest,
+                clip.game,
             ],
         ))?;
         Ok(())
-                clip.game,
     }
 
     fn has_clip(&self, id: &str) -> Result<bool, String> {
