@@ -1,5 +1,5 @@
 use super::App;
-use crate::{Dashboard, SettingsSection, UpdateAction, UpdateView, platform::client::Job};
+use crate::{Dashboard, UpdateAction, UpdateView, platform::client::Job};
 use anyhow::{Context, Result, bail, ensure};
 use clipp_protocol::{Command, UpdatePhase, UpdateStatus};
 use std::path::{Component, Path, PathBuf, Prefix};
@@ -14,9 +14,6 @@ impl App {
             self.executable.as_deref(),
             self.registered_directory.as_deref(),
         );
-        if !self.update.installed && ui.get_settings_section() == SettingsSection::Updates {
-            ui.set_settings_section(SettingsSection::Capture);
-        }
         ui.set_update(update_view(&self.update));
         self.show_update_preferences(ui);
         if !std::mem::replace(&mut self.checked_on_launch, true) && check_on_launch(&self.update) {
@@ -114,7 +111,11 @@ pub(super) fn for_dashboard(
             .map(Path::to_path_buf)
     });
     status.installed = status.install_dir.is_some();
-    status
+    if status.installed {
+        status
+    } else {
+        UpdateStatus::default()
+    }
 }
 
 fn setup_path(canonical: &Path) -> Result<PathBuf> {
@@ -146,6 +147,7 @@ pub(super) fn update_view(status: &UpdateStatus) -> UpdateView {
     );
     let version = status.version.as_deref();
     let label = match status.phase {
+        Phase::Idle if !status.installed => "Portable build · update manually".into(),
         Phase::Idle if !status.can_install => "Update checking is unavailable".into(),
         Phase::Idle => "Ready to check for updates".into(),
         Phase::Checking => "Checking for updates…".into(),

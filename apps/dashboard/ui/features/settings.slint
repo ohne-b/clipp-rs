@@ -48,6 +48,9 @@ component SettingSwitch inherits Action {
 export component Settings inherits Rectangle {
     callback visit-settings(SettingsSection);
     callback show-about;
+    callback open-repository;
+    callback open-notices;
+    callback release-notes;
     callback check-for-updates;
     callback set-auto-check(bool);
     callback set-prereleases(bool);
@@ -56,6 +59,7 @@ export component Settings inherits Rectangle {
 
     private property <bool> capture: Store.settings-section == SettingsSection.capture;
     private property <bool> updates: Store.settings-section == SettingsSection.updates;
+    private property <bool> about: Store.settings-section == SettingsSection.about;
     private property <bool> update-enabled: Store.connected && Store.update.enabled && !Store.update-pending;
 
     sidebar := Rectangle {
@@ -68,14 +72,15 @@ export component Settings inherits Rectangle {
                 quiet: true; selected: root.capture; symbol: @image-url("../../../../assets/icons/device-desktop.svg");
                 clicked => { root.visit-settings(SettingsSection.capture); }
             }
-            if Store.update.installed: Action {
+            Action {
                 label: "Updates & installation"; display-text: "Updates"; height: 38px; horizontal-stretch: 1; align-left: true;
                 quiet: true; selected: root.updates; symbol: @image-url("../../../../assets/icons/download.svg");
                 clicked => { root.visit-settings(SettingsSection.updates); }
             }
             Action {
                 label: "About clipp-rs"; display-text: "About"; height: 38px; horizontal-stretch: 1; align-left: true;
-                quiet: true; symbol: @image-url("../../../../assets/icons/info-circle.svg"); clicked => { root.show-about(); }
+                quiet: true; selected: root.about; symbol: @image-url("../../../../assets/icons/info-circle.svg");
+                clicked => { root.visit-settings(SettingsSection.about); }
             }
         }
     }
@@ -102,7 +107,13 @@ export component Settings inherits Rectangle {
                 SettingRow { label: "Video bitrate"; DropDown { model: Store.quality-options; current-index <=> Store.quality-index; accessible-label: "Video bitrate"; } }
                 SettingRow { label: "Replay buffer"; last: true; DropDown { model: Store.buffer-options; current-index <=> Store.buffer-index; accessible-label: "Replay buffer"; } }
             }
-            if root.updates: GroupLabel { text: "Updates"; }
+            if root.about: GroupLabel { text: "ABOUT"; }
+            if root.about: SettingsGroup {
+                SettingRow { label: "clipp-rs - " + Store.app-version; control-width: source.preferred-width; source := Action { label: "Source"; quiet: true; clicked => { root.open-repository(); } } }
+                SettingRow { label: "Artwork and typeface"; control-width: credits.preferred-width; credits := Action { label: "Credits"; quiet: true; clicked => { root.show-about(); } } }
+                SettingRow { label: "Built with Slint"; last: true; control-width: notices.preferred-width; notices := Action { label: "Third-party notices"; quiet: true; clicked => { root.open-notices(); } } }
+            }
+            if root.updates: GroupLabel { text: "UPDATES"; }
             if root.updates: SettingsGroup {
                 SettingRow {
                     label: "Check for updates on launch"; control-width: 40px;
@@ -123,11 +134,12 @@ export component Settings inherits Rectangle {
                     }
                 }
             }
-            if root.updates: SettingsGroup {
-                VerticalLayout {
-                    padding-top: 12px; padding-bottom: 12px; spacing: 8px;
+            if root.updates: Rectangle {
+                height: update-content.preferred-height; vertical-stretch: 0;
+                update-content := VerticalLayout {
+                    padding: 16px; spacing: 12px;
                     HorizontalLayout {
-                        spacing: 12px;
+                        spacing: 8px;
                         VerticalLayout {
                             horizontal-stretch: 0; alignment: center;
                             Rectangle {
@@ -139,16 +151,34 @@ export component Settings inherits Rectangle {
                                 }
                             }
                         }
-                        Text {
-                            text: Store.connected ? Store.update.status : "Recorder offline";
-                            color: Store.connected && Store.update.failed ? Theme.live : Theme.soft;
-                            font-size: 13px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1;
-                        }
                         Action {
-                            label: Store.update.check-label;
+                            label: Store.update.check-label; quiet: true; icon-only: true;
                             symbol: @image-url("../../../../assets/icons/refresh.svg");
                             enabled: root.update-enabled && !Store.update.busy && Store.update.action != UpdateAction.install;
                             clicked => { root.check-for-updates(); }
+                        }
+                        Text {
+                            text: Store.connected ? Store.update.status : "Recorder offline";
+                            color: Store.connected && Store.update.failed ? Theme.live : Theme.soft;
+                            font-size: 12px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1;
+                        }
+                        Action {
+                            label: "Release notes"; quiet: true; clicked => { root.release-notes(); }
+                        }
+                        Action {
+                            label: "About application updates"; quiet: true; icon-only: true;
+                            symbol: @image-url("../../../../assets/icons/info-circle.svg");
+                            clicked => { update-help.show(); }
+                            update-help := PopupWindow {
+                                x: parent.width - self.width; y: parent.height + 4px; width: 290px; height: text.preferred-height + 28px;
+                                close-policy: close-on-click-outside;
+                                Rectangle {
+                                    background: Theme.raised; border-radius: Theme.group-radius; border-width: 1px; border-color: Theme.line;
+                                    text := Text { x: 14px; y: 14px; width: parent.width - 28px; color: Theme.ink; font-size: 12px; wrap: word-wrap;
+                                        text: Store.update.installed ? "Check for a new release, then choose when to download and install it. Installing finishes any active recording." : "This portable copy updates manually. Download the next portable ZIP from Release notes.";
+                                    }
+                                }
+                            }
                         }
                     }
                     if Store.connected && Store.update.details != "": Text {

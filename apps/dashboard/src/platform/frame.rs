@@ -483,12 +483,13 @@ impl InstanceWindow {
         ui.on_window_close(move || caption_action(hwnd, HTCLOSE));
         ui.on_window_drag(move || drag_window(hwnd));
         let weak = ui.as_weak();
-        ui.on_open_repository(move || {
+        let open = move |target: &OsStr| {
+            let path = wide(target);
             let result = unsafe {
                 ShellExecuteW(
                     Some(hwnd),
                     w!("open"),
-                    w!("https://github.com/ohne-b/clipp-rs"),
+                    PCWSTR(path.as_ptr()),
                     None,
                     None,
                     SW_SHOWNORMAL,
@@ -497,9 +498,29 @@ impl InstanceWindow {
             if result.0 as isize <= 32
                 && let Some(ui) = weak.upgrade()
             {
-                ui.set_message(
-                    "Windows could not open the project repository in your browser".into(),
-                );
+                ui.set_message("Windows could not open this link or document".into());
+            }
+        };
+        let open_source = open.clone();
+        ui.on_open_repository(move || open_source(OsStr::new(env!("CARGO_PKG_REPOSITORY"))));
+        let open_releases = open.clone();
+        ui.on_release_notes(move || {
+            open_releases(OsStr::new(concat!(
+                env!("CARGO_PKG_REPOSITORY"),
+                "/releases"
+            )))
+        });
+        ui.on_open_notices(move || {
+            let local = std::env::current_exe()
+                .ok()
+                .map(|exe| exe.with_file_name("THIRD-PARTY-NOTICES.txt"));
+            if let Some(path) = local.filter(|path| path.is_file()) {
+                open(path.as_os_str());
+            } else {
+                open(OsStr::new(concat!(
+                    env!("CARGO_PKG_REPOSITORY"),
+                    "/blob/main/NOTICE.md"
+                )));
             }
         });
         let state = Rc::downgrade(&guard._state);

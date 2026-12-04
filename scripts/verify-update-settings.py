@@ -168,7 +168,7 @@ def close(process, hwnd):
 def go_to_updates(desk, hwnd):
     shell.wait_names(desk, hwnd, "Updates & installation")
     click(desk, hwnd, "Updates & installation")
-    shell.wait_names(desk, hwnd, "Updates", "Installation", "Uninstall…",
+    shell.wait_names(desk, hwnd, "UPDATES", "Installation", "Uninstall…",
                      "Check for updates on launch", "Include prereleases")
 
 
@@ -256,7 +256,10 @@ def other_copies(desk, report):
         try:
             rows = shell.inspect(desk, hwnd)
             if not shows_updates:
-                assert "Updates & installation" not in {row["name"] for row in rows}
+                click(desk, hwnd, "Updates & installation")
+                rows = shell.wait_names(desk, hwnd, "UPDATES", "Release notes", "Check for updates")
+                assert not any(row["name"] == "Uninstall…" for row in rows)
+                assert not next(row["enabled"] for row in rows if row["name"] == "Check for updates")
             elif not fixture.status["can_install"]:
                 go_to_updates(desk, hwnd)
                 rows = shell.wait_names(desk, hwnd, "Update checking is unavailable")
@@ -270,7 +273,7 @@ def other_copies(desk, report):
             assert not fixture.error, fixture.error
         finally:
             close(process, hwnd)
-    report["checks"].append("Portable and mismatched copies hide updates; unsigned installs keep Uninstall; opted-out launches skip checking")
+    report["checks"].append("Portable and mismatched copies show manual updates; unsigned installs keep Uninstall; opted-out launches skip checking")
 
 
 def activation(desk, report):

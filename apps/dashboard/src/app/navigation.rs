@@ -115,11 +115,7 @@ impl App {
             }
             Route::Settings(section) => {
                 self.stop_player(ui);
-                let section = if *section == SettingsSection::Updates && !self.update.installed {
-                    SettingsSection::Capture
-                } else {
-                    *section
-                };
+                let section = *section;
                 ui.set_settings_section(section);
                 ui.set_page(SETTINGS);
                 if ui.get_connected() && section == SettingsSection::Capture {

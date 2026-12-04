@@ -164,6 +164,8 @@ export component Dashboard inherits Window {
     callback set-prereleases(bool);
     callback update-action(UpdateAction);
     callback uninstall;
+    callback open-notices;
+    callback release-notes;
 
     function visit-settings(section: SettingsSection) {
         root.settings-section = section;
@@ -227,6 +229,9 @@ export component Dashboard inherits Window {
                 if root.page == 3 && !root.shortcuts-page && !root.player-open: Settings {
                     visit-settings(section) => { root.visit-settings(section); }
                     show-about => { about.show(); }
+                    open-repository => { root.open-repository(); }
+                    open-notices => { root.open-notices(); }
+                    release-notes => { root.release-notes(); }
                     check-for-updates => { root.check-for-updates(); }
                     set-auto-check(enabled) => { root.set-auto-check(enabled); }
                     set-prereleases(enabled) => { root.set-prereleases(enabled); }
@@ -263,7 +268,8 @@ export component Dashboard inherits Window {
             VerticalLayout {
                 padding: 16px;
                 spacing: 8px;
-                Text { text: "About clipp-rs"; color: Theme.ink; font-weight: 650; font-size: 16px; }
+                Text { text: "Artwork credits"; color: Theme.ink; font-weight: 650; font-size: 16px; }
+                Text { text: "Manrope · Tabler Icons · Rust Foundation gear"; color: Theme.soft; font-size: 12px; }
                 AboutSlint { vertical-stretch: 1; }
                 Action { label: "Close"; clicked => { about.close(); } }
             }
