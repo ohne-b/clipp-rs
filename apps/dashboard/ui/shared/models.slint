@@ -37,6 +37,8 @@ export global Store {
     in-out property <SettingsSection> settings-section;
     in-out property <int> page: 0;
     in-out property <bool> player-open;
+    in property <bool> player-fullscreen;
+    callback toggle-fullscreen;
     in property <bool> connected;
     in property <bool> connecting;
 

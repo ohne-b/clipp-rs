@@ -25,6 +25,7 @@ impl App {
     }
 
     pub(super) fn stop_player(&mut self, ui: &Dashboard) {
+        crate::platform::frame::leave_player_fullscreen(ui);
         self.selected = None;
         self.clear_player(ui);
         ui.set_player_open(false);

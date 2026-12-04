@@ -1,5 +1,5 @@
 use super::{hwnd, wide};
-use crate::Dashboard;
+use crate::{Dashboard, Store};
 use anyhow::{Context, Result};
 use slint::ComponentHandle;
 use std::{
@@ -7,6 +7,7 @@ use std::{
     ffi::OsStr,
     ops::Range,
     os::windows::io::{FromRawHandle, OwnedHandle},
+    rc::Rc,
     thread,
     time::{Duration, Instant},
 };
@@ -17,21 +18,30 @@ use windows::Win32::{
     Graphics::{
         Dwm::{
             DWMWA_BORDER_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE,
-            DWMWCP_ROUND, DwmDefWindowProc, DwmExtendFrameIntoClientArea, DwmSetWindowAttribute,
+            DWMWCP_DONOTROUND, DWMWCP_ROUND, DwmDefWindowProc, DwmExtendFrameIntoClientArea,
+            DwmSetWindowAttribute,
         },
         Gdi::{
             GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
             ScreenToClient,
         },
     },
-    System::{DataExchange::COPYDATASTRUCT, Threading::CreateMutexW},
+    System::{
+        Com::{CLSCTX_INPROC_SERVER, CoCreateInstance},
+        DataExchange::COPYDATASTRUCT,
+        Threading::CreateMutexW,
+    },
     UI::{
         Controls::MARGINS,
         HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi},
         Input::KeyboardAndMouse::{
             ReleaseCapture, SetCapture, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent,
+            VK_ESCAPE,
         },
-        Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass, ShellExecuteW},
+        Shell::{
+            DefSubclassProc, ITaskbarList2, RemoveWindowSubclass, SetWindowSubclass, ShellExecuteW,
+            TaskbarList,
+        },
         WindowsAndMessaging::*,
     },
 };
@@ -117,18 +127,90 @@ fn focus_existing(marker: &[u16], clip_id: Option<&str>) -> bool {
 pub struct InstanceWindow {
     hwnd: HWND,
     marker: Vec<u16>,
-    _state: Box<FrameState>,
+    _state: Rc<FrameState>,
 }
 
 struct FrameState {
     ui: slint::Weak<Dashboard>,
-    shortcuts: std::rc::Rc<super::shortcuts::Recorder>,
+    shortcuts: Rc<super::shortcuts::Recorder>,
     pressed: Cell<u32>,
     hover: Cell<i32>,
     maximized: Cell<bool>,
+    fullscreen: Cell<Option<WindowedFrame>>,
+}
+
+#[derive(Clone, Copy)]
+struct WindowedFrame {
+    placement: WINDOWPLACEMENT,
+    style: isize,
+}
+
+pub fn leave_player_fullscreen(ui: &Dashboard) {
+    let store = ui.global::<Store>();
+    if store.get_player_fullscreen() {
+        store.invoke_toggle_fullscreen();
+    }
 }
 
 impl FrameState {
+    fn toggle_fullscreen(&self, hwnd: HWND, ui: &Dashboard) -> Result<()> {
+        let store = ui.global::<Store>();
+        if let Some(windowed) = self.fullscreen.take() {
+            let result = windowed.restore(hwnd);
+            store.set_player_fullscreen(false);
+            return result;
+        }
+        if !ui.get_player_open() {
+            return Ok(());
+        }
+        let mut monitor = MONITORINFO {
+            cbSize: size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        let mut placement = WINDOWPLACEMENT {
+            length: size_of::<WINDOWPLACEMENT>() as u32,
+            ..Default::default()
+        };
+        unsafe {
+            GetMonitorInfoW(
+                MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST),
+                &mut monitor,
+            )
+            .ok()
+            .context("Find the playback window's monitor")?;
+            GetWindowPlacement(hwnd, &mut placement)
+                .context("Save the playback window placement")?;
+            let windowed = WindowedFrame {
+                placement,
+                style: GetWindowLongPtrW(hwnd, GWL_STYLE),
+            };
+            self.fullscreen.set(Some(windowed));
+            SetWindowLongPtrW(
+                hwnd,
+                GWL_STYLE,
+                (windowed.style & !((WS_OVERLAPPEDWINDOW | WS_MAXIMIZE).0 as isize))
+                    | WS_POPUP.0 as isize,
+            );
+            mark_fullscreen(hwnd, true);
+            let rect = monitor.rcMonitor;
+            if let Err(error) = SetWindowPos(
+                hwnd,
+                None,
+                rect.left,
+                rect.top,
+                rect.right - rect.left,
+                rect.bottom - rect.top,
+                SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            ) {
+                self.fullscreen.set(None);
+                windowed.restore(hwnd)?;
+                return Err(error).context("Resize playback to the monitor");
+            }
+        }
+        store.set_player_fullscreen(true);
+        Ok(())
+    }
+
     fn show_menu(&self, point: POINT) {
         use slint::winit_030::{WinitWindowAccessor, winit::dpi::PhysicalPosition};
         let _ = self.ui.upgrade_in_event_loop(move |ui| {
@@ -177,6 +259,51 @@ impl FrameState {
                     ..physical(ui.get_caption_controls_bottom()),
             };
             frame.hit(point.x - rect.left, point.y - rect.top)
+        }
+    }
+}
+
+impl WindowedFrame {
+    fn restore(self, hwnd: HWND) -> Result<()> {
+        unsafe {
+            // SetWindowPlacement restores the maximized state as well as the normal bounds.
+            SetWindowLongPtrW(hwnd, GWL_STYLE, self.style & !(WS_MAXIMIZE.0 as isize));
+            mark_fullscreen(hwnd, false);
+            let placement = SetWindowPlacement(hwnd, &self.placement);
+            let frame = SetWindowPos(
+                hwnd,
+                None,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            );
+            placement
+                .and(frame)
+                .context("Restore the playback window placement")
+        }
+    }
+}
+
+fn mark_fullscreen(hwnd: HWND, fullscreen: bool) {
+    let corners = if fullscreen {
+        DWMWCP_DONOTROUND
+    } else {
+        DWMWCP_ROUND
+    };
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            (&corners.0 as *const i32).cast(),
+            size_of::<i32>() as u32,
+        );
+        if let Ok(taskbar) =
+            CoCreateInstance::<_, ITaskbarList2>(&TaskbarList, None, CLSCTX_INPROC_SERVER)
+            && taskbar.HrInit().is_ok()
+        {
+            let _ = taskbar.MarkFullscreenWindow(hwnd, fullscreen);
         }
     }
 }
@@ -277,19 +404,20 @@ fn drag_window(hwnd: HWND) {
 impl InstanceWindow {
     pub fn attach(ui: &Dashboard, marker: Vec<u16>) -> Result<Self> {
         let hwnd = hwnd(ui)?;
-        let state = Box::new(FrameState {
+        let state = Rc::new(FrameState {
             ui: ui.as_weak(),
             shortcuts: Default::default(),
             pressed: Cell::new(0),
             hover: Cell::new(-1),
             maximized: Cell::new(unsafe { IsZoomed(hwnd).as_bool() }),
+            fullscreen: Cell::new(None),
         });
         unsafe {
             SetWindowSubclass(
                 hwnd,
                 Some(instance_message),
                 SUBCLASS_ID,
-                &*state as *const _ as usize,
+                Rc::as_ptr(&state) as usize,
             )
             .ok()
             .context("Attach dashboard window controls")?;
@@ -374,6 +502,15 @@ impl InstanceWindow {
                 );
             }
         });
+        let state = Rc::downgrade(&guard._state);
+        ui.global::<Store>().on_toggle_fullscreen(move || {
+            if let Some(state) = state.upgrade()
+                && let Some(ui) = state.ui.upgrade()
+                && let Err(error) = state.toggle_fullscreen(hwnd, &ui)
+            {
+                ui.set_message(error.to_string().into());
+            }
+        });
         Ok(guard)
     }
 }
@@ -396,6 +533,16 @@ unsafe extern "system" fn instance_message(
     data: usize,
 ) -> LRESULT {
     let state = unsafe { &*(data as *const FrameState) };
+    let fullscreen = state.fullscreen.get().is_some();
+    if fullscreen
+        && matches!(message, WM_KEYDOWN | WM_SYSKEYDOWN)
+        && wparam.0 == usize::from(VK_ESCAPE.0)
+    {
+        let _ = state
+            .ui
+            .upgrade_in_event_loop(|ui| leave_player_fullscreen(&ui));
+        return LRESULT(0);
+    }
     if state.shortcuts.handle(&state.ui, message, wparam, lparam) {
         return LRESULT(0);
     }
@@ -406,8 +553,9 @@ unsafe extern "system" fn instance_message(
             WM_NCACTIVATE if !IsIconic(hwnd).as_bool() => {
                 return DefSubclassProc(hwnd, message, wparam, LPARAM(-1));
             }
+            WM_NCHITTEST if fullscreen => return LRESULT(HTCLIENT as isize),
             WM_NCHITTEST => return LRESULT(state.hit(hwnd, screen_point(lparam)) as isize),
-            WM_GETMINMAXINFO if lparam.0 != 0 => {
+            WM_GETMINMAXINFO if !fullscreen && lparam.0 != 0 => {
                 let result = DefSubclassProc(hwnd, message, wparam, lparam);
                 let mut monitor = MONITORINFO {
                     cbSize: size_of::<MONITORINFO>() as u32,
@@ -457,6 +605,9 @@ unsafe extern "system" fn instance_message(
                 return LRESULT(0);
             }
             WM_SYSCOMMAND if hit & 0xfff0 == SC_KEYMENU && lparam.0 == 32 => {
+                if fullscreen {
+                    return LRESULT(0);
+                }
                 let y = state.ui.upgrade().map_or(0, |ui| {
                     (ui.get_caption_height() * ui.window().scale_factor()).round() as i32
                 });

@@ -257,6 +257,7 @@ impl App {
         if !self.load_browse(ui, browse.clone()) {
             return;
         }
+        crate::platform::frame::leave_player_fullscreen(ui);
         self.show_browse(ui);
         library::render_details(ui, &clip);
         self.commit_route(
