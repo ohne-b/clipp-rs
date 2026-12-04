@@ -6,6 +6,9 @@ use crate::{
 use slint::{ComponentHandle, Image, Rgb8Pixel, SharedPixelBuffer, TimerMode};
 use std::{cell::RefCell, rc::Rc, sync::mpsc::TryRecvError, time::Duration};
 
+#[cfg(test)]
+mod tests;
+
 pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     let weak = ui.as_weak();
     let app = Rc::downgrade(app);
