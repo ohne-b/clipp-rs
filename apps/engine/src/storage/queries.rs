@@ -123,6 +123,11 @@ impl Library {
             .as_ref()
             .map(|name| crate::capture::games::icon_path(&self.root, name))
             .filter(|p| p.is_file());
+        let game: Option<String> = row.get(8)?;
+        let game_icon = game
+            .as_ref()
+            .map(|name| crate::capture::games::icon_path(&self.root, name))
+            .filter(|p| p.is_file());
         Ok(Clip {
             id,
             title: row.get(1)?,

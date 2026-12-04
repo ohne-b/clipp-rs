@@ -1,0 +1,300 @@
+mod icon;
+mod steam;
+
+pub(crate) use icon::icon_path;
+use serde::Deserialize;
+use std::{
+    collections::HashMap,
+    ffi::OsString,
+    fs,
+    io::Read,
+    os::windows::ffi::OsStringExt,
+    path::{Component, Path, PathBuf, Prefix},
+};
+use windows_sys::Win32::{
+    Foundation::{CloseHandle, HWND},
+    Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromWindow},
+    Storage::FileSystem::GetDriveTypeW,
+    System::Threading::{
+        OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+    },
+    UI::WindowsAndMessaging::{
+        GetForegroundWindow, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
+    },
+};
+
+// Use the very same native handle as WGC, including after monitor enumeration changes.
+pub(crate) fn executable(selector: &str) -> Option<PathBuf> {
+    let (kind, id) = selector.split_once('=')?;
+    let id: usize = id.parse().ok()?;
+    let window = match kind {
+        "hwnd" => id as HWND,
+        "hmonitor" => unsafe {
+            let hwnd = GetForegroundWindow();
+            if hwnd.is_null()
+                || IsIconic(hwnd) != 0
+                || IsWindowVisible(hwnd) == 0
+                || MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL) as usize != id
+            {
+                return None;
+            }
+            hwnd
+        },
+        _ => return None,
+    };
+    unsafe {
+        let mut pid = 0;
+        if GetWindowThreadProcessId(window, &mut pid) == 0 {
+            return None;
+        }
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if process.is_null() {
+            return None;
+        }
+        let mut buf = vec![0; 32768];
+        let mut size = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(process, 0, buf.as_mut_ptr(), &mut size);
+        CloseHandle(process);
+        (ok != 0).then(|| OsString::from_wide(&buf[..size as usize]).into())
+    }
+}
+
+fn local_drive(path: &Path) -> bool {
+    let Some(Component::Prefix(prefix)) = path.components().next() else {
+        return false;
+    };
+    let (Prefix::Disk(letter) | Prefix::VerbatimDisk(letter)) = prefix.kind() else {
+        return false;
+    };
+    let root = [letter as u16, b':' as u16, b'\\' as u16, 0];
+    path.is_absolute() && matches!(unsafe { GetDriveTypeW(root.as_ptr()) }, 2 | 3 | 6)
+}
+
+fn read_small(path: &Path, limit: usize) -> Option<Vec<u8>> {
+    let mut bytes = Vec::new();
+    fs::File::open(path)
+        .ok()?
+        .take(limit as u64 + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    (bytes.len() <= limit).then_some(bytes)
+}
+
+pub(crate) fn valid_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 256
+        && name.trim() == name
+        && !name.chars().any(char::is_control)
+}
+
+pub(crate) fn recognize(root: &Path, exe: &Path) -> Option<String> {
+    if !local_drive(exe) {
+        return None;
+    }
+    let custom = read_small(&root.join("custom-games.json"), 64 * 1024)
+        .and_then(|bytes| serde_json::from_slice::<HashMap<String, String>>(&bytes).ok());
+    let name = custom
+        .and_then(|games| {
+            games
+                .into_iter()
+                .find(|(path, _)| same_path(Path::new(path), exe))
+                .map(|(_, name)| name)
+        })
+        .or_else(|| installed_title(exe))?;
+    let name = name.trim();
+    if !valid_name(name) {
+        return None;
+    }
+    let _ = icon::cache(root, name, exe);
+    Some(name.into())
+}
+
+fn same_path(a: &Path, b: &Path) -> bool {
+    a.components()
+        .map(|c| c.as_os_str().to_string_lossy().to_lowercase())
+        .eq(b
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().to_lowercase()))
+}
+
+fn installed_title(exe: &Path) -> Option<String> {
+    let dir = exe.parent()?;
+    let stem = exe.file_stem()?.to_str()?;
+    let lower = stem.to_ascii_lowercase();
+    if [
+        "launcher",
+        "updater",
+        "crash",
+        "unins",
+        "setup",
+        "helper",
+        "editor",
+        "redist",
+        "benchmark",
+    ]
+    .iter()
+    .any(|token| lower.contains(token))
+    {
+        return None;
+    }
+    let unity = dir.join("UnityPlayer.dll").is_file()
+        && dir
+            .join(format!("{stem}_Data/globalgamemanagers"))
+            .is_file();
+    let unreal = lower.ends_with("-win64-shipping")
+        && dir.ends_with("Binaries/Win64")
+        && dir.parent()?.parent()?.join("Content/Paks").is_dir();
+    let godot = fs::File::open(exe.with_extension("pck"))
+        .ok()
+        .is_some_and(|mut f| {
+            let mut head = [0; 4];
+            f.read_exact(&mut head).is_ok() && head == *b"GDPC"
+        });
+    let layout = unity || unreal || godot;
+    for folder in dir.ancestors().take(6).filter(|p| p.parent().is_some()) {
+        if let Some(common) = folder.parent()
+            && common
+                .file_name()
+                .is_some_and(|s| s.eq_ignore_ascii_case("common"))
+            && let Some(apps) = common.parent()
+            && apps
+                .file_name()
+                .is_some_and(|s| s.eq_ignore_ascii_case("steamapps"))
+        {
+            return steam::game(apps, folder, exe, layout);
+        }
+        if folder.join(".egstore").is_dir()
+            && let Some(data) = std::env::var_os("PROGRAMDATA")
+            && let Some(name) = epic_title(
+                &PathBuf::from(data).join("Epic/EpicGamesLauncher/Data/Manifests"),
+                exe,
+            )
+        {
+            return Some(name);
+        }
+        if let Some(name) = gog_title(folder, exe) {
+            return Some(name);
+        }
+    }
+    if !layout {
+        return None;
+    }
+    if unity
+        && let Some(bytes) = read_small(&dir.join(format!("{stem}_Data/app.info")), 1024)
+        && let Ok(info) = std::str::from_utf8(&bytes)
+        && let Some(title) = info.lines().nth(1)
+        && valid_name(title.trim())
+    {
+        return Some(title.trim().into());
+    }
+    Some(
+        stem[..if unreal {
+            stem.len() - "-Win64-Shipping".len()
+        } else {
+            stem.len()
+        }]
+            .into(),
+    )
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct EpicGame {
+    display_name: String,
+    install_location: PathBuf,
+    launch_executable: PathBuf,
+    #[serde(default)]
+    app_categories: Vec<String>,
+}
+
+fn epic_title(manifests: &Path, exe: &Path) -> Option<String> {
+    for entry in fs::read_dir(manifests).ok()?.take(512).flatten() {
+        let path = entry.path();
+        if path
+            .extension()
+            .is_none_or(|ext| !ext.eq_ignore_ascii_case("item"))
+        {
+            continue;
+        }
+        if let Some(bytes) = read_small(&path, 128 * 1024)
+            && let Ok(game) = serde_json::from_slice::<EpicGame>(&bytes)
+            && game
+                .app_categories
+                .iter()
+                .any(|c| c.eq_ignore_ascii_case("games"))
+            && game.launch_executable.is_relative()
+            && same_path(&game.install_location.join(game.launch_executable), exe)
+        {
+            return Some(game.display_name);
+        }
+    }
+    None
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GogGame {
+    name: String,
+    play_tasks: Vec<GogTask>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GogTask {
+    #[serde(default)]
+    is_primary: bool,
+    path: Option<PathBuf>,
+}
+
+fn gog_title(dir: &Path, exe: &Path) -> Option<String> {
+    for entry in fs::read_dir(dir).ok()?.take(128).flatten() {
+        let filename = entry.file_name();
+        let name = filename.to_string_lossy();
+        if !name.starts_with("goggame-") || !name.ends_with(".info") {
+            continue;
+        }
+        if let Some(bytes) = read_small(&entry.path(), 64 * 1024)
+            && let Ok(game) = serde_json::from_slice::<GogGame>(
+                bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&bytes),
+            )
+            && game.play_tasks.iter().any(|task| {
+                task.is_primary
+                    && task
+                        .path
+                        .as_ref()
+                        .is_some_and(|p| p.is_relative() && same_path(&dir.join(p), exe))
+            })
+        {
+            return Some(game.name);
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_registered_executable_or_game_install_gets_a_title() {
+        let scope = tempfile::tempdir().unwrap();
+        let root = scope.path();
+        let exe = root.join("Pilot.exe");
+        fs::copy(std::env::current_exe().unwrap(), &exe).unwrap();
+        assert!(recognize(root, &exe).is_none());
+        fs::write(
+            root.join("goggame-123.info"),
+            br#"{"name":"Sky Pilot","playTasks":[{"isPrimary":true,"path":"Pilot.exe"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(recognize(root, &exe).as_deref(), Some("Sky Pilot"));
+        assert!(recognize(root, &root.join("Browser.exe")).is_none());
+        let custom = HashMap::from([(exe.to_str().unwrap(), "My Pilot")]);
+        fs::write(
+            root.join("custom-games.json"),
+            serde_json::to_vec(&custom).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(recognize(root, &exe).as_deref(), Some("My Pilot"));
+        assert!(recognize(root, Path::new(r"\\server\games\Pilot.exe")).is_none());
+    }
+}

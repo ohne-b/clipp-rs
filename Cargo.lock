@@ -789,6 +789,7 @@ dependencies = [
  "http",
  "memmap2",
  "minisign-verify",
+ "png",
  "reqwest",
  "rusqlite",
  "semver",

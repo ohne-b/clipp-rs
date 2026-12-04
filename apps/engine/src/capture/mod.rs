@@ -1,4 +1,5 @@
 mod audio;
+pub(crate) mod games;
 mod process;
 mod recovery;
 mod spool;
