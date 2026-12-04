@@ -1,20 +1,28 @@
 use crate::{
     ClipCard, ClipRow, Dashboard,
-    platform::{client::Page, date},
+    platform::{client::Page, local_time},
 };
 use clipp_protocol::Clip;
 use slint::{ComponentHandle, Image, ModelExt, ModelRc, SharedString, VecModel};
+use windows::Win32::Foundation::SYSTEMTIME;
+
+fn date(local: &SYSTEMTIME) -> String {
+    format!("{:04}-{:02}-{:02}", local.wYear, local.wMonth, local.wDay)
+}
 
 pub(crate) fn render_page(ui: &Dashboard, page: &Page) {
     let count = page.total;
     let mut rows = Vec::new();
-    for day in page
-        .clips
-        .chunk_by(|a, b| date(a.created_ms) == date(b.created_ms))
-    {
+    let day_of = |clip: &Clip| {
+        local_time(clip.created_ms)
+            .as_ref()
+            .map(date)
+            .unwrap_or_default()
+    };
+    for day in page.clips.chunk_by(|a, b| day_of(a) == day_of(b)) {
         for (index, row) in day.chunks(3).enumerate() {
             let heading = if index == 0 {
-                date(row[0].created_ms)
+                day_of(&row[0])
             } else {
                 String::new()
             };
@@ -22,11 +30,12 @@ pub(crate) fn render_page(ui: &Dashboard, page: &Page) {
         }
     }
     ui.set_rows(ModelRc::new(VecModel::from(rows).map(|(heading, row)| {
+        let tile = |clip: &Clip| card(clip, false);
         ClipRow {
             heading: heading.into(),
-            first: card(&row[0]),
-            second: row.get(1).map(card).unwrap_or_default(),
-            third: row.get(2).map(card).unwrap_or_default(),
+            first: tile(&row[0]),
+            second: row.get(1).map(tile).unwrap_or_default(),
+            third: row.get(2).map(tile).unwrap_or_default(),
         }
     })));
     ui.set_clip_count(format!("{count} {}", if count == 1 { "clip" } else { "clips" }).into());
@@ -36,9 +45,9 @@ pub(crate) fn render_page(ui: &Dashboard, page: &Page) {
 }
 
 pub(crate) fn render_details(ui: &Dashboard, clip: &Clip) {
-    let preview = card(clip);
+    let preview = card(clip, true);
     ui.set_selected_title(preview.title);
-    ui.set_selected_subtitle(format!("{}  ·  {}", preview.subtitle, date(clip.created_ms)).into());
+    ui.set_selected_subtitle(preview.subtitle);
     ui.set_selected_thumbnail(preview.thumbnail);
     ui.set_selected_has_thumbnail(preview.has_thumbnail);
     ui.set_selected_trashed(clip.trashed);
@@ -62,7 +71,7 @@ pub(crate) fn render_details(ui: &Dashboard, clip: &Clip) {
     ui.set_player_open(true);
 }
 
-fn card(clip: &Clip) -> ClipCard {
+fn card(clip: &Clip, include_date: bool) -> ClipCard {
     let image = clip
         .thumbnail
         .as_ref()
@@ -75,10 +84,28 @@ fn card(clip: &Clip) -> ClipCard {
     ClipCard {
         id: clip.id.as_str().into(),
         title: clip.title.as_str().into(),
-        subtitle: kind.into(),
+        subtitle: clip_subtitle(&clip.title, kind, local_time(clip.created_ms), include_date)
+            .into(),
         duration: timestamp(clip.duration_ms / 1000),
         has_thumbnail: image.is_some(),
         thumbnail: image.unwrap_or_default(),
+    }
+}
+
+fn clip_subtitle(title: &str, kind: &str, local: Option<SYSTEMTIME>, include_date: bool) -> String {
+    let Some(time) = local else {
+        return kind.to_owned();
+    };
+    let clock = format!("{:02}:{:02}:{:02}", time.wHour, time.wMinute, time.wSecond);
+    let when = if include_date {
+        format!("{} {clock}", date(&time))
+    } else {
+        clock
+    };
+    if title.eq_ignore_ascii_case(kind) {
+        when
+    } else {
+        format!("{kind} · {when}")
     }
 }
 
@@ -103,6 +130,28 @@ pub(crate) fn timestamp(seconds: u64) -> SharedString {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clip_dates_distinguish_recordings_with_the_same_title() {
+        let time = Some(SYSTEMTIME {
+            wYear: 2026,
+            wMonth: 12,
+            wDay: 4,
+            wHour: 18,
+            wMinute: 3,
+            wSecond: 7,
+            ..Default::default()
+        });
+        assert_eq!(
+            clip_subtitle("Session", "Session", time, true),
+            "2026-12-04 18:03:07"
+        );
+        assert_eq!(
+            clip_subtitle("Replay clip", "Replay", time, false),
+            "Replay · 18:03:07"
+        );
+        assert_eq!(clip_subtitle("Game", "Clip", None, true), "Clip");
+    }
 
     #[test]
     fn presents_safe_export_file_name_and_clip_duration() {

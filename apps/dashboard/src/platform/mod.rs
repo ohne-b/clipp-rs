@@ -43,7 +43,7 @@ impl Drop for ComApartment {
     }
 }
 
-pub(crate) fn date(created_ms: u64) -> String {
+pub(crate) fn local_time(created_ms: u64) -> Option<SYSTEMTIME> {
     let ticks = created_ms
         .saturating_mul(10_000)
         .saturating_add(116_444_736_000_000_000);
@@ -57,8 +57,5 @@ pub(crate) fn date(created_ms: u64) -> String {
         FileTimeToSystemTime(&file_time, &mut utc)
             .and_then(|_| SystemTimeToTzSpecificLocalTime(None, &utc, &mut local))
     };
-    if converted.is_err() {
-        return String::new();
-    }
-    format!("{:04}-{:02}-{:02}", local.wYear, local.wMonth, local.wDay)
+    converted.ok().map(|_| local)
 }
