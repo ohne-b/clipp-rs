@@ -116,10 +116,10 @@ impl Capture {
             "Missing media tools. Run tools/fetch-media.ps1"
         );
         let selected = [settings.encoder.as_str()];
-        let candidates: &[&str] = if settings.encoder == "auto" {
-            &["nvenc", "amf", "qsv", "software"]
-        } else {
-            &selected
+        let candidates: &[&str] = match settings.encoder.as_str() {
+            "auto" => &["nvenc", "nvenc-nv12", "amf", "qsv", "software"],
+            "nvenc" => &["nvenc", "nvenc-nv12"],
+            _ => &selected,
         };
         let mut failures = Vec::new();
         for &name in candidates {

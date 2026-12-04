@@ -1,13 +1,18 @@
 /* The public FFmpeg types stay on this side of the ABI. Rust owns timing and
  * worker lifetime. */
+#define COBJMACROS
+#include <d3d11_1.h>
 #include <libavcodec/avcodec.h>
 #include <libavfilter/avfilter.h>
 #include <libavfilter/buffersink.h>
 #include <libavformat/avformat.h>
+#include <libavutil/hwcontext_d3d11va.h>
 #include <libavutil/opt.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+
+#pragma comment(lib, "dxguid.lib")
 
 #define API __declspec(dllexport)
 #define TRY(op)                                                                \
@@ -26,6 +31,9 @@ typedef struct {
   AVStream *vstream, *astream;
   AVPacket *packet;
   AVFrame *audio_frame;
+  ID3D11VideoProcessorEnumerator *enumerator;
+  ID3D11VideoProcessor *processor;
+  ID3D11VideoContext1 *video_context;
 } Writer;
 
 API void media_error(int code, char *message, size_t size) {
@@ -77,6 +85,123 @@ static int stream_for(Writer *w, AVCodecContext *encoder, AVStream **stream) {
   return avcodec_parameters_from_context((*stream)->codecpar, encoder);
 }
 
+static void close_converter(Writer *w) {
+  if (w->processor)
+    ID3D11VideoProcessor_Release(w->processor);
+  if (w->enumerator)
+    ID3D11VideoProcessorEnumerator_Release(w->enumerator);
+  if (w->video_context)
+    ID3D11VideoContext1_Release(w->video_context);
+}
+
+static int convert_nv12(Writer *w, const AVFrame *src, AVFrame *dst) {
+  TRY(av_hwframe_get_buffer(w->video->hw_frames_ctx, dst, 0));
+  AVHWFramesContext *pool = (AVHWFramesContext *)dst->hw_frames_ctx->data;
+  AVD3D11VADeviceContext *gpu = pool->device_ctx->hwctx;
+  D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC in_desc = {
+      .ViewDimension = D3D11_VPIV_DIMENSION_TEXTURE2D,
+      .Texture2D.ArraySlice = (UINT)(uintptr_t)src->data[1]};
+  D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC out_desc = {
+      .ViewDimension = D3D11_VPOV_DIMENSION_TEXTURE2D};
+  ID3D11VideoProcessorInputView *input = NULL;
+  ID3D11VideoProcessorOutputView *output = NULL;
+  HRESULT hr = ID3D11VideoDevice_CreateVideoProcessorInputView(
+      gpu->video_device, (ID3D11Resource *)src->data[0], w->enumerator,
+      &in_desc, &input);
+  if (SUCCEEDED(hr))
+    hr = ID3D11VideoDevice_CreateVideoProcessorOutputView(
+        gpu->video_device, (ID3D11Resource *)dst->data[0], w->enumerator,
+        &out_desc, &output);
+  if (SUCCEEDED(hr)) {
+    D3D11_VIDEO_PROCESSOR_STREAM stream = {.Enable = TRUE,
+                                           .pInputSurface = input};
+    gpu->lock(gpu->lock_ctx);
+    hr = ID3D11VideoContext1_VideoProcessorBlt(w->video_context, w->processor,
+                                               output, 0, 1, &stream);
+    gpu->unlock(gpu->lock_ctx);
+  }
+  if (input)
+    ID3D11VideoProcessorInputView_Release(input);
+  if (output)
+    ID3D11VideoProcessorOutputView_Release(output);
+  if (FAILED(hr)) {
+    av_log(NULL, AV_LOG_ERROR, "D3D11 NV12 conversion failed (0x%08lx)\n",
+           (unsigned long)hr);
+    return AVERROR_EXTERNAL;
+  }
+  dst->colorspace = AVCOL_SPC_BT709;
+  dst->color_range = AVCOL_RANGE_MPEG;
+  dst->color_trc = src->color_trc;
+  dst->color_primaries = src->color_primaries;
+  return 0;
+}
+
+static int open_converter(Writer *w, const AVFrame *src, int fps) {
+  AVHWFramesContext *capture = (AVHWFramesContext *)src->hw_frames_ctx->data;
+  AVD3D11VADeviceContext *gpu = capture->device_ctx->hwctx;
+  if (!gpu->video_device || !gpu->video_context)
+    return AVERROR(ENOSYS);
+  D3D11_VIDEO_PROCESSOR_CONTENT_DESC desc = {
+      .InputFrameFormat = D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE,
+      .InputFrameRate = {fps, 1},
+      .OutputFrameRate = {fps, 1},
+      .InputWidth = src->width,
+      .OutputWidth = src->width,
+      .InputHeight = src->height,
+      .OutputHeight = src->height,
+      .Usage = D3D11_VIDEO_USAGE_PLAYBACK_NORMAL};
+  if (FAILED(ID3D11VideoContext_QueryInterface(gpu->video_context,
+                                               &IID_ID3D11VideoContext1,
+                                               (void **)&w->video_context)) ||
+      FAILED(ID3D11VideoDevice_CreateVideoProcessorEnumerator(
+          gpu->video_device, &desc, &w->enumerator)))
+    return AVERROR(ENOSYS);
+  const DXGI_COLOR_SPACE_TYPE rgb = DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709;
+  const DXGI_COLOR_SPACE_TYPE yuv = DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P709;
+  ID3D11VideoProcessorEnumerator1 *formats = NULL;
+  if (FAILED(ID3D11VideoProcessorEnumerator_QueryInterface(
+          w->enumerator, &IID_ID3D11VideoProcessorEnumerator1,
+          (void **)&formats)))
+    return AVERROR(ENOSYS);
+  BOOL supported = FALSE;
+  HRESULT hr =
+      ID3D11VideoProcessorEnumerator1_CheckVideoProcessorFormatConversion(
+          formats, DXGI_FORMAT_B8G8R8A8_UNORM, rgb, DXGI_FORMAT_NV12, yuv,
+          &supported);
+  ID3D11VideoProcessorEnumerator1_Release(formats);
+  if (FAILED(hr) || !supported ||
+      FAILED(ID3D11VideoDevice_CreateVideoProcessor(
+          gpu->video_device, w->enumerator, 0, &w->processor)))
+    return AVERROR(ENOSYS);
+  gpu->lock(gpu->lock_ctx);
+  ID3D11VideoContext1_VideoProcessorSetStreamAutoProcessingMode(
+      w->video_context, w->processor, 0, FALSE);
+  ID3D11VideoContext1_VideoProcessorSetStreamFrameFormat(
+      w->video_context, w->processor, 0, desc.InputFrameFormat);
+  ID3D11VideoContext1_VideoProcessorSetStreamColorSpace1(w->video_context,
+                                                         w->processor, 0, rgb);
+  ID3D11VideoContext1_VideoProcessorSetOutputColorSpace1(w->video_context,
+                                                         w->processor, yuv);
+  gpu->unlock(gpu->lock_ctx);
+
+  w->video->hw_frames_ctx = av_hwframe_ctx_alloc(capture->device_ref);
+  if (!w->video->hw_frames_ctx)
+    return AVERROR(ENOMEM);
+  AVHWFramesContext *pool = (AVHWFramesContext *)w->video->hw_frames_ctx->data;
+  pool->format = AV_PIX_FMT_D3D11;
+  pool->sw_format = AV_PIX_FMT_NV12;
+  pool->width = src->width;
+  pool->height = src->height;
+  ((AVD3D11VAFramesContext *)pool->hwctx)->BindFlags = D3D11_BIND_RENDER_TARGET;
+  TRY(av_hwframe_ctx_init(w->video->hw_frames_ctx));
+  AVFrame *test = av_frame_alloc();
+  if (!test)
+    return AVERROR(ENOMEM);
+  int result = convert_nv12(w, src, test);
+  av_frame_free(&test);
+  return result;
+}
+
 API int media_writer(AVFrame *sample, const char *name, int fps, int kbps,
                      int audio, Writer **output) {
   Writer *w = av_mallocz(sizeof(*w));
@@ -94,14 +219,29 @@ API int media_writer(AVFrame *sample, const char *name, int fps, int kbps,
   v->width = sample->width;
   v->height = sample->height;
   v->pix_fmt = sample->format;
-  if (sample->hw_frames_ctx &&
+  // NVENC's BGRA input uses BT.601. Use BT.709 NV12 for consistent Windows HD
+  // playback.
+  if (!strcmp(name, "h264_nvenc") && sample->format == AV_PIX_FMT_D3D11) {
+    int result = open_converter(w, sample, fps);
+    if (result < 0) {
+      av_log(NULL, AV_LOG_WARNING, "D3D11 BT.709 conversion unavailable: %s\n",
+             av_err2str(result));
+      close_converter(w);
+      avcodec_free_context(&w->video);
+      av_packet_free(&w->packet);
+      avformat_free_context(w->out);
+      av_free(w);
+      return result;
+    }
+  }
+  if (!v->hw_frames_ctx && sample->hw_frames_ctx &&
       !(v->hw_frames_ctx = av_buffer_ref(sample->hw_frames_ctx)))
     return AVERROR(ENOMEM);
   v->bit_rate = v->rc_max_rate = v->rc_buffer_size = kbps * 1000;
   v->gop_size = fps;
   v->max_b_frames = 0;
   v->flags |= AV_CODEC_FLAG_CLOSED_GOP;
-  v->color_trc = AVCOL_TRC_BT709;
+  v->color_trc = sample->color_trc;
   v->color_primaries = AVCOL_PRI_BT709;
   v->colorspace = AVCOL_SPC_BT709;
   AVDictionary *opts = NULL;
@@ -174,9 +314,16 @@ static int emit(Writer *w, AVCodecContext *encoder, AVStream *stream,
   }
 }
 API int media_video(Writer *w, AVFrame *sample, int64_t index) {
-  AVFrame *f = av_frame_clone(sample);
+  AVFrame *f = w->processor ? av_frame_alloc() : av_frame_clone(sample);
   if (!f)
     return AVERROR(ENOMEM);
+  if (w->processor) {
+    int result = convert_nv12(w, sample, f);
+    if (result < 0) {
+      av_frame_free(&f);
+      return result;
+    }
+  }
   f->pts = index;
   f->duration = 1;
   f->time_base = w->video->time_base;
@@ -203,6 +350,7 @@ API int media_finish(Writer *w) {
     TRY(emit(w, w->audio, w->astream, NULL));
   TRY(av_write_trailer(w->out));
   avcodec_free_context(&w->video);
+  close_converter(w);
   avcodec_free_context(&w->audio);
   av_packet_free(&w->packet);
   av_frame_free(&w->audio_frame);

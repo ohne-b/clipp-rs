@@ -211,7 +211,7 @@ pub fn worker(args: &[OsString]) -> Result<()> {
         "Invalid capture format"
     );
     let codec = match a[1] {
-        "nvenc" => "h264_nvenc",
+        "nvenc" | "nvenc-nv12" => "h264_nvenc",
         "amf" => "h264_amf",
         "qsv" => "h264_qsv",
         "software" => "libx264",
@@ -225,11 +225,12 @@ pub fn worker(args: &[OsString]) -> Result<()> {
     let epoch = a[7].parse::<u128>()?;
     // A hard WGC interval at the output rate can miss the next display refresh.
     let capture_fps = fps * 2;
+    // H.264 drops alpha. Retain the premultiplied RGB so translucent surfaces fade to black.
     let graph = format!(
-        "gfxcapture={}:max_framerate={capture_fps}:width={width}:height={height}:resize_mode=scale_aspect{}",
+        "gfxcapture={}:max_framerate={capture_fps}:width={width}:height={height}:resize_mode=scale_aspect:premultiplied=1{}",
         a[0],
-        if matches!(a[1], "qsv" | "software") {
-            ",hwdownload,format=bgra,format=nv12"
+        if matches!(a[1], "qsv" | "software" | "nvenc-nv12") {
+            ",hwdownload,format=bgra,scale=threads=4:in_range=pc:out_range=tv:out_color_matrix=bt709,format=nv12"
         } else {
             ""
         }
@@ -354,7 +355,10 @@ pub fn worker(args: &[OsString]) -> Result<()> {
             drops += seq.saturating_sub(previous + 1);
         }
         previous = seq;
-        api.check(unsafe { (api.video)(writer, current.frame.0, count) })?;
+        if let Err(error) = api.check(unsafe { (api.video)(writer, current.frame.0, count) }) {
+            source_error = Some(error.context("Writing captured video"));
+            break;
+        }
         count += 1;
         for _ in 0..8 {
             match audio_rx.try_recv() {

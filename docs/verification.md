@@ -29,6 +29,27 @@ python scripts/verify-recording-quality.py --bin dist/clipp-rs --encoder nvenc -
 python scripts/verify-recording-quality.py --bin dist/clipp-rs --encoder software --endpoint "25G3ZM" --out target/recording-quality-software
 ```
 
+### Recording colors
+
+On Windows 11 with HDR off, the previous NVIDIA recording decoded in Windows
+Media Foundation with pure green at RGB (0, 216, 0). The corrected 1080p60
+recording decoded at (0, 255, 1). Black, dark gray (16), mid-gray (128),
+light gray (235) and white matched their source values. On the software encoder,
+the largest opaque swatch error across FFmpeg-decoded frames fell from 40 to
+2 levels per channel on the 8-bit scale.
+
+The layered-window fixture tests 16 colors at full and quarter opacity, a moving
+transparent edge and black aspect-ratio padding. During a one-minute NVIDIA
+session the worst channel error was 3, and 0.17% of steady-state frames repeated.
+The five-second replay had a maximum channel error of 2. Both exports preserved
+the edge and padding samples exactly. Color tests used a synthetic window and
+no audio. AMD, Intel and HDR output remain unverified.
+
+```powershell
+python scripts/verify-recording-quality.py --bin dist/clipp-rs --encoder nvenc --layered --seconds 60 --out target/colors-nvenc
+python scripts/verify-recording-quality.py --bin dist/clipp-rs --encoder software --layered --out target/colors-software
+```
+
 ## Installer and updates
 
 Version 0.1.0 passed all 34 workspace tests, formatting and Clippy on Windows 11

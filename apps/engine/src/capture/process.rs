@@ -129,7 +129,7 @@ impl Encoder {
             origin,
             cutoff,
             audio: None,
-            name: name.into(),
+            name: name.strip_suffix("-nv12").unwrap_or(name).into(),
         };
         if sound {
             encoder.audio = Some(Audio::start(
