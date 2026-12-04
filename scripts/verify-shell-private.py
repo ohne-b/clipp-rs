@@ -356,6 +356,45 @@ def hold_keys(desktop, hwnd, report):
         tests.append(dict(key=name, repeat_messages=7, toggles_during_hold=1, fresh_press_toggled_back=True))
 
 
+def test_shortcuts(lab, desktop, hwnd, report, function_key=13):
+    original = lab.cmd("status")["settings"]
+    record = "Add a bookmark shortcut"
+    clear = "Clear " + record
+    notify_focus(hwnd)
+    inspect(desktop, hwnd, record)
+    key_message(hwnd, 0x1B, "press")
+    key_message(hwnd, 0x1B, "release")
+    assert "Save" not in {row["name"] for row in inspect(desktop, hwnd)}
+
+    inspect(desktop, hwnd, record)
+    for event in ("press", "repeat", "release"):
+        key_message(hwnd, 0x6F + function_key, event)
+    wait_names(desktop, hwnd, "Save", "Cancel")
+    assert lab.cmd("status")["settings"] == original
+    inspect(desktop, hwnd, "Save")
+    changed = dict(original, bookmark_hotkey=f"F{function_key}")
+    wait(lambda: lab.cmd("status")["settings"] == changed)
+    inspect(desktop, hwnd, clear)
+    inspect(desktop, hwnd, "Cancel")
+    assert lab.cmd("status")["settings"] == changed
+    inspect(desktop, hwnd, clear)
+    inspect(desktop, hwnd, "Save")
+    wait(lambda: lab.cmd("status")["settings"] == dict(original, bookmark_hotkey=""))
+    inspect(desktop, hwnd, "Shortcut help")
+    inspect(desktop, hwnd, "Restore defaults")
+    defaults = {"save_hotkey": "Ctrl+Alt+F8", "session_hotkey": "Ctrl+Alt+F9", "bookmark_hotkey": "Ctrl+Alt+F7"}
+    wait_names(desktop, hwnd, *defaults.values(), "Cancel", "Save")
+    if all(original[name] == chord for name, chord in defaults.items()):
+        inspect(desktop, hwnd, "Save")
+    else:
+        inspect(desktop, hwnd, "Cancel")
+        assert lab.cmd("status")["settings"] == dict(original, bookmark_hotkey="")
+        lab.cmd("configure", settings=original)
+    wait(lambda: lab.cmd("status")["settings"] == original)
+    assert not lab.cmd("status")["capture"]["active"]
+    report["checks"].append("Recorded, cancelled, saved, cleared and reset a shortcut with every unrelated recorder setting preserved")
+
+
 def run(lab, desktop_name, report, out, fixtures):
     u.SetThreadDpiAwarenessContext(c.c_void_p(-4))
     lab.root.mkdir(parents=True)
@@ -428,7 +467,7 @@ def exercise(lab, launch_on, tray_receiver, report, out, fixtures):
         wait_names(launch_on, hwnd, "Recording shortcuts", "Save a replay shortcut", "Toggle session shortcut",
                    "Add a bookmark shortcut")
         report["images"].append(capture(hwnd, out / "shortcuts.png"))
-        report["checks"].append("Shortcuts rail and three accessible hotkey fields")
+        test_shortcuts(lab, launch_on, hwnd, report)
 
         inspect(launch_on, hwnd, "Library")
         wait_names(launch_on, hwnd, *titles, "GitHub repository")

@@ -1,0 +1,125 @@
+import { ScrollView } from "std-widgets.slint";
+import { Action } from "../shared/controls.slint";
+import { Store } from "../shared/models.slint";
+import { Theme } from "../shared/tokens.slint";
+
+component BindingRow inherits Rectangle {
+    in property <int> row-index;
+    in property <string> action-name;
+    in property <string> button-label;
+    in property <string> chord;
+    callback clear;
+    private property <bool> recording: Store.capture-row == root.row-index;
+
+    height: 56px; vertical-stretch: 0;
+    HorizontalLayout {
+        spacing: 0px;
+        Rectangle {
+            horizontal-stretch: 1;
+            Text {
+                x: 12px; width: parent.width - 24px;
+                text: root.action-name; color: Theme.ink; font-size: 12px;
+                vertical-alignment: center; overflow: elide;
+            }
+        }
+        Rectangle { width: 1px; background: Theme.line; }
+        Rectangle {
+            width: 254px;
+            record := Action {
+                x: 12px; y: (parent.height - self.height) / 2; width: 230px; align-left: true;
+                label: root.button-label;
+                display-text: root.recording ? "Press a key" : root.chord == "" ? "Unassigned" : root.chord;
+                max-text-width: 178px;
+                accessible-description: self.display-text;
+                symbol: @image-url("../../../../assets/icons/keyboard.svg");
+                selected: root.recording; enabled: Store.connected && !Store.shortcuts-pending;
+                clicked => {
+                    self.focus(); Store.record-shortcut(root.recording ? -1 : root.row-index);
+                }
+                changed has-focus => {
+                    if !self.has-focus && root.recording { Store.record-shortcut(-1); }
+                }
+            }
+        }
+        Rectangle { width: 1px; background: Theme.line; }
+        Rectangle {
+            width: 52px;
+            Action {
+                x: 10px; y: (parent.height - self.height) / 2; width: 32px;
+                label: "Clear " + root.button-label;
+                symbol: @image-url("../../../../assets/icons/trash.svg");
+                quiet: true; icon-only: true; enabled: Store.connected && !Store.shortcuts-pending;
+                clicked => {
+                    Store.record-shortcut(-1); root.clear();
+                }
+            }
+        }
+    }
+    Rectangle { x: 0px; y: 0px; width: root.width; height: 1px; background: Theme.line; }
+}
+
+export component Keybinds inherits Rectangle {
+    background: Theme.canvas; border-top-left-radius: Theme.workspace-radius;
+    ScrollView {
+        horizontal-scrollbar-policy: always-off; content-width: self.visible-width;
+        VerticalLayout {
+            padding: 24px; spacing: 12px; alignment: start;
+            HorizontalLayout {
+                Text { text: "Keybinds"; color: Theme.ink; font-size: 15px; font-weight: 600; }
+                Rectangle { horizontal-stretch: 1; }
+                help-button := Action {
+                    icon-only: true; quiet: true; label: "Shortcut help";
+                    symbol: @image-url("../../../../assets/icons/info-circle.svg");
+                    clicked => { Store.record-shortcut(-1); help.show(); }
+                    help := PopupWindow {
+                        x: parent.width - self.width; y: parent.height + 4px; width: 306px;
+                        close-policy: close-on-click-outside;
+                        Rectangle {
+                            background: Theme.surface; border-radius: Theme.radius; border-width: 1px; border-color: Theme.line;
+                            VerticalLayout {
+                                padding: 12px; spacing: 8px;
+                                Text {
+                                    text: "Select a shortcut and press a letter, digit or function key (except F12). You can hold Ctrl, Alt, Shift or Win. Esc cancels recording. Clear a shortcut to turn it off, then choose Save.";
+                                    wrap: word-wrap; color: Theme.ink; font-size: 12px;
+                                }
+                                Action { label: "Restore defaults"; enabled: Store.connected && !Store.shortcuts-pending; clicked => { Store.default-shortcuts(); help.close(); help-button.focus(); } }
+                            }
+                        }
+                    }
+                }
+            }
+            Text {
+                text: "ACTIONS · RECORDER"; accessible-label: "Recording shortcuts";
+                color: Theme.soft; font-size: 11px; font-weight: 600;
+                height: 36px; vertical-stretch: 0; vertical-alignment: center;
+            }
+            Rectangle {
+                vertical-stretch: 0; border-radius: Theme.group-radius; clip: true;
+                background: Theme.surface; border-width: 1px; border-color: Theme.line;
+                VerticalLayout {
+                    padding: 1px; spacing: 0px;
+                    Rectangle {
+                        height: 40px; vertical-stretch: 0; background: #141414;
+                        border-top-left-radius: Theme.group-radius - 1px; border-top-right-radius: Theme.group-radius - 1px;
+                        HorizontalLayout {
+                            spacing: 0px;
+                            Rectangle { horizontal-stretch: 1; Text { x: 12px; width: parent.width - 24px; text: "Action"; color: Theme.soft; font-size: 11px; vertical-alignment: center; } }
+                            Rectangle { width: 1px; background: Theme.line; }
+                            Text { width: 254px; text: "Keyboard"; color: Theme.soft; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
+                            Rectangle { width: 1px; background: Theme.line; }
+                            Rectangle { width: 52px; }
+                        }
+                    }
+                    BindingRow { row-index: 0; action-name: "Save a replay"; button-label: "Save a replay shortcut"; chord: Store.shortcut-draft.replay; clear => { Store.shortcut-draft.replay = ""; } }
+                    BindingRow { row-index: 1; action-name: "Start or stop a session"; button-label: "Toggle session shortcut"; chord: Store.shortcut-draft.session; clear => { Store.shortcut-draft.session = ""; } }
+                    BindingRow { row-index: 2; action-name: "Add a bookmark"; button-label: "Add a bookmark shortcut"; chord: Store.shortcut-draft.bookmark; clear => { Store.shortcut-draft.bookmark = ""; } }
+                }
+            }
+            if Store.shortcut-draft != Store.saved-shortcuts: HorizontalLayout {
+                alignment: end; spacing: 8px;
+                Action { label: "Cancel"; enabled: !Store.shortcuts-pending; clicked => { Store.record-shortcut(-1); Store.shortcut-draft = Store.saved-shortcuts; } }
+                Action { label: Store.shortcuts-pending ? "Saving…" : "Save"; symbol: @image-url("../../../../assets/icons/device-floppy.svg"); primary: true; enabled: Store.connected && !Store.shortcuts-pending && Store.capture-row < 0; clicked => { Store.save-shortcuts(); } }
+            }
+        }
+    }
+}

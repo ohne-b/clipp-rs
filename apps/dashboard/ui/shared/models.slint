@@ -15,6 +15,7 @@ export struct ClipRow {
 }
 
 export enum SettingsSection { capture, shortcuts, updates }
+export struct Shortcuts { replay: string, session: string, bookmark: string }
 export enum UpdateAction { none, download, cancel, install }
 
 export struct UpdateView {
@@ -88,7 +89,19 @@ export global Store {
     in-out property <int> encoder-index: 0;
     in-out property <int> quality-index: 1;
     in property <[string]> quality-options: ["6 Mbps", "12 Mbps", "20 Mbps", "35 Mbps"];
-    in-out property <string> clip-shortcut: "Ctrl+Alt+F8";
-    in-out property <string> session-shortcut: "Ctrl+Alt+F9";
-    in-out property <string> bookmark-shortcut: "Ctrl+Alt+F7";
+    in property <Shortcuts> saved-shortcuts;
+    in-out property <Shortcuts> shortcut-draft;
+    in property <int> capture-row: -1;
+    in property <bool> shortcuts-pending;
+    callback record-shortcut(int);
+    callback save-shortcuts;
+    callback default-shortcuts;
+    changed saved-shortcuts => { self.shortcut-draft = self.saved-shortcuts; }
+    private property <bool> editing-shortcuts: self.connected && self.page == 3 && self.settings-section == SettingsSection.shortcuts && !self.player-open;
+    changed editing-shortcuts => {
+        if !self.editing-shortcuts {
+            if self.capture-row >= 0 { self.record-shortcut(-1); }
+            self.shortcut-draft = self.saved-shortcuts;
+        }
+    }
 }

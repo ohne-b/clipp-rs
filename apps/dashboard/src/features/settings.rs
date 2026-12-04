@@ -1,4 +1,4 @@
-use crate::Dashboard;
+use crate::{Dashboard, Shortcuts};
 use clipp_protocol::{Choice, Settings, Sources};
 use slint::{ModelRc, SharedString, VecModel};
 
@@ -8,14 +8,36 @@ const BUFFER: [u32; 4] = [15, 30, 60, 120];
 const BITRATE: [u32; 4] = [6000, 12000, 20000, 35000];
 const ENCODERS: [&str; 5] = ["auto", "software", "nvenc", "qsv", "amf"];
 
-pub(crate) fn populate(ui: &Dashboard, settings: &Settings, sources: &mut Sources) {
-    ui.set_capture_source(capture_source(&settings.target, &sources.targets).into());
-    ui.set_source_is_window(settings.target.starts_with("window:"));
-    ui.set_replay_duration(settings.replay_seconds as i32);
+impl From<&Settings> for Shortcuts {
+    fn from(settings: &Settings) -> Self {
+        Self {
+            replay: settings.save_hotkey.as_str().into(),
+            session: settings.session_hotkey.as_str().into(),
+            bookmark: settings.bookmark_hotkey.as_str().into(),
+        }
+    }
+}
+
+impl Shortcuts {
+    pub(crate) fn apply(&self, settings: &mut Settings) {
+        settings.save_hotkey = self.replay.to_string();
+        settings.session_hotkey = self.session.to_string();
+        settings.bookmark_hotkey = self.bookmark.to_string();
+    }
+}
+
+pub(crate) fn populate_shortcuts(ui: &Dashboard, settings: &Settings, shortcuts: Shortcuts) {
+    ui.set_saved_shortcuts(shortcuts);
     ui.set_save_keycaps(keycaps(&settings.save_hotkey));
     ui.set_session_keycaps(keycaps(&settings.session_hotkey));
     ui.set_clip_shortcut_display(settings.save_hotkey.as_str().into());
     ui.set_session_shortcut_display(settings.session_hotkey.as_str().into());
+}
+
+pub(crate) fn populate(ui: &Dashboard, settings: &Settings, sources: &mut Sources) {
+    ui.set_capture_source(capture_source(&settings.target, &sources.targets).into());
+    ui.set_source_is_window(settings.target.starts_with("window:"));
+    ui.set_replay_duration(settings.replay_seconds as i32);
     populate_sources(
         ui,
         sources,
@@ -47,9 +69,6 @@ pub(crate) fn populate(ui: &Dashboard, settings: &Settings, sources: &mut Source
             .position(|encoder| *encoder == settings.encoder)
             .unwrap_or_default() as i32,
     );
-    ui.set_clip_shortcut(settings.save_hotkey.as_str().into());
-    ui.set_session_shortcut(settings.session_hotkey.as_str().into());
-    ui.set_bookmark_shortcut(settings.bookmark_hotkey.as_str().into());
 }
 
 pub(crate) fn update_sources(
@@ -95,9 +114,6 @@ pub(crate) fn read(ui: &Dashboard, mut settings: Settings, sources: &Sources) ->
         ui.get_mic_index(),
         &settings.microphone,
     );
-    settings.save_hotkey = ui.get_clip_shortcut().trim().into();
-    settings.session_hotkey = ui.get_session_shortcut().trim().into();
-    settings.bookmark_hotkey = ui.get_bookmark_shortcut().trim().into();
     settings
 }
 
@@ -208,6 +224,27 @@ mod tests {
     fn preserves_non_preset_recording_values() {
         assert_eq!(choice(&FPS, -1, 25), 25);
         assert_eq!(choice(&FPS, 1, 25), 60);
+    }
+
+    #[test]
+    fn editing_one_shortcut_preserves_other_saved_values_verbatim() {
+        let original = Settings {
+            save_hotkey: "control + alt + F0008".into(),
+            bookmark_hotkey: String::new(),
+            fps: 25,
+            ..Settings::default()
+        };
+        let mut shortcuts = Shortcuts::from(&original);
+        shortcuts.session = "Win+5".into();
+        let mut updated = original.clone();
+        shortcuts.apply(&mut updated);
+        assert_eq!(
+            updated,
+            Settings {
+                session_hotkey: "Win+5".into(),
+                ..original
+            }
+        );
     }
 
     #[test]

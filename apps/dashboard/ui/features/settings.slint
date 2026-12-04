@@ -1,4 +1,4 @@
-import { LineEdit, ProgressIndicator, ScrollView, Switch } from "std-widgets.slint";
+import { ProgressIndicator, ScrollView, Switch } from "std-widgets.slint";
 import { DropDown } from "../shared/dropdown.slint";
 import { Theme } from "../shared/tokens.slint";
 import { Action } from "../shared/controls.slint";
@@ -38,7 +38,6 @@ export component Settings inherits ScrollView {
     callback uninstall;
 
     private property <bool> capture: Store.settings-section == SettingsSection.capture;
-    private property <bool> shortcuts: Store.settings-section == SettingsSection.shortcuts;
     private property <bool> updates: Store.settings-section == SettingsSection.updates;
     private property <bool> update-enabled: Store.connected && Store.update.enabled && !Store.update-pending;
 
@@ -62,12 +61,6 @@ export component Settings inherits ScrollView {
             SettingRow { label: "Encoder"; DropDown { model: ["Automatic", "Software", "NVIDIA NVENC", "Intel Quick Sync", "AMD AMF"]; current-index <=> Store.encoder-index; accessible-label: "Encoder"; } }
             SettingRow { label: "Video bitrate"; DropDown { model: Store.quality-options; current-index <=> Store.quality-index; accessible-label: "Video bitrate"; } }
             SettingRow { label: "Replay buffer"; last: true; DropDown { model: Store.buffer-options; current-index <=> Store.buffer-index; accessible-label: "Replay buffer"; } }
-        }
-        if root.shortcuts: GroupLabel { text: "Recording shortcuts"; }
-        if root.shortcuts: SettingsGroup {
-            SettingRow { label: "Save a replay"; LineEdit { text <=> Store.clip-shortcut; accessible-label: "Save a replay shortcut"; } }
-            SettingRow { label: "Start or stop a session"; LineEdit { text <=> Store.session-shortcut; accessible-label: "Toggle session shortcut"; } }
-            SettingRow { label: "Add a bookmark"; last: true; LineEdit { text <=> Store.bookmark-shortcut; accessible-label: "Add a bookmark shortcut"; } }
         }
         if root.updates: GroupLabel { text: "Updates"; }
         if root.updates: SettingsGroup {

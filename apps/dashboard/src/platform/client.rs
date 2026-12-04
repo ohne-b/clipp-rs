@@ -1,5 +1,5 @@
 use crate::{
-    Dashboard,
+    Dashboard, Shortcuts,
     app::{SESSIONS, TRASH},
 };
 use anyhow::{Context, Result, ensure};
@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 pub enum Job {
     Connect,
+    SaveShortcuts(Shortcuts),
     Request {
         command: Command,
         success: &'static str,
@@ -47,6 +48,7 @@ pub enum Update {
     Offline(String),
     Status(Status),
     UpdaterResult(Result<(), String>),
+    ShortcutsResult(Result<(), String>),
     Library {
         browse: Browse,
         page: Page,
@@ -104,9 +106,21 @@ fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
         };
         let connect = matches!(job, Some(Job::Connect));
         let mut updater_result = None;
+        let mut shortcuts_result = None;
         match job {
             Some(Job::Stop) => return,
             Some(Job::Connect) => send(Update::Connecting),
+            Some(Job::SaveShortcuts(shortcuts)) => {
+                shortcuts_result = Some(
+                    status()
+                        .and_then(|current| {
+                            let mut settings = current.settings;
+                            shortcuts.apply(&mut settings);
+                            request(&Command::Configure { settings }).map(|_| ())
+                        })
+                        .map_err(|error| error.to_string()),
+                );
+            }
             Some(Job::Request { command, success }) => match request(&command) {
                 Ok(_) if !success.is_empty() => send(Update::Message(success.into())),
                 Ok(_) => {}
@@ -181,6 +195,9 @@ fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
         }
         if let Some(result) = updater_result {
             send(Update::UpdaterResult(result));
+        }
+        if let Some(result) = shortcuts_result {
+            send(Update::ShortcutsResult(result));
         }
     }
 }

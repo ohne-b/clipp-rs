@@ -122,6 +122,7 @@ pub struct InstanceWindow {
 
 struct FrameState {
     ui: slint::Weak<Dashboard>,
+    shortcuts: std::rc::Rc<super::shortcuts::Recorder>,
     pressed: Cell<u32>,
     hover: Cell<i32>,
     maximized: Cell<bool>,
@@ -278,6 +279,7 @@ impl InstanceWindow {
         let hwnd = hwnd(ui)?;
         let state = Box::new(FrameState {
             ui: ui.as_weak(),
+            shortcuts: Default::default(),
             pressed: Cell::new(0),
             hover: Cell::new(-1),
             maximized: Cell::new(unsafe { IsZoomed(hwnd).as_bool() }),
@@ -302,6 +304,7 @@ impl InstanceWindow {
                 return Err(error.into());
             }
         }
+        state.shortcuts.attach(ui);
         let guard = Self {
             hwnd,
             marker,
@@ -393,6 +396,9 @@ unsafe extern "system" fn instance_message(
     data: usize,
 ) -> LRESULT {
     let state = unsafe { &*(data as *const FrameState) };
+    if state.shortcuts.handle(&state.ui, message, wparam, lparam) {
+        return LRESULT(0);
+    }
     unsafe {
         let hit = wparam.0 as u32;
         match message {

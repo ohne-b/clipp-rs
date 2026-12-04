@@ -1,6 +1,6 @@
 use super::{App, message};
 use crate::{
-    Dashboard,
+    Dashboard, Shortcuts,
     features::settings,
     platform::client::{Browse, Job},
 };
@@ -79,11 +79,18 @@ impl App {
         self.last_event = status.last_event;
         self.show_update(ui, status.update, fresh);
 
+        let shortcuts = Shortcuts::from(&status.settings);
+        if fresh || shortcuts != ui.get_saved_shortcuts() {
+            if let Some(old) = &mut self.settings {
+                // A shortcut-only update must preserve unsaved capture form edits.
+                shortcuts.apply(old);
+            }
+            settings::populate_shortcuts(ui, &status.settings, shortcuts);
+        }
         let refresh_settings = fresh
-            || self.settings.as_ref().is_none_or(|old| {
-                let mut previous = old.clone();
-                previous.replay_enabled = replay;
-                previous != status.settings
+            || self.settings.as_mut().is_none_or(|old| {
+                old.replay_enabled = replay;
+                *old != status.settings
             });
         let current = self.settings.insert(status.settings);
         if refresh_settings {
@@ -111,6 +118,12 @@ impl App {
                 "Settings saved",
                 "Saving settings…",
             );
+        }
+    }
+
+    pub(super) fn save_shortcuts(&self, ui: &Dashboard) {
+        if ui.get_connected() && !ui.get_shortcuts_pending() {
+            ui.set_shortcuts_pending(self.send(ui, Job::SaveShortcuts(ui.get_shortcut_draft())));
         }
     }
 }

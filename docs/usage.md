@@ -29,9 +29,12 @@ Finish an active session before changing capture settings.
 
 ## Shortcuts
 
-Open **Keyboard shortcuts** in the left rail. Edit a binding and choose
-**Save settings**. Clear a field to turn that shortcut off. The shortcuts work
-while the dashboard is closed.
+Open **Keyboard shortcuts** in the left rail. Select an action’s keyboard
+button and press the combination you want. Use a letter, digit or F1–F24
+(except F12), optionally with Ctrl, Alt, Shift or Win. Esc cancels recording.
+Use the trash button to clear an assignment, or open **Shortcut help** and
+choose **Restore defaults**. Select **Save** to apply your edits or **Cancel**
+to discard them. Saved shortcuts work while the dashboard is closed.
 
 | Action | Default shortcut |
 | --- | --- |

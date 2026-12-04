@@ -12,6 +12,19 @@ use slint::ComponentHandle;
 use std::{cell::RefCell, ffi::OsStr, rc::Rc};
 
 pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
+    let weak = ui.as_weak();
+    let shortcut_app = Rc::clone(app);
+    ui.global::<crate::Store>().on_save_shortcuts(move || {
+        if let Some(ui) = weak.upgrade() {
+            shortcut_app.borrow().save_shortcuts(&ui);
+        }
+    });
+    let weak = ui.as_weak();
+    ui.global::<crate::Store>().on_default_shortcuts(move || {
+        if let Some(ui) = weak.upgrade() {
+            ui.set_shortcut_draft((&clipp_protocol::Settings::default()).into());
+        }
+    });
     macro_rules! on {
         ($event:ident, |$app:ident, $ui:ident $(, $arg:ident)*| $body:block) => {{
             let app = app.clone();
@@ -213,6 +226,15 @@ impl App {
                 }
                 Update::Status(status) => self.update_status(ui, status),
                 Update::UpdaterResult(result) => self.update_result(ui, result),
+                Update::ShortcutsResult(result) => {
+                    ui.set_shortcuts_pending(false);
+                    message(
+                        ui,
+                        result
+                            .map(|()| "Shortcuts saved".to_owned())
+                            .unwrap_or_else(|e| e),
+                    );
+                }
                 Update::Library { browse, page } => self.update_library(ui, browse, page),
                 Update::Detail { token, result } => self.finish_clip_request(ui, token, result),
                 Update::Sources(sources) => self.update_sources(ui, sources),

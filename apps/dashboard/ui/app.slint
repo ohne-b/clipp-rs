@@ -8,9 +8,10 @@ import { TitleBar } from "shell/titlebar.slint";
 import { Navigation, SectionHeader } from "shell/navigation.slint";
 import { Library } from "features/library.slint";
 import { Player } from "features/player.slint";
+import { Keybinds } from "features/keybinds.slint";
 import { Settings } from "features/settings.slint";
 
-export { ClipCard, ClipRow, SettingsSection, UpdateAction, UpdateView } from "shared/models.slint";
+export { ClipCard, ClipRow, SettingsSection, Shortcuts, Store, UpdateAction, UpdateView } from "shared/models.slint";
 
 export component Dashboard inherits Window {
     title: "clipp-rs";
@@ -37,6 +38,7 @@ export component Dashboard inherits Window {
     out property <length> caption-search-x: titlebar.search-x;
     out property <length> caption-search-right: titlebar.search-right;
     private property <length> content-x: Theme.rail-width + 1px;
+    private property <bool> shortcuts-page: page == 3 && !player-open && settings-section == SettingsSection.shortcuts;
     private property <length> section-height: 48px;
     private property <length> toolbar-height: caption-height + section-height + 1px;
     private property <length> footer-height: message == "" ? 0px : 35px;
@@ -144,9 +146,10 @@ export component Dashboard inherits Window {
     in-out property encoder-index <=> Store.encoder-index;
     in-out property quality-index <=> Store.quality-index;
     in property quality-options <=> Store.quality-options;
-    in-out property clip-shortcut <=> Store.clip-shortcut;
-    in-out property session-shortcut <=> Store.session-shortcut;
-    in-out property bookmark-shortcut <=> Store.bookmark-shortcut;
+    in property saved-shortcuts <=> Store.saved-shortcuts;
+    in-out property shortcut-draft <=> Store.shortcut-draft;
+    in property capture-row <=> Store.capture-row;
+    in property shortcuts-pending <=> Store.shortcuts-pending;
     callback refresh-sources;
     callback save-settings;
     callback check-for-updates;
@@ -183,7 +186,7 @@ export component Dashboard inherits Window {
             background: Theme.canvas; border-top-left-radius: 12px;
         }
     }
-    if root.page == 3 || root.player-open: SectionHeader {
+    if (root.page == 3 || root.player-open) && !root.shortcuts-page: SectionHeader {
         x: root.content-x; y: root.caption-height + 1px; width: root.width - self.x; height: root.section-height;
         show-about => { about.show(); }
         navigate(view) => { root.navigate(view); }
@@ -221,7 +224,11 @@ export component Dashboard inherits Window {
         seek(position) => { root.seek(position); }
         jump-mark => { root.jump-mark(); }
     }
-    if page == 3 && !player-open: Settings {
+    if root.shortcuts-page: Keybinds {
+        x: root.content-x; y: root.caption-height + 1px;
+        width: root.width - self.x; height: root.height - self.y - root.footer-height;
+    }
+    if page == 3 && !player-open && !root.shortcuts-page: Settings {
         x: root.content-x;
         y: root.toolbar-height;
         width: root.width - root.content-x;
