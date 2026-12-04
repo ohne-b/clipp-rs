@@ -4,15 +4,15 @@
 
 In **Settings**, choose a capture target and set **Replay buffer** to the length
 you want. Select **Save settings**, then click **Replay OFF** to start buffering.
-Press **Ctrl+Alt+F8** or click **Clip 30s** to save. The button shows your chosen
+Press **F8** or click **Clip 30s** to save. The button shows your chosen
 duration. If the buffer is still filling, you get the footage recorded so far.
 
 ## Record a session
 
-Click **Long recording** or press **Ctrl+Alt+F9** to start. Press the shortcut
-again to finish. While recording, **Ctrl+Alt+F7** adds a bookmark. To play from
-that point, open the video under **Sessions**, select the bookmark and click
-**Jump to bookmark**.
+Click **Long recording** or press **Alt+F7** to start. Press the shortcut again
+to finish. While recording, **F8** adds a bookmark and saves recent footage,
+even with the replay buffer switched off. To play from a bookmark, open the
+video under **Sessions**, select the bookmark and click **Jump to bookmark**.
 
 You can close the dashboard while recording. Reopen it from the notification
 area. **Quit clipp-rs** in the tray menu finishes the session and stops the engine.
@@ -34,13 +34,16 @@ button and press the combination you want. Use a letter, digit or F1–F24
 (except F12), optionally with Ctrl, Alt, Shift or Win. Esc cancels recording.
 Use the trash button to clear an assignment, or open **Shortcut help** and
 choose **Restore defaults**. Select **Save** to apply your edits or **Cancel**
-to discard them. Saved shortcuts work while the dashboard is closed.
+to discard them. Saved shortcuts work while the dashboard is closed and are
+kept when you update clipp-rs.
+Saving a replay and adding a bookmark can share a shortcut. Starting and
+stopping a session needs a separate shortcut.
 
 | Action | Default shortcut |
 | --- | --- |
-| Save recent footage | Ctrl+Alt+F8 |
-| Start or stop a session | Ctrl+Alt+F9 |
-| Bookmark a session | Ctrl+Alt+F7 |
+| Save recent footage | F8 |
+| Start or stop a session | Alt+F7 |
+| Bookmark a session | F8 |
 
 ## Library
 

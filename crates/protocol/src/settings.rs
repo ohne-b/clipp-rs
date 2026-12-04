@@ -30,9 +30,9 @@ impl Default for Settings {
             desktop_audio: "default".into(),
             microphone: String::new(),
             replay_enabled: false,
-            save_hotkey: "Ctrl+Alt+F8".into(),
-            session_hotkey: "Ctrl+Alt+F9".into(),
-            bookmark_hotkey: "Ctrl+Alt+F7".into(),
+            save_hotkey: "F8".into(),
+            session_hotkey: "Alt+F7".into(),
+            bookmark_hotkey: "F8".into(),
         }
     }
 }
@@ -85,6 +85,23 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shortcut_defaults_preserve_saved_bindings() {
+        let defaults: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(defaults.save_hotkey, "F8");
+        assert_eq!(defaults.session_hotkey, "Alt+F7");
+        assert_eq!(defaults.bookmark_hotkey, "F8");
+
+        let saved: Settings = serde_json::from_str(
+            r#"{"save_hotkey":"Ctrl+Alt+F8","session_hotkey":"Win+S","bookmark_hotkey":""}"#,
+        )
+        .unwrap();
+        assert_eq!(saved.save_hotkey, "Ctrl+Alt+F8");
+        assert_eq!(saved.session_hotkey, "Win+S");
+        assert!(saved.bookmark_hotkey.is_empty());
+    }
+
     #[test]
     fn settings_boundaries() {
         Settings::default().validate().unwrap();

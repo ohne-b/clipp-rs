@@ -16,6 +16,12 @@ The supplied Medal desktop build is 2648.673.1 and the recorder build is 2648.38
 
 ### Title-bar recording controls
 
+The shipped Windows client's `chunks/renderer-constants-settings.js` lists
+short presses of F8 for a 30-second clip, Alt+F7 for the long-recording toggle
+and F8 for a bookmark. All three are keyboard bindings. Medal's recording guide
+also describes creating a clip and a bookmark together when the bindings match
+during a long recording. [Medal recording guide](https://support.medal.tv/support/solutions/articles/48001157618)
+
 The supplied Medal screenshot shows separate controls for saving recent footage, full-session recording and Auto Clip. The archive member `chunks/renderer-AutoClipping.js` (18,423 bytes, SHA-256 `28f24fa4b89856f564f4cb6934d266f2107fb151eda430a05af16c701d3e48b4`) contains the automatic-clipping setting, an event toggle and separate event lists for Minecraft, Roblox, GTA V, Kingdom Come: Deliverance II and Steam achievements. The underlying event detection was not exercised. clipp-rs shows its selected capture source, saved key bindings, clip duration and manual session control in the same row. Its **Replay** switch controls the local rolling buffer. Automatic game-event highlights are unimplemented.
 
 ## clipp-rs media storage

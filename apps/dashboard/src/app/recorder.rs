@@ -50,7 +50,7 @@ impl App {
         ui.set_connected(true);
         ui.set_session_active(recording);
         ui.set_buffer_active(replay);
-        ui.set_can_save(active && replay);
+        ui.set_can_save(active && (replay || recording));
         let title = if recording {
             "Recording session"
         } else if active && replay {

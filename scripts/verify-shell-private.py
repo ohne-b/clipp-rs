@@ -382,7 +382,7 @@ def test_shortcuts(lab, desktop, hwnd, report, function_key=13):
     wait(lambda: lab.cmd("status")["settings"] == dict(original, bookmark_hotkey=""))
     inspect(desktop, hwnd, "Shortcut help")
     inspect(desktop, hwnd, "Restore defaults")
-    defaults = {"save_hotkey": "Ctrl+Alt+F8", "session_hotkey": "Ctrl+Alt+F9", "bookmark_hotkey": "Ctrl+Alt+F7"}
+    defaults = {"save_hotkey": "F8", "session_hotkey": "Alt+F7", "bookmark_hotkey": "F8"}
     wait_names(desktop, hwnd, *defaults.values(), "Cancel", "Save")
     if all(original[name] == chord for name, chord in defaults.items()):
         inspect(desktop, hwnd, "Save")

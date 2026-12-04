@@ -18,7 +18,8 @@ const NOTICE: u32 = WM_APP + 13;
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
-type Keys = [Option<(u32, u32)>; 3];
+// Win32 registration slots for replay, session, bookmark, and the shared shortcut.
+type Keys = [Option<(u32, u32)>; 4];
 
 fn chord(s: &str) -> Result<Option<(u32, u32)>> {
     if s.trim().is_empty() {
@@ -58,15 +59,17 @@ fn chord(s: &str) -> Result<Option<(u32, u32)>> {
     }
     Ok(Some((mods, key.context("Shortcut needs a key")?)))
 }
-pub fn validate(a: &str, b: &str, c: &str) -> Result<Keys> {
-    let keys = [chord(a)?, chord(b)?, chord(c)?];
+pub fn validate(save: &str, session: &str, bookmark: &str) -> Result<Keys> {
+    let (save, session, bookmark) = (chord(save)?, chord(session)?, chord(bookmark)?);
     ensure!(
-        keys.iter()
-            .enumerate()
-            .all(|(i, k)| k.is_none() || !keys[..i].contains(k)),
-        "Choose different shortcuts"
+        session.is_none() || (session != save && session != bookmark),
+        "Choose a separate shortcut for starting and stopping a session"
     );
-    Ok(keys)
+    if save.is_some() && save == bookmark {
+        Ok([None, session, None, save])
+    } else {
+        Ok([save, session, bookmark, None])
+    }
 }
 fn register(hwnd: HWND, keys: Keys) -> Result<()> {
     for (i, key) in keys.into_iter().enumerate() {
@@ -78,7 +81,13 @@ fn register(hwnd: HWND, keys: Keys) -> Result<()> {
                     UnregisterHotKey(hwnd, j as i32 + 1);
                 }
             }
-            bail!("Shortcut {} is already in use", i + 1)
+            let action = [
+                "replay",
+                "session",
+                "bookmark",
+                "shared replay and bookmark",
+            ][i];
+            bail!("The {action} shortcut is already in use")
         }
     }
     Ok(())
@@ -192,7 +201,7 @@ pub fn spawn(events: SyncSender<Event>) -> Result<Tray> {
             }
             let _ = ready.send(Ok(hwnd as isize));
             let explorer = RegisterWindowMessageW(wide("TaskbarCreated").as_ptr());
-            let mut keys = [None; 3];
+            let mut keys = Keys::default();
             let mut msg = MSG::default();
             while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
                 let action = match msg.message {
@@ -205,7 +214,7 @@ pub fn spawn(events: SyncSender<Event>) -> Result<Tray> {
                             let result = if new == keys {
                                 Ok(())
                             } else {
-                                for i in [1, 2, 3] {
+                                for i in 1..=keys.len() as i32 {
                                     UnregisterHotKey(hwnd, i);
                                 }
                                 match register(hwnd, new) {
@@ -216,7 +225,7 @@ pub fn spawn(events: SyncSender<Event>) -> Result<Tray> {
                                     Err(e) => {
                                         let restored = register(hwnd, keys);
                                         if restored.is_err() {
-                                            keys = [None; 3]
+                                            keys = Keys::default()
                                         }
                                         Err(format!(
                                             "{e}{}",
@@ -252,6 +261,7 @@ pub fn spawn(events: SyncSender<Event>) -> Result<Tray> {
                         1 => 2,
                         2 => 3,
                         3 => 5,
+                        4 => 6,
                         _ => 0,
                     },
                     WM_COMMAND => msg.wParam as u32 & 0xffff,
@@ -307,6 +317,9 @@ pub fn spawn(events: SyncSender<Event>) -> Result<Tray> {
                     5 => {
                         let _ = events.try_send(Event::Bookmark);
                     }
+                    6 => {
+                        let _ = events.try_send(Event::SaveAndBookmark);
+                    }
                     4 => {
                         let _ = events.try_send(Event::Quit);
                     }
@@ -334,7 +347,31 @@ mod tests {
             Some((MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 119))
         );
         assert!(validate("F8", "f8", "").is_err());
+        assert!(validate("", "alt+f7", "F7 + ALT").is_err());
+        assert!(validate("F8", "f8", "F8").is_err());
         assert!(chord("Ctrl+Shift").is_err());
-        assert!(validate("", "", "").is_ok());
+        assert_eq!(validate("", "", "").unwrap(), Keys::default());
+    }
+
+    #[test]
+    fn shared_shortcut_uses_one_registration() {
+        let f8 = chord("F8").unwrap();
+        let session = chord("Alt+F7").unwrap();
+        assert_eq!(
+            validate("F8", "Alt+F7", " f8 ").unwrap(),
+            [None, session, None, f8]
+        );
+        assert_eq!(
+            validate("F8", "", "Alt+F7").unwrap(),
+            [f8, None, session, None]
+        );
+        assert_eq!(
+            validate("", "Alt+F7", "F8").unwrap(),
+            [None, session, f8, None]
+        );
+        assert_eq!(
+            validate("F8", "Alt+F7", "").unwrap(),
+            [f8, session, None, None]
+        );
     }
 }

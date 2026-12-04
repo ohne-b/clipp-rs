@@ -16,11 +16,29 @@ use std::{fs, path::PathBuf, sync::mpsc, time::Duration};
 pub(crate) enum Event {
     Request(Command, Reply),
     Save,
+    SaveAndBookmark,
     Toggle,
     Bookmark,
     Quit,
     Notice(String),
     Updated(Box<Result<updates::Completion>>),
+}
+
+fn shared_capture_key(
+    recording: bool,
+    seconds: u32,
+    mut command: impl FnMut(Command) -> Result<serde_json::Value>,
+) -> String {
+    let bookmark = recording.then(|| command(Command::Bookmark));
+    let replay = match command(Command::Save { seconds }) {
+        Ok(_) => "Saving replay".into(),
+        Err(error) => format!("Replay error: {error:#}"),
+    };
+    match bookmark {
+        None => replay,
+        Some(Ok(_)) => format!("Session bookmarked. {replay}"),
+        Some(Err(error)) => format!("Bookmark error: {error:#}. {replay}"),
+    }
 }
 
 struct Engine {
@@ -182,16 +200,28 @@ pub(crate) fn run() -> Result<()> {
                     let _ = reply.send(result);
                 }
             }
+            Event::SaveAndBookmark => {
+                let message = shared_capture_key(
+                    state["recording"] == true,
+                    engine.settings.replay_seconds,
+                    |command| engine.command(command),
+                );
+                engine.note(message);
+            }
             action => {
-                let cmd = match action {
-                    Event::Save => Command::Save {
-                        seconds: engine.settings.replay_seconds,
-                    },
-                    Event::Bookmark => Command::Bookmark,
-                    Event::Toggle if state["recording"] == true => Command::StopSession,
-                    _ => Command::StartSession,
+                let save = Command::Save {
+                    seconds: engine.settings.replay_seconds,
                 };
-                if let Err(e) = engine.command(cmd) {
+                let result = match action {
+                    Event::Save => engine.command(save),
+                    Event::Bookmark => engine.command(Command::Bookmark),
+                    Event::Toggle if state["recording"] == true => {
+                        engine.command(Command::StopSession)
+                    }
+                    Event::Toggle => engine.command(Command::StartSession),
+                    _ => unreachable!(),
+                };
+                if let Err(e) = result {
                     engine.note(format!("Recorder error: {e:#}"))
                 }
             }
@@ -202,4 +232,52 @@ pub(crate) fn run() -> Result<()> {
     engine.media.finish();
     engine.tray.close();
     stopped
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_key_reports_each_requested_action() {
+        for recording in [false, true] {
+            for full_bookmarks in [false, true] {
+                for full_queue in [false, true] {
+                    let mut actions = Vec::new();
+                    let outcome = shared_capture_key(recording, 30, |command| {
+                        match command {
+                            Command::Bookmark => {
+                                actions.push("bookmark");
+                                ensure!(!full_bookmarks, "bookmark limit");
+                            }
+                            Command::Save { seconds: 30 } => {
+                                actions.push("save");
+                                ensure!(!full_queue, "export queue full");
+                            }
+                            _ => panic!("unexpected command"),
+                        }
+                        Ok(serde_json::Value::Null)
+                    });
+                    assert_eq!(
+                        actions,
+                        if recording {
+                            &["bookmark", "save"][..]
+                        } else {
+                            &["save"]
+                        }
+                    );
+                    assert_eq!(
+                        outcome.contains("bookmark limit"),
+                        recording && full_bookmarks
+                    );
+                    assert_eq!(
+                        outcome.contains("Session bookmarked"),
+                        recording && !full_bookmarks
+                    );
+                    assert_eq!(outcome.contains("export queue full"), full_queue);
+                    assert_eq!(outcome.contains("Saving replay"), !full_queue);
+                }
+            }
+        }
+    }
 }
