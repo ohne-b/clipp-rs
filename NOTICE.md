@@ -16,7 +16,7 @@ green play button replaces the letter R. [Original artwork](https://github.com/r
 The Windows package includes FFmpeg and its shared libraries. The build, upstream
 source and checksums are listed in [Media tools](docs/media-tools.md).
 
-The library screenshot shows recorded gameplay from Freedoom 0.13.0. The sample
+The library and playback screenshots show recorded gameplay from Freedoom 0.13.0. The sample
 clips are used for testing. [Freedoom](https://freedoom.github.io/) · [Game artwork license](https://github.com/freedoom/freedoom/blob/v0.13.0/COPYING.adoc)
 
 The Windows installer uses NSIS and its LZMA compression module. [NSIS source](https://sourceforge.net/p/nsis/code/HEAD/tree/) · [NSIS notices](packaging/windows/NSIS-COPYING.txt)

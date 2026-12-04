@@ -14,6 +14,7 @@ to finish. While recording, **F8** adds a bookmark and saves recent footage,
 even with the replay buffer switched off. To play from a bookmark, open the
 video under **Sessions**, open **Bookmarks** and select a timestamp. The list
 opens beside the video so you can keep watching while choosing a bookmark.
+[Session with the bookmark list open](images/playback-bookmarks.png)
 
 You can close the dashboard while recording. Reopen it from the notification
 area. **Quit clipp-rs** in the tray menu finishes the session and stops the engine.
@@ -68,3 +69,8 @@ With the seek bar focused, Left and Right move five seconds, Home returns to
 the start and End jumps to the end. Use the speaker button to mute the clip.
 The fullscreen button is at the right of the player. Esc returns to the
 previous window size.
+
+If a video is missing or unreadable, restore the file and select **Retry playback**
+to reopen it in place.
+
+![A paused clip with the seek bar, play button, elapsed time, mute and fullscreen controls](images/playback.png)
