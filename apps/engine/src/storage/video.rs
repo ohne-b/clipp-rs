@@ -10,7 +10,7 @@ impl Library {
     pub(super) fn probe(&self, path: &Path) -> Result<VideoInfo, String> {
         let mut command = media_command(&self.ffprobe);
         command.args(["-v", "error", "-show_entries",
-            "format=format_name,duration:stream=codec_type,codec_name,pix_fmt,duration:stream_disposition=attached_pic",
+            "format=format_name,duration:format_tags=clipp_game:stream=codec_type,codec_name,pix_fmt,duration:stream_disposition=attached_pic",
             "-of", "json"]);
         let output = invoke(
             file_input(&mut command, path, INPUT_FORMATS),
@@ -37,6 +37,11 @@ impl Library {
             .or_else(|| video.duration.as_deref().and_then(seconds))
             .ok_or("File has no valid video duration")?;
         Ok(VideoInfo {
+            game: probed
+                .format
+                .tags
+                .clipp_game
+                .filter(|s| crate::capture::games::valid_name(s)),
             duration_ms: (duration * 1000.0).round().max(1.0) as u64,
             mov: probed
                 .format
@@ -164,8 +169,14 @@ struct Probe {
 
 #[derive(Deserialize)]
 struct Format {
+    #[serde(default)]
+    tags: Tags,
     format_name: String,
     duration: Option<String>,
+}
+#[derive(Default, Deserialize)]
+struct Tags {
+    clipp_game: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -184,6 +195,7 @@ struct Disposition {
 }
 
 pub(super) struct VideoInfo {
+    pub(super) game: Option<String>,
     pub(super) duration_ms: u64,
     pub(super) mov: bool,
     pub(super) h264: bool,

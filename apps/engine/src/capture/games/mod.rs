@@ -1,5 +1,6 @@
 mod icon;
 mod steam;
+pub(super) mod tracking;
 
 pub(crate) use icon::icon_path;
 use serde::Deserialize;

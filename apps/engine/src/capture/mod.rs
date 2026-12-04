@@ -11,6 +11,7 @@ pub(crate) const FREE_SPACE_RESERVE: u64 = 256 << 20;
 
 use anyhow::{Context, Result, bail, ensure};
 use clipp_protocol::{Settings, Sources};
+use games::tracking::{Detector, Timeline};
 use process::Encoder;
 use serde_json::{Value, json};
 use spool::{Job, part};
@@ -35,6 +36,8 @@ pub enum CaptureEvent {
 }
 
 struct Run {
+    selector: String,
+    games: Timeline,
     id: String,
     dir: PathBuf,
     encoder: Encoder,
@@ -72,6 +75,7 @@ type Export = thread::JoinHandle<Result<(PathBuf, String)>>;
 const MAX_JOBS: usize = 8;
 
 pub struct Capture {
+    detector: Detector,
     spool: PathBuf,
     media: PathBuf,
     tools: PathBuf,
@@ -89,6 +93,7 @@ impl Capture {
         fs::create_dir_all(spool.join("jobs"))?;
         fs::create_dir_all(spool.join("runs"))?;
         let mut capture = Self {
+            detector: Detector::new(root),
             spool,
             media,
             tools,
@@ -125,12 +130,17 @@ impl Capture {
         };
         let mut failures = Vec::new();
         for &name in candidates {
+            let initial_exe = self.detector.sample(&selector);
             let id = spool::id();
             let dir = self.spool.join("runs").join(&id);
             fs::create_dir(&dir)?;
             match Encoder::spawn(&dir, settings, &selector, name) {
                 Ok(encoder) => {
+                    let mut games = Timeline::default();
+                    games.observe(0., initial_exe, 0.);
                     self.run = Some(Run {
+                        selector,
+                        games,
                         id,
                         dir,
                         encoder,
@@ -191,6 +201,7 @@ impl Capture {
             run.id.clone(),
             start,
             Some(end),
+            run.games.game_between(start as f64, end, &self.detector),
         )?;
         self.jobs.push(job);
         Ok(())
@@ -218,12 +229,14 @@ impl Capture {
             "The source has stopped delivering frames. Resume it before starting a session"
         );
         let start = (run.position().floor() as u32).max(run.first);
+        let exe = self.detector.sample(&run.selector);
         self.jobs.push(Job::create(
             &self.spool.join("jobs"),
             "Session",
             run.id.clone(),
             start,
             None,
+            self.detector.game(exe.as_deref()).map(|g| g.name.clone()),
         )?);
         Ok(())
     }
@@ -324,6 +337,17 @@ impl Capture {
             self.events.push(CaptureEvent::Error("The encoder made no progress for three seconds. Capture stopped and completed segments were retained".into()));
             return self.finish_run();
         }
+        let exe = self.detector.sample(&run.selector);
+        run.games
+            .observe(run.position(), exe.clone(), run.first as f64);
+        if let Some(game) = self.detector.game(exe.as_deref())
+            && let Some(job) = self
+                .jobs
+                .iter_mut()
+                .find(|job| !job.failed && job.intent.end.is_none() && job.intent.game.is_none())
+        {
+            job.remember_game(&game.name);
+        }
         for job in self
             .jobs
             .iter_mut()
@@ -422,6 +446,25 @@ impl Capture {
             }
         }
         Ok(())
+    }
+
+    pub fn invalidate_games(&mut self) {
+        self.detector.invalidate();
+    }
+
+    pub fn status_for_target(&mut self, target: &str) -> Value {
+        let mut status = self.status();
+        let selector = self
+            .run
+            .as_ref()
+            .map(|run| run.selector.clone())
+            .or_else(|| windows::selector(target).ok());
+        let exe = selector.and_then(|s| self.detector.sample(&s));
+        if let Some(game) = self.detector.game(exe.as_deref()) {
+            status["game"] = json!(game.name);
+            status["game_icon"] = json!(game.icon);
+        }
+        status
     }
 
     pub fn status(&self) -> Value {

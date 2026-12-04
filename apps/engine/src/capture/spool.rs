@@ -55,6 +55,8 @@ pub(super) fn range_on_disk(dir: &Path) -> Result<Option<(u32, u32)>> {
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct Intent {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game: Option<String>,
     pub run: String,
     pub start: u32,
     pub end: Option<f64>,
@@ -88,7 +90,8 @@ fn read_intent(dir: &Path) -> Result<Intent> {
         bytes.len() <= LIMIT as usize,
         "Capture intent exceeds 128 KiB"
     );
-    let intent: Intent = serde_json::from_slice(&bytes)?;
+    let mut intent: Intent = serde_json::from_slice(&bytes)?;
+    intent.game = intent.game.filter(|name| super::games::valid_name(name));
     ensure!(
         valid_id(&intent.run)
             && intent.timestamps_ms.len() <= 4096
@@ -106,10 +109,12 @@ impl Job {
         run: String,
         start: u32,
         end: Option<f64>,
+        game: Option<String>,
     ) -> Result<Self> {
         let dir = base.join(format!("{kind}-{}", id()));
         fs::create_dir(&dir)?;
         let intent = Intent {
+            game,
             run,
             start,
             end,
@@ -140,6 +145,14 @@ impl Job {
             return Err(e);
         }
         Ok(())
+    }
+
+    pub fn remember_game(&mut self, name: &str) {
+        self.intent.game = Some(name.into());
+        if let Err(error) = persist(&self.dir, &self.intent) {
+            // Finishing or bookmarking will retry persistence without interrupting capture.
+            eprintln!("Could not checkpoint the session game: {error}");
+        }
     }
     pub fn bookmark(&mut self, seconds: f64) -> Result<()> {
         let time_ms = ((seconds - self.intent.start as f64).max(0.0) * 1000.0).round() as u64;
@@ -244,36 +257,40 @@ fn export_with_capacity(
     );
     let temp_path = media.join(format!(".{stem}.partial"));
     let mut remux = media_command(&tools.join("ffmpeg.exe"));
-    remux
-        .current_dir(job)
-        .args([
-            "-hide_banner",
-            "-nostdin",
-            "-loglevel",
-            "error",
-            "-y",
-            "-f",
-            "hls",
-            "-protocol_whitelist",
-            "file",
-            "-i",
-            "inputs.m3u8",
-            "-map",
-            "0:v:0",
-            "-map",
-            "0:a?",
-            "-c",
-            "copy",
-            "-bsf:a",
-            "aac_adtstoasc",
-            "-t",
-            &format!("{duration:.6}"),
+    remux.current_dir(job).args([
+        "-hide_banner",
+        "-nostdin",
+        "-loglevel",
+        "error",
+        "-y",
+        "-f",
+        "hls",
+        "-protocol_whitelist",
+        "file",
+        "-i",
+        "inputs.m3u8",
+        "-map",
+        "0:v:0",
+        "-map",
+        "0:a?",
+        "-c",
+        "copy",
+        "-bsf:a",
+        "aac_adtstoasc",
+        "-t",
+        &format!("{duration:.6}"),
+    ]);
+    if let Some(game) = &spec.game {
+        remux.args([
+            "-metadata",
+            &format!("clipp_game={game}"),
             "-movflags",
-            "+faststart",
-            "-f",
-            "mp4",
-        ])
-        .arg(&temp_path);
+            "+faststart+use_metadata_tags",
+        ]);
+    } else {
+        remux.args(["-movflags", "+faststart"]);
+    }
+    remux.args(["-f", "mp4"]).arg(&temp_path);
     // Scale the deadline for long sessions on slow local drives.
     let deadline = Duration::from_secs(60 + bytes / (1024 * 1024));
     invoke(&mut remux, "Recording remux", deadline).map_err(anyhow::Error::msg)?;
@@ -339,6 +356,7 @@ mod tests {
         fs::write(&path, vec![b' '; 128 * 1024 + 1])?;
         assert!(read_intent(&dir).is_err());
         let intent = Intent {
+            game: None,
             run: id(),
             start: 0,
             end: Some(2.),
@@ -357,13 +375,17 @@ mod tests {
         let run = parent.join("input");
         fs::create_dir(&run)?;
         fs::write(run.join(part(4)), b"encoded segment")?;
-        let mut job = Job::create(&parent, "Clip", id(), 4, Some(4.5))?;
+        let mut job = Job::create(&parent, "Clip", id(), 4, Some(4.5), Some("Fixture".into()))?;
         job.pin(&run, 5)?;
         fs::remove_dir_all(run)?;
         let err = export_with_capacity(&job.dir, &parent, &parent, 1).unwrap_err();
         assert!(err.to_string().contains("Insufficient free space"));
         assert_eq!(fs::read(job.dir.join(part(4)))?, b"encoded segment");
         assert_eq!(Job::load(job.dir.clone())?.intent.end, Some(4.5));
+        assert_eq!(
+            Job::load(job.dir.clone())?.intent.game.as_deref(),
+            Some("Fixture")
+        );
         assert!(
             !parent
                 .join(format!(
