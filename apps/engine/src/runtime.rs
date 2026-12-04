@@ -14,7 +14,7 @@ use clipp_protocol::{Command, DEFAULT_SCREENSHOT_HOTKEY, Settings};
 use std::{fs, path::PathBuf, sync::mpsc, time::Duration};
 
 pub(crate) enum Event {
-    Request(Command, Reply),
+    Request(Box<Command>, Reply),
     Save,
     SaveAndBookmark,
     Toggle,
@@ -219,7 +219,7 @@ pub(crate) fn run() -> Result<()> {
             Event::Notice(s) => engine.note(s),
             Event::Request(cmd, reply) => {
                 if !reply.is_closed() {
-                    let result = engine.command(cmd).map_err(|e| format!("{e:#}"));
+                    let result = engine.command(*cmd).map_err(|e| format!("{e:#}"));
                     if let Err(e) = &result {
                         engine.note(e.clone())
                     }

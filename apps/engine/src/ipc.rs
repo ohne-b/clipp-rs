@@ -59,7 +59,7 @@ pub(crate) fn serve(reader: Library, events: SyncSender<Event>) -> Result<()> {
             if let Err(
                 TrySendError::Full(Event::Request(_, reply))
                 | TrySendError::Disconnected(Event::Request(_, reply)),
-            ) = pipe_events.try_send(Event::Request(cmd, reply))
+            ) = pipe_events.try_send(Event::Request(Box::new(cmd), reply))
             {
                 let _ = reply.send(Err("Engine busy or shutting down".into()));
             }

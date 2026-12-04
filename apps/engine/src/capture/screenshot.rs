@@ -8,21 +8,6 @@ pub(super) fn selector(pinned: Option<&str>, target: &str) -> anyhow::Result<Str
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn active_capture_keeps_its_monitor_when_display_index_changes() {
-        let target = "display:4294967295";
-        assert!(selector(None, target).is_err());
-        assert_eq!(
-            selector(Some("hmonitor=42"), target).unwrap(),
-            "hmonitor=42"
-        );
-    }
-}
-
 pub(crate) fn take(ffmpeg: &Path, selector: &str, path: &Path) -> Result<(), String> {
     if path.try_exists().map_err(|error| error.to_string())? {
         return Err("Screenshot staging file already exists".into());
@@ -56,4 +41,19 @@ pub(crate) fn take(ffmpeg: &Path, selector: &str, path: &Path) -> Result<(), Str
     }
     let _ = fs::remove_file(path.with_extension("part.tmp"));
     result.and(Err("No screenshot frame was captured".into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn active_capture_keeps_its_monitor_when_display_index_changes() {
+        let target = "display:4294967295";
+        assert!(selector(None, target).is_err());
+        assert_eq!(
+            selector(Some("hmonitor=42"), target).unwrap(),
+            "hmonitor=42"
+        );
+    }
 }
