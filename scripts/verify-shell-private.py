@@ -117,7 +117,7 @@ def write_png(path, width, height, bgra):
                      + chunk(b"IDAT", zlib.compress(data, 6)) + chunk(b"IEND", b""))
 
 
-def capture(hwnd, path, *, dark_point=None):
+def capture(hwnd, path, *, dark_point=None, thumbnail_tiles=()):
     r = w.RECT()
     assert u.GetClientRect(hwnd, c.byref(r))
     width, height = r.right, r.bottom
@@ -139,11 +139,19 @@ def capture(hwnd, path, *, dark_point=None):
                 colors = len({bgra[i:i + 3] for i in range(0, len(bgra), 116)})
                 if colors > 16:
                     write_png(path, width, height, bgra)
-                    if dark_point is not None:
-                        x, y = dark_point
+                    def pixel(x, y):
                         assert 0 <= x < width and 0 <= y < height
                         start = (y * width + x) * 4
-                        assert max(bgra[start:start + 3]) < 100, f"Unpainted playback controls at {dark_point}"
+                        return bgra[start:start + 3]
+                    for left, top, right in thumbnail_tiles:
+                        expected = pixel(right + 2, top + 2)
+                        for x in (left + 1, right - 2):
+                            for y in (top + 1, top + 2):
+                                actual = pixel(x, y)
+                                assert max(abs(a - b) for a, b in zip(actual, expected)) <= 4, (
+                                    f"Thumbnail spills outside the rounded corner at {(x, y)}", actual, expected)
+                    if dark_point is not None:
+                        assert max(pixel(*dark_point)) < 100, f"Unpainted playback controls at {dark_point}"
                     return {"file": path.name, "width": width, "height": height, "print_flags": flags}
         raise RuntimeError("PrintWindow returned no usable private dashboard content")
     finally:
@@ -633,9 +641,18 @@ def exercise(lab, launch_on, tray_receiver, report, out, fixtures):
         rows = wait_names(launch_on, hwnd, *titles, "All clips", "Sessions", "Trash")
         assert "Import video" not in {row["name"] for row in rows}
         dismiss_notice(launch_on, hwnd)
-        report["images"].append(capture(hwnd, out / "library.png"))
+        origin = w.POINT()
+        assert u.ClientToScreen(hwnd, c.byref(origin))
+        tiles = []
+        for row in rows:
+            if row["name"] in titles and row["kind"].endswith(".Button"):
+                left, top, right, _ = row["bounds"]
+                tiles.append((round(left) - origin.x, round(top) - origin.y, round(right) - origin.x))
+        assert len(tiles) == len(titles)
+        report["images"].append(capture(hwnd, out / "library.png", thumbnail_tiles=tiles))
         print(f"Captured {out / 'library.png'}", flush=True)
         report["checks"].append("Three imported fixture clips and Library toolbar")
+        report["checks"].append("Both top corners of every thumbnail leave the library background visible outside the border")
         test_caption(lab, launch_on, hwnd, titles[0], report, out)
         test_sidebar(launch_on, hwnd, titles[0], report)
         test_type_filter(launch_on, hwnd, titles, report, out)
