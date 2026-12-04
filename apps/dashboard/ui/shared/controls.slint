@@ -101,18 +101,19 @@ export component Action inherits Rectangle {
 export component SearchField inherits Rectangle {
     in-out property <string> value <=> input.text;
     callback edited(string);
+    in property <string> hint: "Search clips";
     callback cleared;
     forward-focus: input;
     height: 32px; min-width: 100px; horizontal-stretch: 1;
     border-radius: Theme.radius; background: input.has-focus ? Theme.focus-fill : Theme.field;
     if root.value == "": Text {
         x: 9px; height: parent.height;
-        text: "Search clips"; font-size: 12px; color: input.has-focus ? Theme.ink : Theme.soft; vertical-alignment: center;
+        text: root.hint; font-size: 12px; color: input.has-focus ? Theme.ink : Theme.soft; vertical-alignment: center;
     }
     input := TextInput {
         x: 9px; width: parent.width - (root.value == "" ? 18px : 43px); height: parent.height;
         single-line: true; color: Theme.ink; font-size: 12px; vertical-alignment: center;
-        accessible-label: "Search clips";
+        accessible-label: root.hint;
         selection-background-color: Theme.accent; selection-foreground-color: Theme.canvas;
         edited => { root.edited(self.text); }
     }

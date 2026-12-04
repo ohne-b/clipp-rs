@@ -1,11 +1,11 @@
 # Data and privacy
 
-Recordings, imported videos, thumbnails and settings stay on your PC.
+Recordings, screenshots, imported videos, thumbnails and settings stay on your PC.
 The installer and portable ZIP both use `%LOCALAPPDATA%\clipp-rs`.
 
 | Path | Contents |
 | --- | --- |
-| `media\` | Saved videos and session bookmark files |
+| `media\` | Saved videos, screenshots and session bookmark files |
 | `thumbnails\` | Library previews |
 | `library.sqlite3` | Clip titles, dates, file references and Trash state |
 | `settings.json` | Capture target, audio devices, encoding settings and shortcuts |
@@ -14,7 +14,7 @@ The installer and portable ZIP both use `%LOCALAPPDATA%\clipp-rs`.
 
 ## Back up and restore
 
-To keep a single video, open it in the library and choose **Export**. For a full
+To keep a single video or screenshot, open it in the library and choose **Export**. For a full
 backup, quit from the tray and copy the entire data folder. Include the SQLite
 files, bookmarks and spool so an interrupted save can recover.
 

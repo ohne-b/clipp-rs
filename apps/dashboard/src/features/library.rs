@@ -1,5 +1,6 @@
 use crate::{
     ClipCard, ClipRow, Dashboard,
+    app::{SCREENSHOTS, TRASH},
     platform::{client::Page, local_time},
 };
 use clipp_protocol::Clip;
@@ -10,7 +11,7 @@ fn date(local: &SYSTEMTIME) -> String {
     format!("{:04}-{:02}-{:02}", local.wYear, local.wMonth, local.wDay)
 }
 
-pub(crate) fn render_page(ui: &Dashboard, page: &Page) {
+pub(crate) fn render_page(ui: &Dashboard, page: &Page, view: i32) {
     let count = page.total;
     let mut rows = Vec::new();
     let day_of = |clip: &Clip| {
@@ -38,7 +39,13 @@ pub(crate) fn render_page(ui: &Dashboard, page: &Page) {
             third: row.get(2).map(tile).unwrap_or_default(),
         }
     })));
-    ui.set_clip_count(format!("{count} {}", if count == 1 { "clip" } else { "clips" }).into());
+    let noun = match view {
+        SCREENSHOTS => "screenshot",
+        TRASH => "item",
+        _ => "clip",
+    };
+    let suffix = if count == 1 { "" } else { "s" };
+    ui.set_clip_count(format!("{count} {noun}{suffix}").into());
     ui.set_previous_page(page.number != 0);
     ui.set_next_page(page.has_next);
     ui.set_page_label(format!("Page {}", page.number + 1).into());
@@ -46,8 +53,23 @@ pub(crate) fn render_page(ui: &Dashboard, page: &Page) {
 
 pub(crate) fn render_details(ui: &Dashboard, clip: &Clip) {
     let preview = card(clip, true);
+    let store = ui.global::<crate::Store>();
+    let screenshot = clip.kind == "screenshot";
+    let image = if screenshot {
+        Image::load_from_path(&clip.path).ok()
+    } else {
+        None
+    };
+    let subtitle = if let Some(image) = &image {
+        let size = image.size();
+        format!("{} · {} × {}", preview.subtitle, size.width, size.height).into()
+    } else {
+        preview.subtitle
+    };
+    store.set_selected_screenshot(screenshot);
+    store.set_selected_image(image.unwrap_or_default());
     ui.set_selected_title(preview.title);
-    ui.set_selected_subtitle(preview.subtitle);
+    ui.set_selected_subtitle(subtitle);
     ui.set_selected_thumbnail(preview.thumbnail);
     ui.set_selected_has_thumbnail(preview.has_thumbnail);
     ui.set_selected_trashed(clip.trashed);
@@ -67,7 +89,7 @@ pub(crate) fn render_details(ui: &Dashboard, clip: &Clip) {
     ui.set_mark_options(ModelRc::new(VecModel::from(marks)));
     ui.set_mark_index(-1);
     ui.set_clip_duration(clip.duration_ms as f32 / 1000.0);
-    ui.global::<crate::Store>().set_bookmarks_open(false);
+    store.set_bookmarks_open(false);
     ui.set_player_open(true);
 }
 
@@ -79,6 +101,7 @@ fn card(clip: &Clip, include_date: bool) -> ClipCard {
     let kind = match clip.kind.as_str() {
         "session" => "Session",
         "clip" | "replay" => "Replay",
+        "screenshot" => "Screenshot",
         _ => "Clip",
     };
     let mut subtitle = clip_subtitle(&clip.title, kind, local_time(clip.created_ms), include_date);
@@ -91,7 +114,11 @@ fn card(clip: &Clip, include_date: bool) -> ClipCard {
         id: clip.id.as_str().into(),
         title: clip.title.as_str().into(),
         subtitle: subtitle.into(),
-        duration: timestamp(clip.duration_ms / 1000),
+        duration: if clip.kind == "screenshot" {
+            SharedString::default()
+        } else {
+            timestamp(clip.duration_ms / 1000)
+        },
         has_thumbnail: image.is_some(),
         thumbnail: image.unwrap_or_default(),
     }
@@ -114,13 +141,14 @@ fn clip_subtitle(title: &str, kind: &str, local: Option<SYSTEMTIME>, include_dat
     }
 }
 
-pub(crate) fn export_name(title: &str) -> String {
+pub(crate) fn export_name(title: &str, screenshot: bool) -> String {
     let clean: String = title
         .chars()
         .filter(|&ch| !ch.is_control() && !r#"<>:"/\|?*"#.contains(ch))
         .take(80)
         .collect();
-    format!("clipp-rs - {}.mp4", clean.trim_matches([' ', '.']))
+    let extension = if screenshot { "png" } else { "mp4" };
+    format!("clipp-rs - {}.{extension}", clean.trim_matches([' ', '.']))
 }
 
 pub(crate) fn timestamp(seconds: u64) -> SharedString {
@@ -160,7 +188,8 @@ mod tests {
 
     #[test]
     fn presents_safe_export_file_name_and_clip_duration() {
-        assert_eq!(export_name("Test: 1/2"), "clipp-rs - Test 12.mp4");
+        assert_eq!(export_name("Test: 1/2", false), "clipp-rs - Test 12.mp4");
+        assert_eq!(export_name("Screenshot", true), "clipp-rs - Screenshot.png");
         assert_eq!(timestamp(3661).as_str(), "1:01:01");
     }
 }

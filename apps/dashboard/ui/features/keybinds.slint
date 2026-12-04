@@ -113,6 +113,7 @@ export component Keybinds inherits Rectangle {
                     BindingRow { row-index: 0; action-name: "Save a replay"; button-label: "Save a replay shortcut"; chord: Store.shortcut-draft.replay; clear => { Store.shortcut-draft.replay = ""; } }
                     BindingRow { row-index: 1; action-name: "Start or stop a session"; button-label: "Toggle session shortcut"; chord: Store.shortcut-draft.session; clear => { Store.shortcut-draft.session = ""; } }
                     BindingRow { row-index: 2; action-name: "Add a bookmark"; button-label: "Add a bookmark shortcut"; chord: Store.shortcut-draft.bookmark; clear => { Store.shortcut-draft.bookmark = ""; } }
+                    if Store.has-screenshot-support: BindingRow { row-index: 3; action-name: "Take a screenshot"; button-label: "Take a screenshot shortcut"; chord: Store.shortcut-draft.screenshot; clear => { Store.shortcut-draft.screenshot = ""; } }
                 }
             }
             if Store.shortcut-draft != Store.saved-shortcuts: HorizontalLayout {

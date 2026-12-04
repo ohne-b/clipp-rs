@@ -63,6 +63,12 @@ a crash. On restart the engine can finish through the last complete segment.
 Window targets must be selected again because Windows can reuse their handles.
 [Spool](../apps/engine/src/capture/spool.rs) · [Recovery](../apps/engine/src/capture/recovery.rs)
 
+A screenshot uses a one-shot Windows Graphics Capture job with the same
+selected source. The capture job publishes a PNG at the source resolution and
+hands it to the library worker for indexing and thumbnail generation. The
+recorder waits for an accepted screenshot job when quitting or installing an
+update.
+
 ## Library and settings
 
 The engine writes settings through a temporary file and replacement. It stores

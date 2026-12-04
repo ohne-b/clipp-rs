@@ -1,6 +1,6 @@
 use crate::{
     Dashboard, Shortcuts,
-    app::{SESSIONS, TRASH},
+    app::{SCREENSHOTS, SESSIONS, TRASH},
 };
 use anyhow::{Context, Result, ensure};
 use clipp_protocol::{Clip, Command, Sources, Status, UpdatePhase, request};
@@ -164,7 +164,7 @@ fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
                 }
                 let marker = (status.pid, status.library_revision);
                 if revision != Some(marker) {
-                    match read_page(&browse) {
+                    match read_page(&browse, status.screenshot_hotkey.is_some()) {
                         Ok(page) => {
                             revision = Some(marker);
                             let requested = browse.clone();
@@ -226,6 +226,7 @@ fn sources() -> Result<Sources> {
 
 fn start_engine() -> Result<Status> {
     if let Ok(status) = status() {
+    status.settings.screenshot_hotkey.clone_from(&status.screenshot_hotkey);
         return Ok(status);
     }
     ensure!(
@@ -264,7 +265,7 @@ fn detail(id: String) -> Result<Clip> {
     Ok(serde_json::from_value(request(&Command::Detail { id })?)?)
 }
 
-fn read_page(browse: &Browse) -> Result<Page> {
+fn read_page(browse: &Browse, screenshot_support: bool) -> Result<Page> {
     const SIZE: u32 = 24;
     let mut number = browse.number;
     loop {
@@ -278,16 +279,14 @@ fn read_page(browse: &Browse) -> Result<Page> {
             limit: SIZE,
             query: browse.query.clone(),
             game: browse.game.clone(),
-            kind: if browse.view == SESSIONS {
-                "session".into()
-            } else {
-                match browse.kind_index {
-                    1 => "clip",
-                    2 => "session",
-                    _ => "",
-                }
-                .into()
-            },
+            kind: match (browse.view, browse.kind_index) {
+                (SCREENSHOTS, _) | (TRASH, 3) => "screenshot",
+                (SESSIONS, _) | (_, 2) => "session",
+                (_, 1) => "clip",
+                (TRASH, _) if screenshot_support => "all_media",
+                _ => "",
+            }
+            .into(),
             oldest_first: browse.oldest_first,
         })?)?;
         let last =

@@ -1,5 +1,5 @@
 use crate::{Dashboard, Shortcuts, Store};
-use clipp_protocol::{Choice, Settings, Sources};
+use clipp_protocol::{Choice, DEFAULT_SCREENSHOT_HOTKEY, Settings, Sources};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 const SIZES: [(u32, u32); 4] = [(1280, 720), (1920, 1080), (2560, 1440), (3840, 2160)];
@@ -14,6 +14,11 @@ impl From<&Settings> for Shortcuts {
             replay: settings.save_hotkey.as_str().into(),
             session: settings.session_hotkey.as_str().into(),
             bookmark: settings.bookmark_hotkey.as_str().into(),
+            screenshot: settings
+                .screenshot_hotkey
+                .as_deref()
+                .unwrap_or(DEFAULT_SCREENSHOT_HOTKEY)
+                .into(),
         }
     }
 }
@@ -23,10 +28,15 @@ impl Shortcuts {
         settings.save_hotkey = self.replay.to_string();
         settings.session_hotkey = self.session.to_string();
         settings.bookmark_hotkey = self.bookmark.to_string();
+        if let Some(key) = &mut settings.screenshot_hotkey {
+            *key = self.screenshot.to_string();
+        }
     }
 }
 
 pub(crate) fn populate_shortcuts(ui: &Dashboard, settings: &Settings, shortcuts: Shortcuts) {
+    ui.global::<Store>()
+        .set_has_screenshot_support(settings.screenshot_hotkey.is_some());
     ui.set_saved_shortcuts(shortcuts);
     ui.set_save_keycaps(keycaps(&settings.save_hotkey));
     ui.set_session_keycaps(keycaps(&settings.session_hotkey));

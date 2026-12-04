@@ -1,4 +1,4 @@
-use super::{App, LIBRARY, SESSIONS, SETTINGS, TRASH, message};
+use super::{App, LIBRARY, SCREENSHOTS, SESSIONS, SETTINGS, TRASH, message};
 use crate::{
     Dashboard, SettingsSection,
     features::library,
@@ -239,6 +239,8 @@ impl App {
     ) {
         let page = if clip.trashed {
             TRASH
+        } else if clip.kind == "screenshot" {
+            SCREENSHOTS
         } else if browse.view == SESSIONS && clip.kind == "session" {
             SESSIONS
         } else {

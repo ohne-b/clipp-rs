@@ -39,7 +39,9 @@ component Tile inherits Rectangle {
             }
             if !root.card.has-thumbnail && !root.previewing: Image {
                 width: 28px; height: 28px;
-                source: @image-url("../../../../assets/icons/player-play.svg"); colorize: Theme.soft;
+                source: root.card.duration == "" ? @image-url("../../../../assets/icons/photo-video.svg")
+                    : @image-url("../../../../assets/icons/player-play.svg");
+                colorize: Theme.soft;
             }
             if root.previewing: Rectangle {
                 x: 0px; y: parent.height - self.height; width: parent.width; height: 2px; background: #00000066;
@@ -128,6 +130,7 @@ export component Library inherits Rectangle {
     callback open-clip(string);
 
     toolbar := Rectangle {
+    callback take-screenshot;
         x: 0px; y: 0px; width: parent.width; height: 68px;
         HorizontalLayout {
             y: 18px; height: 32px;
@@ -136,10 +139,13 @@ export component Library inherits Rectangle {
                 value <=> Store.search;
                 edited(query) => { root.search-changed(query); }
                 cleared => { root.browse-current(); }
+                hint: Store.page == 4 ? "Search screenshots" : "Search clips";
             }
-            if Store.page != 1: DropDown {
+            if Store.page != 1 && Store.page != 4: DropDown {
                 width: 108px; height: 32px;
-                model: ["All types", "Replays", "Sessions"]; current-index <=> Store.kind-index;
+                model: Store.page == 2 && Store.has-screenshot-support
+                    ? ["All types", "Replays", "Sessions", "Screenshots"] : ["All types", "Replays", "Sessions"];
+                current-index <=> Store.kind-index;
                 accessible-label: "Filter clip type"; selected => { root.browse-current(); }
             }
             if Store.game-options.length > 1: DropDown {
@@ -156,6 +162,13 @@ export component Library inherits Rectangle {
             }
         }
         Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+            if Store.page == 4: Action {
+                label: "Take screenshot";
+                hint: Store.saved-shortcuts.screenshot == "" ? self.label : self.label + " (" + Store.saved-shortcuts.screenshot + ")";
+                symbol: @image-url("../../../../assets/icons/photo-video.svg");
+                enabled: Store.connected;
+                clicked => { root.take-screenshot(); }
+            }
         Timer {
             interval: 1ms; running: Store.focus-search;
             triggered => { Store.focus-search = false; clip-search.focus(); }
@@ -167,16 +180,30 @@ export component Library inherits Rectangle {
         Rectangle { x: parent.width - 1px; width: 1px; height: parent.height; background: Theme.line; }
         VerticalLayout {
             padding: Store.library-collapsed ? 8px : 12px; spacing: 4px; alignment: start;
-            for section[index] in ["All clips", "Sessions", "Trash"]: Action {
+            for section[index] in ["All clips", "Sessions"]: Action {
                 height: 38px; horizontal-stretch: 1;
                 label: section; quiet: true; selected: Store.page == index;
                 icon-only: Store.library-collapsed; align-left: !Store.library-collapsed;
                 symbol: index == 0 ? @image-url("../../../../assets/icons/layout-grid.svg") :
-                    index == 1 ? @image-url("../../../../assets/icons/movie.svg") : @image-url("../../../../assets/icons/trash.svg");
+                    @image-url("../../../../assets/icons/movie.svg");
                 clicked => { root.navigate(index); }
             }
         }
         Action {
+            if Store.has-screenshot-support: Action {
+                height: 38px; horizontal-stretch: 1;
+                label: "Screenshots"; quiet: true; selected: Store.page == 4;
+                icon-only: Store.library-collapsed; align-left: !Store.library-collapsed;
+                symbol: @image-url("../../../../assets/icons/photo-video.svg");
+                clicked => { root.navigate(4); }
+            }
+            Action {
+                height: 38px; horizontal-stretch: 1;
+                label: "Trash"; quiet: true; selected: Store.page == 2;
+                icon-only: Store.library-collapsed; align-left: !Store.library-collapsed;
+                symbol: @image-url("../../../../assets/icons/trash.svg");
+                clicked => { root.navigate(2); }
+            }
             x: parent.width - self.width - (Store.library-collapsed ? 12px : 10px); width: 32px;
             y: parent.height - self.height - 12px;
             label: Store.library-collapsed ? "Expand library sidebar" : "Collapse library sidebar";
@@ -203,11 +230,14 @@ export component Library inherits Rectangle {
                         Image {
                             x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
                             width: 28px; height: 28px; colorize: Theme.soft;
-                            source: Store.page == 2 ? @image-url("../../../../assets/icons/trash.svg") : @image-url("../../../../assets/icons/movie.svg");
+                            source: Store.page == 4 ? @image-url("../../../../assets/icons/photo-video.svg")
+                                : Store.page == 2 ? @image-url("../../../../assets/icons/trash.svg") : @image-url("../../../../assets/icons/movie.svg");
                         }
                     }
                     Text {
-                        text: !Store.library-ready ? (Store.connecting || Store.connected ? "Loading library…" : "Library unavailable") : Store.library-filtered ? "No matching clips" : Store.page == 0 ? "No clips yet" : Store.page == 1 ? "No sessions yet" : "Trash is empty";
+                        text: !Store.library-ready ? (Store.connecting || Store.connected ? "Loading library…" : "Library unavailable")
+                            : Store.page == 4 ? (Store.library-filtered ? "No matching screenshots" : "No screenshots yet")
+                            : Store.library-filtered ? "No matching clips" : Store.page == 0 ? "No clips yet" : Store.page == 1 ? "No sessions yet" : "Trash is empty";
                         color: Theme.ink;
                         font-size: 16px;
                         font-weight: 600;

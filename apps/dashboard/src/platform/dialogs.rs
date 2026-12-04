@@ -39,13 +39,22 @@ pub fn game_executable(ui: &Dashboard) -> Result<Option<PathBuf>> {
     }
 }
 
-pub fn export_destination(ui: &Dashboard, export_name: &OsStr) -> Result<Option<PathBuf>> {
+pub fn export_destination(
+    ui: &Dashboard,
+    export_name: &OsStr,
+    screenshot: bool,
+) -> Result<Option<PathBuf>> {
     unsafe {
         let dialog: IFileDialog = CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER)?;
         dialog.SetOptions(FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR | FOS_PATHMUSTEXIST)?;
         let name = wide(export_name);
         dialog.SetFileName(PCWSTR(name.as_ptr()))?;
-        dialog.SetTitle(w!("Export clip"))?;
+        if screenshot {
+            dialog.SetTitle(w!("Export screenshot"))?;
+            dialog.SetDefaultExtension(w!("png"))?;
+        } else {
+            dialog.SetTitle(w!("Export clip"))?;
+        }
         if let Err(error) = dialog.Show(Some(hwnd(ui)?)) {
             if error.code() == ERROR_CANCELLED.to_hresult() {
                 return Ok(None);
@@ -60,16 +69,21 @@ pub fn export_destination(ui: &Dashboard, export_name: &OsStr) -> Result<Option<
     }
 }
 
-pub fn confirm_delete(ui: &Dashboard, title: &str) -> Result<bool> {
+pub fn confirm_delete(ui: &Dashboard, title: &str, screenshot: bool) -> Result<bool> {
+    let subject = if screenshot { "screenshot" } else { "video" };
     let prompt = format!(
-        "Permanently delete \"{title}\"?\n\nThe video and its library entry will be removed. This action cannot be undone."
+        "Permanently delete \"{title}\"?\n\nThe {subject} and its library entry will be removed. This action cannot be undone."
     );
     let wide = wide(OsStr::new(&prompt));
     let selected = unsafe {
         MessageBoxW(
             Some(hwnd(ui)?),
             PCWSTR(wide.as_ptr()),
-            w!("Delete clip permanently"),
+            if screenshot {
+                w!("Delete screenshot permanently")
+            } else {
+                w!("Delete clip permanently")
+            },
             MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
         )
     };

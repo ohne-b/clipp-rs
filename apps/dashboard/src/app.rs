@@ -28,6 +28,7 @@ const LIBRARY: i32 = 0;
 pub(crate) const SESSIONS: i32 = 1;
 pub(crate) const TRASH: i32 = 2;
 const SETTINGS: i32 = 3;
+pub(crate) const SCREENSHOTS: i32 = 4;
 
 struct App {
     jobs: SyncSender<Job>,

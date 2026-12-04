@@ -49,7 +49,7 @@ export component Dashboard inherits Window {
     out property <length> video-x: root.content-x + root.player-inset;
     out property <length> video-y: root.content-y + (root.immersive ? 0px : 64px);
     out property <length> video-width: root.width - root.content-x - 2 * root.player-inset - root.bookmark-width;
-    out property <length> video-height: max(1px, root.height - root.video-y - root.footer-height - 68px - (root.immersive ? 0px : 12px));
+    out property <length> video-height: max(1px, root.height - root.video-y - root.footer-height - (Store.selected-screenshot ? 0px : 68px) - (root.immersive ? 0px : 12px));
 
     // Window and recorder controls
     in property window-is-maximized <=> titlebar.window-is-maximized;
@@ -78,6 +78,7 @@ export component Dashboard inherits Window {
     callback toggle-session <=> titlebar.toggle-session;
     callback add-bookmark <=> titlebar.add-bookmark;
 
+    callback take-screenshot;
     // Navigation and connection
     in-out property settings-section <=> Store.settings-section;
     in-out property page <=> Store.page;
@@ -215,6 +216,7 @@ export component Dashboard inherits Window {
                     search-changed(text) => { root.search-changed(text); }
                     browse-current => { root.browse-current(); }
                     change-page(forward) => { root.change-page(forward); }
+                    take-screenshot => { root.take-screenshot(); }
                     open-clip(id) => { root.open-clip(id); }
                 }
                 if root.player-open: Player {

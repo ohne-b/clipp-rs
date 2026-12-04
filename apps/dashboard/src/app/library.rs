@@ -33,7 +33,7 @@ impl App {
             ui.set_library_filtered(!self.browse.query.is_empty() || self.browse.kind_index != 0 || !self.browse.game.is_empty());
             self.show_game_filter(ui);
             ui.set_library_ready(true);
-            library::render_page(ui, &self.page);
+            library::render_page(ui, &self.page, self.browse.view);
         }
     }
 
@@ -78,7 +78,7 @@ impl App {
         self.browse = browse;
         self.page = Page::default();
         ui.set_library_ready(false);
-        library::render_page(ui, &self.page);
+        library::render_page(ui, &self.page, self.browse.view);
         true
     }
 

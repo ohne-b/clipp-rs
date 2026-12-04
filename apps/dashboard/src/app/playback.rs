@@ -8,6 +8,9 @@ impl App {
     pub(super) fn start_player(&mut self, ui: &Dashboard) {
         self.clear_player(ui);
         let Some(clip) = &self.selected else { return };
+        if clip.kind == "screenshot" {
+            return;
+        }
         match Player::open(ui, &clip.path) {
             Ok(player) => self.player = Some(player),
             Err(error) => {
@@ -29,6 +32,8 @@ impl App {
         self.selected = None;
         self.clear_player(ui);
         ui.set_player_open(false);
+        ui.global::<crate::Store>()
+            .set_selected_image(Default::default());
     }
 
     fn clear_player(&mut self, ui: &Dashboard) {

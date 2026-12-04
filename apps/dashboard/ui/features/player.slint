@@ -1,4 +1,4 @@
-import { ListView } from "std-widgets.slint";
+import { ListView, ScrollView } from "std-widgets.slint";
 import { Theme } from "../shared/tokens.slint";
 import { Action } from "../shared/controls.slint";
 import { Store } from "../shared/models.slint";
@@ -19,6 +19,9 @@ export component Player inherits FocusScope {
     callback mute-toggle;
     callback seek(float);
     callback jump-mark;
+    private property <bool> actual-size;
+    private property <length> image-width: Store.selected-image.width * 1phx;
+    private property <length> image-height: Store.selected-image.height * 1phx;
 
     init => { root.focus(); }
     key-pressed(event) => {
@@ -41,6 +44,10 @@ export component Player inherits FocusScope {
             Text { text: Store.selected-title; font-size: 19px; font-weight: 650; color: Theme.ink; overflow: elide; }
             Text { text: Store.selected-subtitle; font-size: 12px; color: Theme.soft; overflow: elide; }
         }
+        if Store.selected-screenshot && root.image-width > 0px: Action {
+            label: root.actual-size ? "Fit to window" : "Actual size";
+            clicked => { root.actual-size = !root.actual-size; }
+        }
         if !Store.selected-trashed: Action {
             label: "Export"; symbol: @image-url("../../../../assets/icons/file-export.svg");
             enabled: Store.connected; clicked => { root.export-file(); }
@@ -50,7 +57,8 @@ export component Player inherits FocusScope {
             enabled: Store.connected; clicked => { root.trash-clip(); }
         }
         if Store.selected-trashed: Action {
-            label: "Restore clip"; symbol: @image-url("../../../../assets/icons/restore.svg");
+            label: Store.selected-screenshot ? "Restore screenshot" : "Restore clip";
+            symbol: @image-url("../../../../assets/icons/restore.svg");
             enabled: Store.connected; clicked => { root.restore-clip(); }
         }
         if Store.selected-trashed: Action {
@@ -66,11 +74,11 @@ export component Player inherits FocusScope {
             mouse-cursor: pointer;
             clicked => { root.focus(); root.play-toggle(); }
         }
-        if Store.selected-has-thumbnail && Store.playback-error == "" && !Store.playback-ready: Image {
+        if !Store.selected-screenshot && Store.selected-has-thumbnail && Store.playback-error == "" && !Store.playback-ready: Image {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
             source: Store.selected-thumbnail; image-fit: contain; opacity: 0.4;
         }
-        if !Store.playback-ready: VerticalLayout {
+        if !Store.selected-screenshot && !Store.playback-ready: VerticalLayout {
             width: min(parent.width - 48px, 480px); alignment: center; spacing: 10px;
             Text {
                 text: Store.playback-error == "" ? "Opening video…" : "Playback unavailable";
@@ -83,6 +91,26 @@ export component Player inherits FocusScope {
             if Store.playback-error != "": HorizontalLayout {
                 alignment: center;
                 Action { label: "Retry playback"; symbol: @image-url("../../../../assets/icons/refresh.svg"); clicked => { Store.retry-playback(); } }
+            }
+        }
+        if Store.selected-screenshot && root.image-width <= 0px: Text {
+            text: "Screenshot unavailable"; color: Theme.ink; font-size: 17px;
+            horizontal-alignment: center; vertical-alignment: center;
+        }
+        if Store.selected-screenshot && root.image-width > 0px && !root.actual-size: Image {
+            width: parent.width; height: parent.height;
+            source: Store.selected-image; image-fit: contain;
+            accessible-role: image; accessible-label: Store.selected-title;
+        }
+        if Store.selected-screenshot && root.image-width > 0px && root.actual-size: ScrollView {
+            width: parent.width; height: parent.height;
+            content-width: max(self.visible-width, root.image-width);
+            content-height: max(self.visible-height, root.image-height);
+            Image {
+                x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                width: root.image-width; height: root.image-height;
+                source: Store.selected-image; image-fit: fill;
+                accessible-role: image; accessible-label: Store.selected-title;
             }
         }
     }
@@ -107,6 +135,7 @@ export component Player inherits FocusScope {
     }
 
     transport := Rectangle {
+        visible: !Store.selected-screenshot;
         x: stage.x; y: stage.y + stage.height; width: root.width - 2 * root.inset; height: 68px;
         background: Theme.surface;
         border-bottom-left-radius: Store.player-fullscreen ? 0px : Theme.group-radius;

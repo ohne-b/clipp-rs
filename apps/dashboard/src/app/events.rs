@@ -126,6 +126,10 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     });
     on!(on_save_settings, |app, ui| {
         app.borrow().save_settings(&ui);
+    on!(on_take_screenshot, |app, ui| {
+        app.borrow()
+            .request(&ui, Command::Screenshot, "", "Taking screenshot…");
+    });
     });
     on!(on_check_for_updates, |app, ui| {
         app.borrow().request_update(&ui, Command::CheckForUpdates);
@@ -166,13 +170,14 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     on!(on_export_file, |app, ui| {
         let clip = app.borrow().selected.clone();
         if let Some(clip) = clip {
-            let name = export_name(&clip.title);
-            match dialogs::export_destination(&ui, OsStr::new(&name)) {
+            let screenshot = clip.kind == "screenshot";
+            let name = export_name(&clip.title, screenshot);
+            match dialogs::export_destination(&ui, OsStr::new(&name), screenshot) {
                 Ok(Some(path)) => app.borrow().request(
                     &ui,
                     Command::Export { id: clip.id, path },
                     "",
-                    "Exporting clip…",
+                    "Exporting original…",
                 ),
                 Ok(None) => {}
                 Err(error) => message(&ui, format!("Could not open the export dialog. {error}")),
@@ -190,7 +195,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         if ui.get_selected_trashed()
             && let Some(clip) = clip
         {
-            match dialogs::confirm_delete(&ui, &clip.title) {
+            match dialogs::confirm_delete(&ui, &clip.title, clip.kind == "screenshot") {
                 Ok(true) => {
                     let mut app = app.borrow_mut();
                     if app
@@ -200,7 +205,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
                     {
                         app.close_clip(&ui);
                     }
-                    app.request(&ui, Command::Purge { id: clip.id }, "", "Deleting clip…");
+                    app.request(&ui, Command::Purge { id: clip.id }, "", "Deleting library item…");
                 }
                 Ok(false) => {}
                 Err(error) => message(&ui, format!("Could not open the confirmation. {error}")),

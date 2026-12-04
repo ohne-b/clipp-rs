@@ -50,13 +50,14 @@ choose **Restore defaults**. Select **Save** to apply your edits or **Cancel**
 to discard them. Saved shortcuts work while the dashboard is closed and are
 kept when you update clipp-rs.
 Saving a replay and adding a bookmark can share a shortcut. Starting and
-stopping a session needs a separate shortcut.
+stopping a session and taking a screenshot each need their own shortcut.
 
 | Action | Default shortcut |
 | --- | --- |
 | Save recent footage | F8 |
 | Start or stop a session | Alt+F7 |
 | Bookmark a session | F8 |
+| Take a screenshot | F7 |
 
 ![Keybinds with F8 for replay and bookmarks and Alt+F7 for sessions](images/shortcuts.png)
 
@@ -87,6 +88,17 @@ with previous versions remain available under **All clips**.
 
 **Move to trash** keeps the video and its bookmarks. Open **Trash** to restore
 it or choose **Delete permanently** to remove the library copy.
+
+## Screenshots
+
+Select a display or window in **Settings** and save the selection. Press **F7**
+or choose **Take screenshot** in **Library → Screenshots**. The engine saves a
+local PNG at the capture target's resolution. This works with replay and session
+recording off. The notification-area menu also has a **Take screenshot** action.
+
+Open a screenshot to fit the image to the viewer or switch to **Actual size**
+and scroll. **Export** copies the original PNG. Screenshots moved to **Trash**
+can be restored to the Screenshots tab.
 
 ## Playback
 
