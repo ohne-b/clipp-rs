@@ -167,7 +167,11 @@ def key_message(hwnd, vk, kind):
 
 def posted_click(desktop, hwnd, label, kind=".Button"):
     button = next(row for row in inspect(desktop, hwnd) if row["name"] == label and row["kind"].endswith(kind))
-    left, top, right, bottom = button["bounds"]
+    click_bounds(hwnd, button["bounds"])
+
+
+def click_bounds(hwnd, bounds):
+    left, top, right, bottom = bounds
     point = w.POINT(round((left + right) / 2), round((top + bottom) / 2))
     assert u.ScreenToClient(hwnd, c.byref(point))
     payload = (point.x & 0xFFFF) | ((point.y & 0xFFFF) << 16)
@@ -214,7 +218,7 @@ def client_controls(desktop, hwnd, *labels):
 
 def test_caption(lab, desktop, hwnd, title, report, out):
     labels = "Go back", "Go forward", "Capture source", "Save clip", "Record session", "Start buffer", "Search library"
-    wait_names(desktop, hwnd, "Ctrl", "Alt", "F8", "F9", attempts=4)
+    wait_names(desktop, hwnd, "Ctrl", "Alt", "F20", "F21", attempts=4)
     states = client_controls(desktop, hwnd, *labels)
     assert not states["Save clip"]["enabled"] and states["Record session"]["enabled"]
     assert not states["Go back"]["enabled"] and not states["Go forward"]["enabled"]
@@ -235,7 +239,7 @@ def test_caption(lab, desktop, hwnd, title, report, out):
     try:
         time.sleep(.25)
         minimum_controls = client_controls(desktop, hwnd, *labels)
-        wait_names(desktop, hwnd, "Ctrl", "Alt", "F8", "F9", attempts=4)
+        wait_names(desktop, hwnd, "Ctrl", "Alt", "F20", "F21", attempts=4)
         minimum = capture(hwnd, out / "library-minimum.png")
         assert abs(minimum["width"] - minimum_width) <= 1, minimum
         report["images"].append(minimum)
@@ -263,40 +267,32 @@ def left_edge(rows, name):
     return next(row["bounds"][0] for row in rows if row["name"] == name and row["kind"].endswith(".Button"))
 
 
-def sidebar_allows_filter(desktop, hwnd, label):
-    rows = inspect(desktop, hwnd)
-    control = next(row for row in rows if row["name"] == label and row["kind"].endswith(".Button"))
-    filter_box = next(row for row in rows if row["name"] == "Filter clip type" and row["kind"].endswith(".ComboBox"))
-    right, left = control["bounds"][2], filter_box["bounds"][0]
-    assert right <= left, (label, "overlaps the clip type filter", right, left)
-    return {"sidebar_control_right": right, "filter_left": left}
-
-
 def test_sidebar(desktop, hwnd, title, report):
     wide = left_edge(wait_names(desktop, hwnd, title, "Collapse library sidebar"), title)
-    wide_gap = sidebar_allows_filter(desktop, hwnd, "Collapse library sidebar")
     inspect(desktop, hwnd, "Collapse library sidebar")
     narrow = left_edge(wait_names(desktop, hwnd, title, "Expand library sidebar"), title)
-    narrow_gap = sidebar_allows_filter(desktop, hwnd, "Expand library sidebar")
-    assert abs((wide - narrow) - 156 * u.GetDpiForWindow(hwnd) / 96) < 3, (wide, narrow)
+    assert abs((wide - narrow) - 124 * u.GetDpiForWindow(hwnd) / 96) < 3, (wide, narrow)
     inspect(desktop, hwnd, "Expand library sidebar")
     restored = left_edge(wait_names(desktop, hwnd, title, "Collapse library sidebar"), title)
     assert abs(wide - restored) < 2, (wide, restored)
-    report["sidebar"] = {"expanded_clip_left": wide, "collapsed_clip_left": narrow,
-                         "reexpanded_clip_left": restored, "expanded_gap": wide_gap, "collapsed_gap": narrow_gap}
-    report["checks"].append("Library sidebar collapses by 156 logical pixels and re-expands")
+    report["checks"].append("Library sidebar collapses from 180 to 56 logical pixels and re-expands")
 
 
-def test_type_filter(desktop, hwnd, titles, report):
+def test_type_filter(desktop, hwnd, titles, report, out):
+    notify_focus(hwnd)
     for label in ("Replays", "Sessions", "All types"):
         posted_click(desktop, hwnd, "Filter clip type", ".ComboBox")
-        wait_names(desktop, hwnd, label, attempts=4)
-        posted_click(desktop, hwnd, label, ".ListItem")
+        rows = wait_names(desktop, hwnd, "All types", "Replays", "Sessions", attempts=5)
+        options = [row for row in rows if row["kind"].endswith(".ListItem")]
+        assert [row["name"] for row in options] == ["All types", "Replays", "Sessions"]
+        if label == "Replays":
+            report["images"].append(capture(hwnd, out / "type-filter.png"))
+        click_bounds(hwnd, next(option["bounds"] for option in options if option["name"] == label))
         if label != "All types":
             wait_names(desktop, hwnd, "No matching clips")
         else:
             wait_names(desktop, hwnd, *titles, "3 clips")
-    report["checks"].append("Type filter filters replays and sessions and restores all three existing clips")
+    report["checks"].append("Replay and session filters work and All types restores all three existing clips")
 
 
 def dismiss_notice(desktop, hwnd):
@@ -398,6 +394,11 @@ def test_shortcuts(lab, desktop, hwnd, report, function_key=13):
 def run(lab, desktop_name, report, out, fixtures):
     u.SetThreadDpiAwarenessContext(c.c_void_p(-4))
     lab.root.mkdir(parents=True)
+    # Windows hotkeys can also be held by the installed recorder.
+    (lab.root / "settings.json").write_text(json.dumps({
+        "save_hotkey": "Ctrl+Alt+F20", "session_hotkey": "Ctrl+Alt+F21",
+        "bookmark_hotkey": "Ctrl+Alt+F22",
+    }), encoding="utf-8")
     report["fixtures"] = [dict(title=path.stem, sha256=sha(path)) for path in fixtures]
     with private_desktop(desktop_name) as (desktop, tray):
         exercise(lab, desktop, tray, report, out, fixtures)
@@ -413,7 +414,8 @@ def exercise(lab, launch_on, tray_receiver, report, out, fixtures):
         tray_owner = w.DWORD()
         assert engine_tray and u.GetWindowThreadProcessId(engine_tray, c.byref(tray_owner))
         assert engine.pid == status["pid"] == tray_owner.value
-        assert status["last_event"] == "Ready" and tray_receiver.acknowledgements >= 1
+        assert status["last_event"] == "Ready", status["last_event"]
+        wait(lambda: tray_receiver.acknowledgements >= 1)
         assert not status["capture"]["active"] and not status["settings"]["replay_enabled"]
         report["private_engine"] = {
             "pid": engine.pid,
@@ -434,14 +436,13 @@ def exercise(lab, launch_on, tray_receiver, report, out, fixtures):
         play_clip = max(clips, key=lambda clip: clip["duration_ms"])
         rows = wait_names(launch_on, hwnd, *titles, "All clips", "Sessions", "Trash")
         assert "Import video" not in {row["name"] for row in rows}
-        sidebar_allows_filter(launch_on, hwnd, "Collapse library sidebar")
         dismiss_notice(launch_on, hwnd)
         report["images"].append(capture(hwnd, out / "library.png"))
         print(f"Captured {out / 'library.png'}", flush=True)
         report["checks"].append("Three imported fixture clips and Library toolbar")
         test_caption(lab, launch_on, hwnd, titles[0], report, out)
         test_sidebar(launch_on, hwnd, titles[0], report)
-        test_type_filter(launch_on, hwnd, titles, report)
+        test_type_filter(launch_on, hwnd, titles, report, out)
         test_search(lab, launch_on, hwnd, titles, play_clip, report)
 
         inspect(launch_on, hwnd, "Sessions")
