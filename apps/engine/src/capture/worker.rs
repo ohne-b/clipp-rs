@@ -66,7 +66,7 @@ impl Api {
                 next: function!("media_next_timed", Next),
                 release: function!("media_release", Release),
                 writer: function!("media_writer", Writer),
-                video: function!("media_video", Video),
+                video: function!("media_video_written", Video),
                 audio: function!("media_audio", Audio),
                 finish: function!("media_finish", Finish),
                 error: function!("media_error", Error),
@@ -296,6 +296,7 @@ pub fn worker(args: &[OsString]) -> Result<()> {
     let period = Duration::from_secs_f64(1.0 / fps as f64);
     let lookahead = (period + period / 2).min(Duration::from_millis(40));
     let mut count = 0i64;
+    let mut encoder_ready = false;
     let mut samples = 0i64;
     let (mut previous, mut duplicates, mut drops) = (0u64, 0u64, 0u64);
     let mut report = Instant::now() - Duration::from_secs(1);
@@ -356,9 +357,14 @@ pub fn worker(args: &[OsString]) -> Result<()> {
             drops += seq.saturating_sub(previous + 1);
         }
         previous = seq;
-        if let Err(error) = api.check(unsafe { (api.video)(writer, current.frame.0, count) }) {
+        let written = unsafe { (api.video)(writer, current.frame.0, count) };
+        if let Err(error) = api.check(written) {
             source_error = Some(error.context("Writing captured video"));
             break;
+        }
+        if written > 0 && !encoder_ready {
+            encoder_ready = true;
+            eprintln!("encoder_ready=1");
         }
         count += 1;
         for _ in 0..8 {

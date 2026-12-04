@@ -31,6 +31,7 @@ typedef struct {
   AVStream *vstream, *astream;
   AVPacket *packet;
   AVFrame *audio_frame;
+  int video_started;
   AVBufferRef *readback_pool;
   ID3D11VideoProcessorEnumerator *enumerator;
   ID3D11VideoProcessor *processor;
@@ -335,6 +336,8 @@ static int emit(Writer *w, AVCodecContext *encoder, AVStream *stream,
     w->packet->stream_index = stream->index;
     av_packet_rescale_ts(w->packet, encoder->time_base, stream->time_base);
     TRY(av_interleaved_write_frame(w->out, w->packet));
+    if (stream == w->vstream)
+      w->video_started = 1;
   }
 }
 API int media_video(Writer *w, AVFrame *sample, int64_t index) {
@@ -364,6 +367,10 @@ API int media_video(Writer *w, AVFrame *sample, int64_t index) {
   int result = emit(w, w->video, w->vstream, f);
   av_frame_free(&f);
   return result;
+}
+API int media_video_written(Writer *w, AVFrame *sample, int64_t index) {
+  int result = media_video(w, sample, index);
+  return result < 0 ? result : w->video_started;
 }
 API int media_audio(Writer *w, const int16_t *pcm, int64_t index) {
   AVFrame *f = w->audio_frame;

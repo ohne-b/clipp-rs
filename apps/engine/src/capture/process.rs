@@ -53,6 +53,7 @@ impl StopClock {
 #[derive(Default)]
 pub(super) struct Progress {
     source_ready: bool,
+    encoder_ready: bool,
     pub frames: u64,
     pub dropped: u64,
     pub duplicated: u64,
@@ -104,6 +105,7 @@ impl Encoder {
                 let mut p = stats.lock().unwrap();
                 match line.split_once('=') {
                     Some(("source_ready", "1")) => p.source_ready = true,
+                    Some(("encoder_ready", "1")) => p.encoder_ready = true,
                     Some(("frame", v)) => p.frames = v.parse().unwrap_or(p.frames),
                     Some(("drop_frames", v)) => p.dropped = v.parse().unwrap_or(p.dropped),
                     Some(("dup_frames", v)) => p.duplicated = v.parse().unwrap_or(p.duplicated),
@@ -146,7 +148,7 @@ impl Encoder {
             if encoder.child.try_wait()?.is_some() {
                 bail!("{}", encoder.message());
             }
-            if encoder.progress.lock().unwrap().frames > 0 {
+            if encoder.progress.lock().unwrap().encoder_ready {
                 return Ok(encoder);
             }
             thread::sleep(Duration::from_millis(25));
