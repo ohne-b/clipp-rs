@@ -4,7 +4,7 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 const SIZES: [(u32, u32); 4] = [(1280, 720), (1920, 1080), (2560, 1440), (3840, 2160)];
 const FPS: [u32; 3] = [30, 60, 120];
-const BUFFER: [u32; 4] = [15, 30, 60, 120];
+const BUFFER: [u32; 6] = [15, 30, 60, 120, 180, 300];
 const BITRATE: [u32; 4] = [6000, 12000, 20000, 35000];
 const ENCODERS: [&str; 5] = ["auto", "software", "nvenc", "qsv", "amf"];
 
