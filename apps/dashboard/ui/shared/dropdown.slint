@@ -62,12 +62,15 @@ export component DropDown inherits Rectangle {
             vertical-alignment: center; overflow: elide; horizontal-stretch: 1;
             accessible-role: none;
         }
-        Image {
-            width: 12px; height: 12px;
-            source: @image-url("../../../../assets/icons/chevron-down.svg");
-            colorize: Theme.soft;
-            transform-rotation: popup.is-open ? 180deg : 0deg;
-            accessible-role: none;
+        Rectangle {
+            width: 12px;
+            Image {
+                y: (parent.height - self.height) / 2; width: 12px; height: 12px;
+                source: @image-url("../../../../assets/icons/chevron-down.svg");
+                colorize: Theme.soft;
+                transform-rotation: popup.is-open ? 180deg : 0deg;
+                accessible-role: none;
+            }
         }
     }
 
