@@ -45,6 +45,8 @@ stopping a session needs a separate shortcut.
 | Start or stop a session | Alt+F7 |
 | Bookmark a session | F8 |
 
+![Keybinds with F8 for replay and bookmarks and Alt+F7 for sessions](images/shortcuts.png)
+
 ## Library
 
 Click a thumbnail to play it. Search by title, or use **All types** to filter

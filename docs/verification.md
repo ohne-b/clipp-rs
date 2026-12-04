@@ -76,6 +76,15 @@ rest. Active capture uses a separate encoder worker, measured below.
 
 ## Dashboard checks
 
+The Crosshair RS–style dashboard passed 11 checks on a private Windows desktop.
+The suite exercised the title bar at the 910-pixel minimum width, the library
+filter and search, shortcut editing, playback and clean exit. All 39 release
+workspace tests passed. A separate recorder check dispatched the shared
+shortcut against synthetic video. During a session it saved a playable replay
+and added one bookmark, including with standalone replay buffering off. The
+check used an alternate registered chord on this machine.
+[Dashboard results](../evidence/dashboard/redesign.json) · [Library](images/library.png) · [Capture settings](images/settings.png) · [Keybinds](images/shortcuts.png)
+
 The refactored dashboard passed all 11 private-desktop checks. The library at two
 widths, capture settings and shortcut settings produced four PNGs byte-identical
 to the previous build. The suite also checked search focus, held-key behavior,
