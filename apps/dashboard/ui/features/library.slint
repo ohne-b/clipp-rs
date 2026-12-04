@@ -78,11 +78,11 @@ component Tile inherits Rectangle {
     }
 
     // The software renderer clips thumbnail images to rectangular bounds.
-    for angle in [0deg, 90deg]: Image {
-        x: angle == 0deg ? 0px : parent.width - self.width; y: 0px;
+    for right in [false, true]: Image {
+        x: right ? parent.width - self.width : 0px; y: 0px;
         width: Theme.group-radius; height: Theme.group-radius;
-        source: @image-url("../../../../assets/card-corner-mask.svg");
-        colorize: Theme.canvas; transform-rotation: angle; accessible-role: none;
+        source: right ? @image-url("../../../../assets/card-top-right.svg") : @image-url("../../../../assets/card-top-left.svg");
+        colorize: Theme.canvas; accessible-role: none;
     }
     Rectangle {
         border-radius: Theme.group-radius; border-width: 1px; border-color: root.border-color;
