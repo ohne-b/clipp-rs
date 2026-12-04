@@ -161,11 +161,12 @@ impl Library {
         let clip = self.detail(id)?;
         let target = checked(std::path::absolute(destination))?;
         let parent = target.parent().ok_or("Choose a destination file")?;
+        let extension = if clip.kind == "screenshot" { "png" } else { "mp4" };
         if !target
             .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("mp4"))
+            .is_some_and(|ext| ext.eq_ignore_ascii_case(extension))
         {
-            return Err("Choose an .mp4 destination file".into());
+            return Err(format!("Choose a .{extension} destination file"));
         }
         let staging = parent.join(format!(".clipp-export-{}.part", unique_suffix()));
         checked(copy_new(&clip.path, &staging))?;
@@ -177,7 +178,7 @@ impl Library {
     }
 }
 
-fn epoch_millis(time: SystemTime) -> u64 {
+pub(super) fn epoch_millis(time: SystemTime) -> u64 {
     time.duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as u64

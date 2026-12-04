@@ -22,13 +22,15 @@ pub(super) fn recording_name(filename: &str) -> Option<(&str, &str)> {
 }
 
 pub(super) fn valid_media_name(id: &str, filename: &str) -> bool {
-    if filename.strip_suffix(".mp4") != Some(id) {
-        return false;
-    }
     let Some((prefix, token)) = id.split_once('-') else {
         return false;
     };
-    matches!(prefix, "Clip" | "Session" | "Import")
+    let extension = match prefix {
+        "Clip" | "Session" | "Import" => ".mp4",
+        "Screenshot" => ".png",
+        _ => return false,
+    };
+    filename.strip_suffix(extension) == Some(id)
         && token.len() <= 64
         && token.split('-').all(|segment| {
             !segment.is_empty() && segment.bytes().all(|byte| byte.is_ascii_hexdigit())

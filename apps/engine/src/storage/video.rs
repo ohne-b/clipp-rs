@@ -12,7 +12,11 @@ impl Library {
         command.args(["-v", "error", "-show_entries",
             "format=format_name,duration:stream=codec_type,codec_name,pix_fmt,duration:stream_disposition=attached_pic",
             "-of", "json"]);
-        let output = invoke(video_input(&mut command, path), "FFprobe", QUICK_JOB)?;
+        let output = invoke(
+            file_input(&mut command, path, INPUT_FORMATS),
+            "FFprobe",
+            QUICK_JOB,
+        )?;
         let probed: Probe = checked(serde_json::from_slice(&output))?;
         let video = probed
             .streams
@@ -66,7 +70,8 @@ impl Library {
             "-threads",
             "2",
         ]);
-        video_input(&mut command, source).args(["-map", "0:V:0", "-map", "0:a?", "-threads", "2"]);
+        file_input(&mut command, source, INPUT_FORMATS)
+            .args(["-map", "0:V:0", "-map", "0:a?", "-threads", "2"]);
         if info.h264 {
             command.args(["-c:v", "copy"]);
         } else {
@@ -112,8 +117,13 @@ impl Library {
         let _ = fs::remove_file(&staging);
         let mut command = media_command(&self.ffmpeg);
         command.args(["-nostdin", "-v", "error", "-n", "-threads", "2"]);
+        let formats = if id.starts_with("Screenshot-") {
+            "png_pipe"
+        } else {
+            INPUT_FORMATS
+        };
         let result = invoke(
-            video_input(&mut command, path)
+            file_input(&mut command, path, formats)
                 .args([
                     "-map",
                     "0:V:0",
@@ -185,7 +195,7 @@ fn seconds(value: &str) -> Option<f64> {
     (seconds.is_finite() && seconds > 0.0 && seconds < i64::MAX as f64 / 1000.0).then_some(seconds)
 }
 
-fn video_input<'a>(command: &'a mut Command, path: &Path) -> &'a mut Command {
+fn file_input<'a>(command: &'a mut Command, path: &Path, formats: &str) -> &'a mut Command {
     command
         .args([
             "-max_alloc",
@@ -201,7 +211,7 @@ fn video_input<'a>(command: &'a mut Command, path: &Path) -> &'a mut Command {
             "-protocol_whitelist",
             "file",
             "-format_whitelist",
-            INPUT_FORMATS,
+            formats,
             "-i",
         ])
         .arg(path)

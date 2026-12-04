@@ -2,6 +2,7 @@ mod files;
 mod ingest;
 mod queries;
 mod recovery;
+pub(crate) mod screenshot;
 pub(crate) mod settings;
 #[cfg(test)]
 mod tests;
@@ -67,12 +68,16 @@ impl Library {
              WHERE source_sha256 IS NOT NULL",
             [],
         ))?;
-        Ok(Self {
+        let library = Self {
             root,
             db,
             ffmpeg,
             ffprobe,
-        })
+        };
+        if let Err(error) = library.clean_screenshot_staging() {
+            eprintln!("Could not check unfinished screenshots: {error}");
+        }
+        Ok(library)
     }
 
     pub fn open_reader(root: PathBuf) -> Result<Self, String> {

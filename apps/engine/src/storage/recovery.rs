@@ -29,7 +29,7 @@ impl Library {
         };
         for (id, filename) in pending {
             if !valid_media_name(&id, &filename) {
-                return Err("An unfinished import has an invalid media filename".into());
+                return Err("An unfinished library item has an invalid media filename".into());
             }
             let path = media.join(filename);
             let staging = path.with_extension("part");
@@ -37,7 +37,7 @@ impl Library {
                 && checked(staging.try_exists())?
                 && let Err(error) = publish_new(&staging, &path)
             {
-                eprintln!("Could not publish recovered import {id}: {error}");
+                eprintln!("Could not publish recovered library item {id}: {error}");
                 continue;
             }
             if path.is_file() {

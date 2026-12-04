@@ -10,7 +10,7 @@ pub(super) const MAX_RETURNED_BOOKMARKS: usize = 4096;
 impl Library {
     pub fn list(&self, trashed: bool, offset: u32, limit: u32) -> Result<Vec<Clip>, String> {
         let mut query = checked(self.db.prepare(&format!(
-            "SELECT {COLUMNS} FROM clips WHERE ready=1 AND trashed BETWEEN ?1 AND ?2
+            "SELECT {COLUMNS} FROM clips WHERE ready=1 AND trashed BETWEEN ?1 AND ?2 AND kind!='screenshot'
              ORDER BY created_ms DESC, id DESC LIMIT ?3 OFFSET ?4"
         )))?;
         let highest_state = if trashed { 2 } else { 0 };
@@ -34,11 +34,17 @@ impl Library {
         if !(1..=64).contains(&limit)
             || query.len() > 256
             || game.len() > 256
-            || !matches!(kind, "" | "session" | "clip" | "import")
+            || !matches!(
+                kind,
+                "" | "session" | "clip" | "import" | "screenshot" | "all_media"
+            )
         {
             return Err("Invalid library query".into());
         }
-        let filter = "ready=1 AND trashed BETWEEN ?1 AND ?2 AND (?3='' OR kind=?3) AND (?4='' OR instr(lower(title),lower(?4))>0)";
+        // The original Browse and List responses contain videos understood by v1 dashboards.
+        let filter = "ready=1 AND trashed BETWEEN ?1 AND ?2
+                      AND (?3='all_media' OR kind=?3 OR (?3='' AND kind!='screenshot'))
+                      AND (?4='' OR instr(lower(title),lower(?4))>0)";
         let filter = format!("{filter} AND (?5='' OR game=?5)");
         let end = if trashed { 2 } else { 0 };
         let tx = checked(self.db.unchecked_transaction())?;
@@ -112,6 +118,11 @@ impl Library {
         } else {
             Vec::new()
         };
+        let game: Option<String> = row.get(8)?;
+        let game_icon = game
+            .as_ref()
+            .map(|name| crate::capture::games::icon_path(&self.root, name))
+            .filter(|p| p.is_file());
         Ok(Clip {
             id,
             title: row.get(1)?,
@@ -123,8 +134,8 @@ impl Library {
             bytes: get_u64(row, 6)?,
             trashed: row.get::<_, i64>(7)? != 0,
             bookmarks_ms,
-            game: row.get(8)?,
-            game_icon: None,
+            game,
+            game_icon,
         })
     }
 }
