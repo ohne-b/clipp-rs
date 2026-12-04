@@ -1,0 +1,340 @@
+use crate::runtime::Event;
+use anyhow::{Context, Result, bail, ensure};
+use std::{
+    os::windows::process::CommandExt,
+    ptr::{null, null_mut},
+    sync::mpsc::{self, SyncSender},
+};
+use windows_sys::Win32::{
+    Foundation::*,
+    System::LibraryLoader::GetModuleHandleW,
+    UI::{Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
+};
+
+const TRAY: u32 = WM_APP + 10;
+const BIND: u32 = WM_APP + 11;
+const FINISHED: u32 = WM_APP + 12;
+const NOTICE: u32 = WM_APP + 13;
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain([0]).collect()
+}
+type Keys = [Option<(u32, u32)>; 3];
+
+fn chord(s: &str) -> Result<Option<(u32, u32)>> {
+    if s.trim().is_empty() {
+        return Ok(None);
+    }
+    let mut mods = MOD_NOREPEAT;
+    let mut key = None;
+    for part in s.split('+') {
+        let p = part.trim().to_ascii_uppercase();
+        let m = match p.as_str() {
+            "CTRL" | "CONTROL" => MOD_CONTROL,
+            "ALT" => MOD_ALT,
+            "SHIFT" => MOD_SHIFT,
+            "WIN" => MOD_WIN,
+            _ => 0,
+        };
+        if m != 0 {
+            ensure!(mods & m == 0, "Duplicate modifier");
+            mods |= m;
+            continue;
+        }
+        let v = if p.len() == 1 && p.as_bytes()[0].is_ascii_alphanumeric() {
+            p.as_bytes()[0] as u32
+        } else if let Some(n) = p
+            .strip_prefix('F')
+            .and_then(|s| s.parse::<u32>().ok())
+            .filter(|n| (1..=24).contains(n) && *n != 12)
+        {
+            0x6f + n
+        } else {
+            bail!("Use Ctrl, Alt, Shift or Win with a letter, digit or F-key (F12 is reserved)")
+        };
+        ensure!(
+            key.replace(v).is_none(),
+            "Use one non-modifier per shortcut"
+        );
+    }
+    Ok(Some((mods, key.context("Shortcut needs a key")?)))
+}
+pub fn validate(a: &str, b: &str, c: &str) -> Result<Keys> {
+    let keys = [chord(a)?, chord(b)?, chord(c)?];
+    ensure!(
+        keys.iter()
+            .enumerate()
+            .all(|(i, k)| k.is_none() || !keys[..i].contains(k)),
+        "Choose different shortcuts"
+    );
+    Ok(keys)
+}
+fn register(hwnd: HWND, keys: Keys) -> Result<()> {
+    for (i, key) in keys.into_iter().enumerate() {
+        if let Some((mods, k)) = key
+            && unsafe { RegisterHotKey(hwnd, i as i32 + 1, mods, k) } == 0
+        {
+            for j in 0..i {
+                unsafe {
+                    UnregisterHotKey(hwnd, j as i32 + 1);
+                }
+            }
+            bail!("Shortcut {} is already in use", i + 1)
+        }
+    }
+    Ok(())
+}
+pub struct Tray {
+    hwnd: isize,
+    thread: std::thread::JoinHandle<()>,
+    binding: SyncSender<(Keys, SyncSender<Result<(), String>>)>,
+    notices: SyncSender<String>,
+}
+impl Tray {
+    pub fn bind(&self, a: &str, b: &str, c: &str) -> Result<()> {
+        let keys = validate(a, b, c)?;
+        let (tx, rx) = mpsc::sync_channel(1);
+        self.binding.try_send((keys, tx))?;
+        ensure!(
+            unsafe { PostMessageW(self.hwnd as HWND, BIND, 0, 0) } != 0,
+            "Tray is unavailable"
+        );
+        rx.recv_timeout(std::time::Duration::from_secs(3))?
+            .map_err(anyhow::Error::msg)
+    }
+    pub fn notify(&self, s: &str) {
+        if self.notices.try_send(s.to_owned()).is_ok() {
+            unsafe {
+                PostMessageW(self.hwnd as HWND, NOTICE, 0, 0);
+            }
+        }
+    }
+    pub fn close(self) {
+        unsafe {
+            PostMessageW(self.hwnd as HWND, FINISHED, 0, 0);
+        }
+        let _ = self.thread.join();
+    }
+}
+fn close_dashboard() {
+    unsafe extern "system" fn close(hwnd: HWND, marker: LPARAM) -> i32 {
+        if !unsafe { GetPropW(hwnd, marker as *const u16) }.is_null() {
+            unsafe {
+                PostMessageW(hwnd, WM_CLOSE, 0, 0);
+            }
+        }
+        1
+    }
+    if let Ok(scope) = clipp_protocol::scope() {
+        let marker = wide(&format!("ClippRS.Dashboard.{scope}"));
+        unsafe {
+            EnumWindows(Some(close), marker.as_ptr() as LPARAM);
+        }
+    }
+}
+fn open_dashboard() -> Result<()> {
+    let exe = std::env::current_exe()?.with_file_name("clipp-dashboard.exe");
+    std::process::Command::new(exe)
+        .creation_flags(0x08000000)
+        .spawn()?;
+    Ok(())
+}
+pub fn spawn(events: SyncSender<Event>) -> Result<Tray> {
+    let (ready, rx) = mpsc::sync_channel(1);
+    let (binding, bindings) = mpsc::sync_channel::<(Keys, SyncSender<Result<(), String>>)>(1);
+    let (notices, notice_rx) = mpsc::sync_channel::<String>(2);
+    let thread = std::thread::Builder::new()
+        .name("tray".into())
+        .spawn(move || unsafe {
+            let name = wide(&format!(
+                "ClippRS.Tray.{}",
+                clipp_protocol::scope().unwrap_or_default()
+            ));
+            let inst = GetModuleHandleW(null());
+            let class = WNDCLASSW {
+                lpfnWndProc: Some(DefWindowProcW),
+                hInstance: inst,
+                lpszClassName: name.as_ptr(),
+                ..Default::default()
+            };
+            RegisterClassW(&class);
+            let hwnd = CreateWindowExW(
+                0,
+                name.as_ptr(),
+                wide("clipp-rs Engine").as_ptr(),
+                0,
+                0,
+                0,
+                0,
+                0,
+                null_mut(),
+                null_mut(),
+                inst,
+                null(),
+            );
+            if hwnd.is_null() {
+                let _ = ready.send(Err(std::io::Error::last_os_error().to_string()));
+                return;
+            }
+            let mut data = NOTIFYICONDATAW {
+                cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+                hWnd: hwnd,
+                uID: 1,
+                uFlags: NIF_ICON | NIF_TIP | NIF_MESSAGE,
+                uCallbackMessage: TRAY,
+                ..Default::default()
+            };
+            data.hIcon = LoadIconW(inst, 101usize as *const u16);
+            let tip = wide("clipp-rs • Local recorder");
+            data.szTip[..tip.len()].copy_from_slice(&tip);
+            if Shell_NotifyIconW(NIM_ADD, &data) == 0 {
+                let _ = ready.send(Err("Windows could not create the notification icon".into()));
+                return;
+            }
+            let _ = ready.send(Ok(hwnd as isize));
+            let explorer = RegisterWindowMessageW(wide("TaskbarCreated").as_ptr());
+            let mut keys = [None; 3];
+            let mut msg = MSG::default();
+            while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
+                let action = match msg.message {
+                    FINISHED => {
+                        close_dashboard();
+                        break;
+                    }
+                    BIND => {
+                        if let Ok((new, reply)) = bindings.try_recv() {
+                            let result = if new == keys {
+                                Ok(())
+                            } else {
+                                for i in [1, 2, 3] {
+                                    UnregisterHotKey(hwnd, i);
+                                }
+                                match register(hwnd, new) {
+                                    Ok(()) => {
+                                        keys = new;
+                                        Ok(())
+                                    }
+                                    Err(e) => {
+                                        let restored = register(hwnd, keys);
+                                        if restored.is_err() {
+                                            keys = [None; 3]
+                                        }
+                                        Err(format!(
+                                            "{e}{}",
+                                            if restored.is_err() {
+                                                "; previous shortcuts could not be restored"
+                                            } else {
+                                                ""
+                                            }
+                                        ))
+                                    }
+                                }
+                            };
+                            let _ = reply.send(result);
+                        }
+                        0
+                    }
+                    NOTICE => {
+                        if let Ok(s) = notice_rx.try_recv() {
+                            data.uFlags = NIF_INFO;
+                            data.szInfo.fill(0);
+                            for (dst, src) in data.szInfo.iter_mut().take(254).zip(s.encode_utf16())
+                            {
+                                *dst = src;
+                            }
+                            let title = wide("clipp-rs");
+                            data.szInfoTitle[..title.len()].copy_from_slice(&title);
+                            Shell_NotifyIconW(NIM_MODIFY, &data);
+                            data.uFlags = NIF_ICON | NIF_TIP | NIF_MESSAGE;
+                        }
+                        0
+                    }
+                    WM_HOTKEY => match msg.wParam {
+                        1 => 2,
+                        2 => 3,
+                        3 => 5,
+                        _ => 0,
+                    },
+                    WM_COMMAND => msg.wParam as u32 & 0xffff,
+                    TRAY if msg.lParam as u32 == WM_LBUTTONUP => 1,
+                    TRAY if msg.lParam as u32 == WM_RBUTTONUP => {
+                        let menu = CreatePopupMenu();
+                        for (id, s) in [
+                            (1, "Open dashboard"),
+                            (2, "Save replay"),
+                            (3, "Start / stop session"),
+                            (5, "Bookmark session"),
+                            (4, "Quit clipp-rs"),
+                        ] {
+                            AppendMenuW(menu, MF_STRING, id, wide(s).as_ptr());
+                        }
+                        let mut pos = POINT::default();
+                        GetCursorPos(&mut pos);
+                        SetForegroundWindow(hwnd);
+                        let cmd = TrackPopupMenu(
+                            menu,
+                            TPM_RETURNCMD | TPM_RIGHTBUTTON,
+                            pos.x,
+                            pos.y,
+                            0,
+                            hwnd,
+                            null(),
+                        );
+                        DestroyMenu(menu);
+                        cmd as u32
+                    }
+                    n if n == explorer => {
+                        Shell_NotifyIconW(NIM_ADD, &data);
+                        0
+                    }
+                    _ => {
+                        TranslateMessage(&msg);
+                        DispatchMessageW(&msg);
+                        0
+                    }
+                };
+                match action {
+                    1 => {
+                        if let Err(e) = open_dashboard() {
+                            let _ = events.try_send(Event::Notice(e.to_string()));
+                        }
+                    }
+                    2 => {
+                        let _ = events.try_send(Event::Save);
+                    }
+                    3 => {
+                        let _ = events.try_send(Event::Toggle);
+                    }
+                    5 => {
+                        let _ = events.try_send(Event::Bookmark);
+                    }
+                    4 => {
+                        let _ = events.try_send(Event::Quit);
+                    }
+                    _ => {}
+                }
+            }
+            Shell_NotifyIconW(NIM_DELETE, &data);
+            DestroyWindow(hwnd);
+        })?;
+    let hwnd = rx.recv()?.map_err(anyhow::Error::msg)?;
+    Ok(Tray {
+        hwnd,
+        thread,
+        binding,
+        notices,
+    })
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn bindings() {
+        assert_eq!(
+            chord("Ctrl+Alt+F8").unwrap(),
+            Some((MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 119))
+        );
+        assert!(validate("F8", "f8", "").is_err());
+        assert!(chord("Ctrl+Shift").is_err());
+        assert!(validate("", "", "").is_ok());
+    }
+}

@@ -1,0 +1,6 @@
+{
+  "key": "RWR8ROJvoCekG5BZgSmVNBaKs+SxXn9pcNsACVpIBpSwIM0gphsDOMKe",
+  "setup": "Harmless signed setup fixture.\n",
+  "json": "{\"schemaVersion\":2,\"version\":\"1.2.3-beta.10\",\"notes\":\"[Check release notes on GitHub](https://github.com/ohne-b/clipp-rs/releases/tag/v1.2.3-beta.10)\",\"pub_date\":\"2026-01-02T03:04:05Z\",\"platforms\":{\"windows-x86_64-nsis\":{\"url\":\"https://github.com/ohne-b/clipp-rs/releases/download/v1.2.3-beta.10/clipp-rs-1.2.3-beta.10-windows-x64-setup.exe\",\"signature\":\"dW50cnVzdGVkIGNvbW1lbnQ6IG9mZmxpbmUgdGVzdCBmaXh0dXJlClJVUjhST0p2b0Nla0cyYlpaNVpienpUVnVIcjJuLysydmxIM2k0L0tWalpEUlBtTGlKNStnLzByZzQyRmlKZERVMW9yUXZuZmtLR3NxMmYweXZ1QUk1WVpTcXB4M0E1WWZnZz0KdHJ1c3RlZCBjb21tZW50OiBkZXNrdG9wOjEuMi4zLWJldGEuMTAKajA4eGwyRDkxU0o5eUhOS09tODZLNENyVk5NYTU5QWoxSyt2R3hoSzMyS2pwNVdYUVFFbGJsY3NhWlMzZk9EaHdNU1dnY1FSaGhocGFhU2tHSFlKQ2c9PQo=\"}}}",
+  "signature": "untrusted comment: offline test fixture\nRUR8ROJvoCekG/JCU09r4m+0WFsE1psL6Cw4So7J/kx2BpcvfwFhY6cKc/EF1o3ezk+HA375hwT1KzVL/wq2KgQ9fQPIlPgiyg0=\ntrusted comment: manifest:1.2.3-beta.10\n+43sxbaqKhJfqCtIF4VbTyQcZ3vHNqH1pOL20zYkc56LhCvfwftecTnfoGjIHvF5DMaH19r2KyZP3vXEniqtCw==\n"
+}

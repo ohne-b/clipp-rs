@@ -1,0 +1,263 @@
+import { ComboBox, LineEdit, ListView } from "std-widgets.slint";
+import { Theme } from "../shared/tokens.slint";
+import { Action } from "../shared/controls.slint";
+import { ClipCard, Store } from "../shared/models.slint";
+
+component Tile inherits Rectangle {
+    in property <ClipCard> card;
+    private property <bool> pointer-focus;
+    callback opened(string);
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: mouse.has-hover || (focus.has-focus && !root.pointer-focus) ? Theme.accent : Theme.line;
+    background: Theme.surface;
+    clip: true;
+    accessible-role: button;
+    accessible-label: card.title;
+    accessible-action-default => { if root.card.id != "" { root.opened(root.card.id); } }
+    forward-focus: focus;
+
+    VerticalLayout {
+        Rectangle {
+            vertical-stretch: 1;
+            background: #141414;
+            clip: true;
+            if root.card.has-thumbnail: Image {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                source: root.card.thumbnail;
+                image-fit: cover;
+            }
+            if !root.card.has-thumbnail: Image {
+                width: 28px; height: 28px;
+                source: @image-url("../../../../assets/icons/player-play.svg"); colorize: Theme.soft;
+            }
+            if root.card.duration != "": Rectangle {
+                x: parent.width - self.width - 9px;
+                y: parent.height - self.height - 9px;
+                width: time.preferred-width + 12px;
+                height: 23px;
+                border-radius: 5px;
+                background: #111111e5;
+                time := Text {
+                    text: root.card.duration;
+                    color: Theme.ink;
+                    font-size: 11px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+        Rectangle {
+            height: 53px;
+            background: Theme.surface;
+            VerticalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                alignment: center;
+                spacing: 3px;
+                Text {
+                    text: root.card.title;
+                    color: Theme.ink;
+                    font-size: 13px;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                Text {
+                    text: root.card.subtitle;
+                    color: Theme.soft;
+                    font-size: 12px;
+                    overflow: elide;
+                }
+            }
+        }
+    }
+
+    mouse := TouchArea { mouse-cursor: pointer; clicked => { root.pointer-focus = true; focus.focus(); root.opened(root.card.id); } }
+    focus := FocusScope {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        focus-on-click: false;
+        changed has-focus => { if !self.has-focus { root.pointer-focus = false; } }
+        key-pressed(event) => {
+            root.pointer-focus = false;
+            if event.text == " " || event.text == Key.Return {
+                if !event.repeat { root.opened(root.card.id); }
+                return accept;
+            }
+            return reject;
+        }
+    }
+}
+
+export component Library inherits Rectangle {
+    in property <length> window-width;
+    callback navigate(int);
+    callback search-changed(string);
+    callback browse-current;
+    callback change-page(bool);
+    callback open-clip(string);
+    callback import-file;
+
+    sidebar := Rectangle {
+        x: 0px; y: 0px; width: Store.library-collapsed ? 56px : 212px; height: parent.height;
+        border-top-left-radius: 12px; background: Theme.surface;
+        Rectangle { x: parent.width - 1px; y: 0px; width: 1px; height: parent.height; background: Theme.line; }
+
+        if !Store.library-collapsed: Text {
+            x: 16px; y: 0px; width: parent.width - 60px; height: 51px;
+            text: "Library"; color: Theme.ink; font-size: 15px; font-weight: 700;
+            vertical-alignment: center; overflow: elide;
+        }
+        Action {
+            x: parent.width - 44px; y: 10px; width: 32px; height: 32px;
+            label: Store.library-collapsed ? "Expand library sidebar" : "Collapse library sidebar";
+            symbol: @image-url("../../../../assets/icons/layout-sidebar.svg");
+            icon-only: true; quiet: true;
+            clicked => { Store.library-collapsed = !Store.library-collapsed; }
+        }
+        Rectangle { x: 0px; y: 50px; width: parent.width - 1px; height: 1px; background: Theme.line; }
+
+        VerticalLayout {
+            x: 8px; y: 58px; width: parent.width - 17px; height: 116px;
+            spacing: 4px;
+            for section[index] in ["All clips", "Sessions", "Trash"]: Rectangle {
+                height: 36px;
+                property <bool> current: Store.page == index;
+                property <bool> show-count: self.current && Store.library-ready && Store.search == "" && Store.kind-index == 0;
+                Action {
+                    x: 0px; y: 0px; width: parent.width; height: parent.height;
+                    label: section; selected: parent.current;
+                    icon-only: true; quiet: true; client-tooltip: Store.library-collapsed;
+                    clicked => { root.navigate(index); }
+                }
+                Image {
+                    x: Store.library-collapsed ? (parent.width - self.width) / 2 : 11px;
+                    y: (parent.height - self.height) / 2; width: 17px; height: 17px;
+                    colorize: parent.current ? Theme.accent : Theme.soft;
+                    source: index == 0 ? @image-url("../../../../assets/icons/layout-grid.svg") :
+                        index == 1 ? @image-url("../../../../assets/icons/movie.svg") : @image-url("../../../../assets/icons/trash.svg");
+                }
+                if !Store.library-collapsed: Text {
+                    x: 38px; y: 0px; width: parent.width - self.x - (parent.show-count ? 79px : 10px);
+                    height: parent.height; text: section; color: parent.current ? Theme.ink : Theme.soft;
+                    font-size: 13px; font-weight: parent.current ? 700 : 550;
+                    vertical-alignment: center; overflow: elide;
+                }
+                if !Store.library-collapsed && Store.page == index && Store.library-ready && Store.search == "" && Store.kind-index == 0: Text {
+                    x: parent.width - 76px; y: 0px; width: 65px; height: parent.height;
+                    text: Store.clip-total; color: Theme.soft; font-size: 12px;
+                    horizontal-alignment: right; vertical-alignment: center; overflow: elide;
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        x: sidebar.width; y: 0px; width: parent.width - self.x; height: parent.height;
+        Rectangle {
+            x: 0px; y: 50px; width: parent.width; height: 1px; background: Theme.line;
+        }
+        HorizontalLayout {
+            x: 0px; y: 9px; width: parent.width; height: 32px;
+            padding-left: 16px; padding-right: 16px; spacing: 8px;
+            if Store.page != 1: ComboBox {
+                width: 108px; height: 32px;
+                model: ["All types", "Replays", "Sessions", "Imports"]; current-index <=> Store.kind-index;
+                accessible-label: "Filter clip type"; selected => { root.browse-current(); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            if Store.library-ready: Text {
+                text: Store.clip-count; color: Theme.soft; font-size: 12px; font-weight: 550;
+                vertical-alignment: center;
+            }
+            ComboBox {
+                width: 130px; height: 32px;
+                model: ["Newest first", "Oldest first"];
+                current-index <=> Store.sort-index;
+                accessible-label: "Clip sort order";
+                selected => { root.browse-current(); }
+            }
+            clip-search := LineEdit {
+                width: root.window-width < 1020px ? 126px : 166px; height: 32px;
+                text <=> Store.search;
+                placeholder-text: "Search clips";
+                accessible-label: "Search clips";
+                edited => { root.search-changed(self.text); }
+            }
+            Action {
+                label: "Import"; accessible-label: "Import video";
+                symbol: @image-url("../../../../assets/icons/plus.svg");
+                primary: true; enabled: Store.connected;
+                clicked => { root.import-file(); }
+            }
+        }
+        Timer {
+            interval: 1ms; running: Store.focus-search;
+            triggered => { Store.focus-search = false; clip-search.focus(); }
+        }
+
+        VerticalLayout {
+            y: 51px; width: parent.width; height: parent.height - self.y;
+            padding-left: 16px; padding-right: 16px; padding-top: 12px; padding-bottom: 4px;
+            spacing: 8px;
+
+            if Store.rows.length == 0: Rectangle {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    Rectangle {
+                        height: 38px;
+                        Image {
+                            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                            width: 28px; height: 28px; colorize: Theme.soft;
+                            source: Store.page == 2 ? @image-url("../../../../assets/icons/trash.svg") : @image-url("../../../../assets/icons/movie.svg");
+                        }
+                    }
+                    Text {
+                        text: !Store.library-ready ? (Store.connecting || Store.connected ? "Loading library…" : "Library unavailable") : Store.search != "" || Store.kind-index != 0 ? "No matching clips" : Store.page == 0 ? "No clips yet" : Store.page == 1 ? "No sessions yet" : "Trash is empty";
+                        color: Theme.ink;
+                        font-size: 16px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                    }
+                    if Store.library-ready && Store.search == "" && Store.kind-index == 0 && Store.page == 0: Text {
+                        text: "Record a session or import a video.";
+                        color: Theme.soft;
+                        font-size: 12px;
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+
+            if Store.rows.length > 0: ListView {
+                vertical-stretch: 1;
+                content-width: self.visible-width;
+                for row in Store.rows: Rectangle {
+                    height: self.tile-height + self.header-height + 12px;
+                    width: parent.width;
+                    property <length> column: (self.width - 27px) / 3;
+                    property <length> tile-height: self.column * 9 / 16 + 53px;
+                    property <length> header-height: row.heading == "" ? 0px : 26px;
+                    if row.heading != "": Text { x: 0px; y: 0px; height: 22px; text: row.heading; font-size: 12px; font-weight: 600; color: Theme.soft; vertical-alignment: center; }
+                    Tile { x: 0px; y: parent.header-height; height: parent.tile-height; width: parent.column; card: row.first; opened(id) => { root.open-clip(id); } }
+                    Tile { x: parent.column + 12px; y: parent.header-height; height: parent.tile-height; width: parent.column; visible: row.second.id != ""; card: row.second; opened(id) => { root.open-clip(id); } }
+                    Tile { x: parent.column * 2 + 24px; y: parent.header-height; height: parent.tile-height; width: parent.column; visible: row.third.id != ""; card: row.third; opened(id) => { root.open-clip(id); } }
+                }
+            }
+            if Store.previous-page || Store.next-page: HorizontalLayout {
+                height: 32px;
+                spacing: 8px;
+                Rectangle { horizontal-stretch: 1; }
+                Text { text: Store.page-label; color: Theme.soft; font-size: 12px; vertical-alignment: center; }
+                Action { label: "Previous"; enabled: Store.connected && Store.previous-page; clicked => { root.change-page(false); } }
+                Action { label: "Next"; enabled: Store.connected && Store.next-page; clicked => { root.change-page(true); } }
+            }
+        }
+    }
+}

@@ -1,0 +1,188 @@
+mod files;
+mod ingest;
+mod queries;
+mod recovery;
+pub(crate) mod settings;
+#[cfg(test)]
+mod tests;
+mod video;
+
+use anyhow::Context;
+use clipp_protocol::Clip;
+use files::{delete_managed, valid_media_name};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
+use std::{fs, path::PathBuf, time::Duration};
+
+pub(crate) fn data_root() -> anyhow::Result<PathBuf> {
+    let scope = clipp_protocol::scope()?;
+    let base = PathBuf::from(std::env::var_os("LOCALAPPDATA").context("Missing LocalAppData")?);
+    Ok(if scope == "app" {
+        base.join("clipp-rs")
+    } else {
+        base.join("clipp-rs-tests").join(scope)
+    })
+}
+
+pub struct Library {
+    root: PathBuf,
+    db: Connection,
+    ffmpeg: PathBuf,
+    ffprobe: PathBuf,
+}
+
+impl Library {
+    pub fn open(root: PathBuf, ffmpeg: PathBuf, ffprobe: PathBuf) -> Result<Self, String> {
+        let root = checked(std::path::absolute(root))?;
+        checked(fs::create_dir_all(root.join("media")))?;
+        checked(fs::create_dir_all(root.join("thumbnails")))?;
+        let db = checked(Connection::open(root.join("library.sqlite3")))?;
+        checked(db.busy_timeout(Duration::from_secs(3)))?;
+        checked(db.execute_batch(
+            "PRAGMA journal_mode=WAL;
+             PRAGMA synchronous=FULL;
+             CREATE TABLE IF NOT EXISTS clips (
+                 id TEXT PRIMARY KEY, title TEXT NOT NULL, filename TEXT NOT NULL UNIQUE,
+                 kind TEXT NOT NULL, duration_ms INTEGER NOT NULL, created_ms INTEGER NOT NULL,
+                 bytes INTEGER NOT NULL, ready INTEGER NOT NULL, trashed INTEGER NOT NULL DEFAULT 0
+             );
+             CREATE INDEX IF NOT EXISTS clips_listing
+             ON clips (trashed, ready, created_ms DESC, id DESC);",
+        ))?;
+        let has_digest: bool = checked(db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('clips') WHERE name='source_sha256')",
+            [],
+            |row| row.get(0),
+        ))?;
+        if !has_digest {
+            checked(db.execute("ALTER TABLE clips ADD COLUMN source_sha256 BLOB", []))?;
+        }
+        checked(db.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS clips_import_digest ON clips (source_sha256)
+             WHERE source_sha256 IS NOT NULL",
+            [],
+        ))?;
+        Ok(Self {
+            root,
+            db,
+            ffmpeg,
+            ffprobe,
+        })
+    }
+
+    pub fn open_reader(root: PathBuf) -> Result<Self, String> {
+        let root = checked(std::path::absolute(root))?;
+        let db = checked(Connection::open_with_flags(
+            root.join("library.sqlite3"),
+            OpenFlags::SQLITE_OPEN_READ_ONLY,
+        ))?;
+        checked(db.busy_timeout(Duration::from_secs(3)))?;
+        Ok(Self {
+            root,
+            db,
+            ffmpeg: PathBuf::new(),
+            ffprobe: PathBuf::new(),
+        })
+    }
+
+    pub fn trash(&self, id: &str) -> Result<(), String> {
+        self.set_trashed(id, true)
+    }
+
+    pub fn restore(&self, id: &str) -> Result<(), String> {
+        self.set_trashed(id, false)
+    }
+
+    pub fn purge(&self, id: &str) -> Result<(), String> {
+        let filename: String = checked(
+            self.db
+                .query_row(
+                    "SELECT filename FROM clips WHERE id=?1 AND ready=1 AND trashed IN(1,2)",
+                    [id],
+                    |row| row.get(0),
+                )
+                .optional(),
+        )?
+        .ok_or("Only items in Trash can be permanently deleted")?;
+        if !valid_media_name(id, &filename) {
+            return Err("Clip has an invalid media filename".into());
+        }
+        let media = self.managed_dir("media")?.join(filename);
+        let thumb = self.managed_dir("thumbnails")?.join(format!("{id}.jpg"));
+        checked(
+            self.db
+                .execute("UPDATE clips SET trashed=2 WHERE id=?1", [id]),
+        )?;
+        checked(delete_managed(&media))?;
+        checked(delete_managed(&thumb))?;
+        if id.starts_with("Session-") {
+            checked(delete_managed(&media.with_extension("bookmarks.json")))?;
+        }
+        checked(
+            self.db
+                .execute("DELETE FROM clips WHERE id=?1 AND trashed=2", [id]),
+        )?;
+        Ok(())
+    }
+
+    fn managed_dir(&self, dir: &str) -> Result<PathBuf, String> {
+        let parent = self.root.parent().ok_or("Invalid library directory")?;
+        let name = self.root.file_name().ok_or("Invalid library directory")?;
+        let expected = checked(fs::canonicalize(parent))?.join(name).join(dir);
+        if checked(fs::canonicalize(self.root.join(dir)))? != expected {
+            return Err("Library media directories must remain in the data folder".into());
+        }
+        Ok(expected)
+    }
+
+    fn set_trashed(&self, id: &str, trashed: bool) -> Result<(), String> {
+        let updated = checked(self.db.execute(
+            "UPDATE clips SET trashed=?2 WHERE id=?1 AND ready=1 AND trashed<2",
+            params![id, trashed],
+        ))?;
+        if updated == 0 {
+            return Err("Clip was not found".into());
+        }
+        Ok(())
+    }
+
+    fn insert(
+        &self,
+        clip: &Clip,
+        filename: &str,
+        ready: bool,
+        digest: Option<&[u8]>,
+    ) -> Result<(), String> {
+        checked(self.db.execute(
+            "INSERT INTO clips (id, title, filename, kind, duration_ms, created_ms, bytes, ready, source_sha256)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                clip.id,
+                clip.title,
+                filename,
+                clip.kind,
+                checked(i64::try_from(clip.duration_ms))?,
+                checked(i64::try_from(clip.created_ms))?,
+                checked(i64::try_from(clip.bytes))?,
+                ready,
+                digest,
+            ],
+        ))?;
+        Ok(())
+    }
+
+    fn has_clip(&self, id: &str) -> Result<bool, String> {
+        checked(self.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM clips WHERE id=?1)",
+            [id],
+            |row| row.get(0),
+        ))
+    }
+
+    fn thumbnail_path(&self, id: &str) -> PathBuf {
+        self.root.join("thumbnails").join(format!("{id}.jpg"))
+    }
+}
+
+fn checked<T, E: std::fmt::Display>(result: Result<T, E>) -> Result<T, String> {
+    result.map_err(|error| error.to_string())
+}

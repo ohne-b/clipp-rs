@@ -1,0 +1,445 @@
+mod audio;
+mod process;
+mod recovery;
+mod spool;
+mod windows;
+mod worker;
+pub(crate) use windows::available_space;
+pub use worker::worker;
+pub(crate) const FREE_SPACE_RESERVE: u64 = 256 << 20;
+
+use anyhow::{Context, Result, bail, ensure};
+use clipp_protocol::{Settings, Sources};
+use process::Encoder;
+use serde_json::{Value, json};
+use spool::{Job, part};
+use std::{
+    fs,
+    path::PathBuf,
+    thread,
+    time::{Duration, Instant},
+};
+
+pub fn sources() -> Result<Sources> {
+    Ok(Sources {
+        targets: windows::targets(),
+        desktop_audio: audio::choices(true),
+        microphones: audio::choices(false),
+    })
+}
+
+pub enum CaptureEvent {
+    Completed { path: PathBuf, kind: String },
+    Error(String),
+}
+
+struct Run {
+    id: String,
+    dir: PathBuf,
+    encoder: Encoder,
+    first: u32,
+    closed: u32,
+    retain: u32,
+    disk_check: Instant,
+    window: Option<usize>,
+    backend: &'static str,
+    last_frame: u64,
+    last_frame_at: Instant,
+}
+impl Run {
+    fn scan(&mut self) {
+        let frame = self.encoder.progress.lock().unwrap().frames;
+        if self.last_frame != frame {
+            self.last_frame = frame;
+            self.last_frame_at = Instant::now();
+        }
+        while self.dir.join(part(self.closed)).is_file() {
+            self.closed += 1;
+        }
+    }
+    fn stalled(&self) -> bool {
+        self.last_frame_at.elapsed() >= Duration::from_secs(2)
+    }
+    fn position(&self) -> f64 {
+        self.encoder.position().clamp(
+            self.closed.saturating_sub(1) as f64,
+            self.closed as f64 + 1.99,
+        )
+    }
+}
+type Export = thread::JoinHandle<Result<(PathBuf, String)>>;
+const MAX_JOBS: usize = 8;
+
+pub struct Capture {
+    spool: PathBuf,
+    media: PathBuf,
+    tools: PathBuf,
+    run: Option<Run>,
+    jobs: Vec<Job>,
+    exporter: Option<(PathBuf, Export)>,
+    events: Vec<CaptureEvent>,
+}
+
+impl Capture {
+    pub fn new(root: PathBuf, tools: PathBuf) -> Result<Self> {
+        let media = root.join("media");
+        let spool = root.join("spool");
+        fs::create_dir_all(&media)?;
+        fs::create_dir_all(spool.join("jobs"))?;
+        fs::create_dir_all(spool.join("runs"))?;
+        let mut capture = Self {
+            spool,
+            media,
+            tools,
+            run: None,
+            jobs: vec![],
+            exporter: None,
+            events: vec![],
+        };
+        capture.recover()?;
+        Ok(capture)
+    }
+
+    pub fn start(&mut self, settings: &Settings) -> Result<()> {
+        ensure!(self.run.is_none(), "Capture is already active");
+        settings.validate()?;
+        let selector = windows::selector(&settings.target)?;
+        ensure!(
+            available_space(&self.spool)? > FREE_SPACE_RESERVE,
+            "Capture needs at least 256 MiB free"
+        );
+        let tool = self.tools.join("ffmpeg.exe");
+        ensure!(
+            tool.is_file()
+                && self.tools.join("ffprobe.exe").is_file()
+                && self.tools.join("clipp-media.dll").is_file(),
+            "Missing media tools. Run tools/fetch-media.ps1"
+        );
+        let selected = [settings.encoder.as_str()];
+        let candidates: &[&str] = if settings.encoder == "auto" {
+            &["nvenc", "amf", "qsv", "software"]
+        } else {
+            &selected
+        };
+        let mut failures = Vec::new();
+        for &name in candidates {
+            let id = spool::id();
+            let dir = self.spool.join("runs").join(&id);
+            fs::create_dir(&dir)?;
+            match Encoder::spawn(&dir, settings, &selector, name) {
+                Ok(encoder) => {
+                    self.run = Some(Run {
+                        id,
+                        dir,
+                        encoder,
+                        first: 0,
+                        closed: 0,
+                        retain: settings.replay_seconds,
+                        disk_check: Instant::now(),
+                        backend: "wgc",
+                        last_frame: 0,
+                        last_frame_at: Instant::now(),
+                        window: settings
+                            .target
+                            .strip_prefix("window:")
+                            .and_then(|v| v.parse().ok()),
+                    });
+                    return Ok(());
+                }
+                Err(e) => {
+                    fs::remove_dir_all(dir)?;
+                    let message = format!("{e:#}");
+                    if message.contains("WASAPI")
+                        || message.contains("Audio endpoint")
+                        || message.starts_with("No frames")
+                    {
+                        bail!("{message}");
+                    }
+                    failures.push(format!("{name}: {message}"));
+                }
+            }
+        }
+        bail!(
+            "Unable to capture with the selected encoder. {}",
+            failures.join(" | ")
+        )
+    }
+
+    pub fn save(&mut self, seconds: u32) -> Result<()> {
+        let run = self.run.as_mut().context("Start replay capture first")?;
+        ensure!(
+            seconds > 0 && seconds <= run.retain,
+            "Replay length exceeds the configured buffer"
+        );
+        ensure!(
+            self.jobs.len() < MAX_JOBS,
+            "Export queue is full; saved and failed export intents are retained"
+        );
+        run.scan();
+        ensure!(
+            !run.stalled(),
+            "The source has stopped delivering frames. Resume the selected window or select its display"
+        );
+        let end = run.position();
+        ensure!(end > 0.0, "Waiting for the first video frame");
+        let start = ((end - seconds as f64).floor().max(0.) as u32).max(run.first);
+        let job = Job::create(
+            &self.spool.join("jobs"),
+            "Clip",
+            run.id.clone(),
+            start,
+            Some(end),
+        )?;
+        self.jobs.push(job);
+        Ok(())
+    }
+
+    pub fn start_session(&mut self) -> Result<()> {
+        ensure!(
+            self.jobs.len() < MAX_JOBS,
+            "Export queue is full; saved and failed export intents are retained"
+        );
+        let run = self
+            .run
+            .as_mut()
+            .context("Start capture before recording a session")?;
+        ensure!(
+            !self
+                .jobs
+                .iter()
+                .any(|j| !j.failed && j.intent.end.is_none()),
+            "A session is already recording"
+        );
+        run.scan();
+        ensure!(
+            !run.stalled(),
+            "The source has stopped delivering frames. Resume it before starting a session"
+        );
+        let start = (run.position().floor() as u32).max(run.first);
+        self.jobs.push(Job::create(
+            &self.spool.join("jobs"),
+            "Session",
+            run.id.clone(),
+            start,
+            None,
+        )?);
+        Ok(())
+    }
+
+    pub fn stop_session(&mut self) -> Result<()> {
+        let run = self.run.as_mut().context("Capture is stopped")?;
+        let job = self
+            .jobs
+            .iter_mut()
+            .find(|j| !j.failed && j.intent.end.is_none())
+            .context("No recording session is active")?;
+        run.scan();
+        job.finish_at(run.position().max(job.intent.start as f64 + 0.001))
+    }
+
+    pub fn bookmark(&mut self) -> Result<()> {
+        let run = self.run.as_mut().context("Capture is stopped")?;
+        run.scan();
+        ensure!(
+            !run.stalled(),
+            "The capture source is paused. Resume it before adding a bookmark"
+        );
+        let job = self
+            .jobs
+            .iter_mut()
+            .find(|j| !j.failed && j.intent.end.is_none())
+            .context("Start a full-session recording before adding a bookmark")?;
+        job.bookmark(run.position())
+    }
+
+    fn finish_run(&mut self) -> Result<()> {
+        let Some(mut run) = self.run.take() else {
+            return Ok(());
+        };
+        let stop = run.encoder.finish();
+        run.scan();
+        let mut protect = false;
+        for job in self.jobs.iter_mut().filter(|j| j.intent.run == run.id) {
+            if job.failed {
+                protect = true;
+                continue;
+            }
+            let end = job
+                .intent
+                .end
+                .unwrap_or(run.encoder.position())
+                .min(run.closed as f64);
+            let result = (|| -> Result<()> {
+                ensure!(
+                    end > job.intent.start as f64,
+                    "No completed video frames in the requested interval"
+                );
+                if job.intent.end != Some(end) {
+                    job.finish_at(end)?;
+                }
+                job.pin(&run.dir, run.closed)
+            })();
+            if let Err(e) = result {
+                protect = true;
+                job.failed = true;
+                self.events.push(CaptureEvent::Error(e.to_string()));
+            }
+        }
+        drop(run.encoder);
+        if !protect {
+            fs::remove_dir_all(run.dir)?;
+        }
+        stop
+    }
+
+    fn tick(&mut self) -> Result<()> {
+        let Some(run) = self.run.as_mut() else {
+            return Ok(());
+        };
+        let dead = run.encoder.child.try_wait()?.is_some();
+        let mut why = run.encoder.audio_error();
+        if dead {
+            why = Some(format!("Capture process exited. {}", run.encoder.message()));
+        }
+        if run.window.is_some_and(|hwnd| !windows::window_exists(hwnd)) {
+            why = Some("The selected window closed".into());
+        }
+        if run.disk_check.elapsed() >= Duration::from_secs(2) {
+            run.disk_check = Instant::now();
+            if windows::available_space(&run.dir)? < 192 << 20 {
+                why = Some("Capture stopped because storage is nearly full".into());
+            }
+        }
+        if let Some(reason) = why {
+            self.events.push(CaptureEvent::Error(reason));
+            return self.finish_run();
+        }
+        run.scan();
+        if run.last_frame_at.elapsed() >= Duration::from_secs(3) {
+            run.encoder.child.kill()?;
+            self.events.push(CaptureEvent::Error("The encoder made no progress for three seconds. Capture stopped and completed segments were retained".into()));
+            return self.finish_run();
+        }
+        for job in self
+            .jobs
+            .iter_mut()
+            .filter(|j| !j.failed && j.intent.run == run.id)
+        {
+            job.pin(&run.dir, run.closed)?;
+        }
+        // Keep one extra GOP for the independently decodable beginning of the oldest replay.
+        let first = run.closed.saturating_sub(run.retain + 1);
+        while run.first < first {
+            fs::remove_file(run.dir.join(part(run.first)))?;
+            run.first += 1;
+        }
+        Ok(())
+    }
+
+    fn advance_exports(&mut self) {
+        if self.exporter.as_ref().is_some_and(|(_, h)| h.is_finished()) {
+            let (dir, handle) = self.exporter.take().unwrap();
+            match handle
+                .join()
+                .unwrap_or_else(|_| Err(anyhow::anyhow!("Export worker stopped")))
+            {
+                Ok((path, kind)) => {
+                    self.events.push(CaptureEvent::Completed { path, kind });
+                    self.jobs.retain(|j| j.dir != dir);
+                    if let Err(e) = fs::remove_dir_all(dir) {
+                        self.events.push(CaptureEvent::Error(format!(
+                            "Cleaning completed export: {e}"
+                        )));
+                    }
+                }
+                Err(e) => {
+                    if let Some(j) = self.jobs.iter_mut().find(|j| j.dir == dir) {
+                        j.failed = true;
+                    }
+                    self.events
+                        .push(CaptureEvent::Error(format!("Saving recording: {e:#}")));
+                }
+            }
+        }
+        if self.exporter.is_none()
+            && let Some(j) = self.jobs.iter().find(|j| j.ready())
+        {
+            let (dir, tools, media) = (j.dir.clone(), self.tools.clone(), self.media.clone());
+            self.exporter = Some((
+                dir.clone(),
+                thread::spawn(move || spool::export(&dir, &tools, &media)),
+            ));
+        }
+    }
+
+    pub fn poll(&mut self) -> Vec<CaptureEvent> {
+        if let Err(e) = self.tick() {
+            self.events.push(CaptureEvent::Error(format!("{e:#}")));
+            if let Err(e) = self.finish_run() {
+                self.events.push(CaptureEvent::Error(format!("{e:#}")));
+            }
+        }
+        self.advance_exports();
+        std::mem::take(&mut self.events)
+    }
+
+    pub fn stop_input(&mut self) -> Result<()> {
+        let result = self.finish_run();
+        self.advance_exports();
+        result
+    }
+
+    pub fn stop(&mut self) -> Result<()> {
+        let result = self.stop_input();
+        loop {
+            self.advance_exports();
+            if self.exporter.is_none() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(15));
+        }
+        result
+    }
+
+    pub fn check_update_exports(&self, drained: bool) -> Result<()> {
+        ensure!(
+            self.jobs.iter().all(|job| !drained && !job.failed),
+            "A recording export still needs recovery. The update was stopped"
+        );
+        for entry in fs::read_dir(self.spool.join("jobs"))? {
+            let entry = entry?;
+            if entry.file_type()?.is_dir()
+                && spool::managed_job(&entry.file_name().to_string_lossy())
+            {
+                ensure!(
+                    !drained && self.jobs.iter().any(|job| job.dir == entry.path()),
+                    "A saved recording still needs recovery. The update was stopped"
+                );
+            }
+        }
+        Ok(())
+    }
+
+    pub fn status(&self) -> Value {
+        let mut status = json!({"active":false,"recording":false,"encoder":"","frames":0,"dropped_frames":0,
+            "duplicated_frames":0,"buffered_seconds":0,"jobs": self.jobs.iter().filter(|j|!j.failed && j.intent.end.is_some()).count()});
+        if let Some(run) = &self.run {
+            let stats = run.encoder.progress.lock().unwrap();
+            status["active"] = true.into();
+            status["recording"] = self
+                .jobs
+                .iter()
+                .any(|j| !j.failed && j.intent.end.is_none())
+                .into();
+            status["encoder"] = run.encoder.name.clone().into();
+            status["backend"] = run.backend.into();
+            status["source_stalled"] = run.stalled().into();
+            status["frames"] = stats.frames.into();
+            status["dropped_frames"] = stats.dropped.into();
+            status["duplicated_frames"] = stats.duplicated.into();
+            status["buffered_seconds"] = (run.closed - run.first).min(run.retain).into();
+            status["encoder_pid"] = run.encoder.child.id().into();
+        }
+        status
+    }
+}

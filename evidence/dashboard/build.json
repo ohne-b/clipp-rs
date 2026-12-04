@@ -1,0 +1,11 @@
+{
+  "archive_sha256": "4516fa837929dd91cccf008ebe2f3e9cdb3310d96fe793da7fa93f9d598f55c2",
+  "archive_bytes": 107991198,
+  "verified_manifest_entries": 16,
+  "verified_archived_files": 17,
+  "binaries": {
+    "clipp-engine.exe": "42b42ae4a5030d2bac8777069853babaf6ed97a7a628aa1357ef379ec870274a",
+    "clipp-dashboard.exe": "58976856164079d60cd46f4d7c3f3ec561b49b4ae2ef1856d556655f614e9d86",
+    "media/clipp-media.dll": "5afcb45945a9ff6eaef6d005a536c1b2a77ee66c92c1a83f9be2d689d9608acf"
+  }
+}

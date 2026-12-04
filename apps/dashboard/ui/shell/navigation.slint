@@ -1,0 +1,59 @@
+import { Theme } from "../shared/tokens.slint";
+import { Action } from "../shared/controls.slint";
+import { SettingsSection, Store } from "../shared/models.slint";
+
+export component Navigation inherits Rectangle {
+    callback open-repository;
+    callback navigate(int);
+    callback visit-settings(SettingsSection);
+
+    background: Theme.surface;
+    VerticalLayout {
+        x: 8px; y: 14px; width: 40px; height: 82px; spacing: 6px;
+        Action { width: 40px; height: 38px; icon-only: true; quiet: true; label: "Library"; symbol: @image-url("../../../../assets/icons/layout-grid.svg"); selected: Store.page != 3; clicked => { root.navigate(0); } }
+        Action { width: 40px; height: 38px; icon-only: true; quiet: true; label: "Keyboard shortcuts"; symbol: @image-url("../../../../assets/icons/keyboard.svg"); selected: Store.page == 3 && Store.settings-section == SettingsSection.shortcuts; clicked => { root.visit-settings(SettingsSection.shortcuts); } }
+    }
+    VerticalLayout {
+        x: 8px; y: parent.height - 94px; width: 40px; height: 82px; spacing: 6px;
+        Action { width: 40px; height: 38px; icon-only: true; quiet: true; label: "Settings"; symbol: @image-url("../../../../assets/icons/settings.svg"); selected: Store.page == 3 && Store.settings-section != SettingsSection.shortcuts; clicked => { root.visit-settings(SettingsSection.capture); } }
+        Action { width: 40px; height: 38px; icon-only: true; quiet: true; label: "GitHub repository"; symbol: @image-url("../../../../assets/icons/brand-github.svg"); clicked => { root.open-repository(); } }
+    }
+}
+
+export component SectionHeader inherits Rectangle {
+    callback show-about;
+    callback navigate(int);
+    callback import-file;
+    callback refresh-sources;
+    callback save-settings;
+    callback visit-settings(SettingsSection);
+    private property <bool> capture: Store.settings-section == SettingsSection.capture;
+    private property <bool> updates: Store.settings-section == SettingsSection.updates;
+
+    border-top-left-radius: 12px; background: Theme.surface;
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+    HorizontalLayout {
+        y: (parent.height - 32px) / 2; height: 32px;
+        padding-left: Theme.edge; padding-right: Theme.edge; spacing: 8px;
+        Text {
+            text: Store.page != 3 ? "Library" : root.updates ? "Updates & installation" : root.capture ? "Capture settings" : "Keyboard shortcuts";
+            color: Theme.ink; font-size: 15px; font-weight: 650; vertical-alignment: center;
+        }
+        if Store.page != 3: HorizontalLayout {
+            horizontal-stretch: 0; padding-left: 8px; spacing: 4px;
+            Action { label: "All clips"; symbol: @image-url("../../../../assets/icons/photo-video.svg"); quiet: true; selected: Store.page == 0; clicked => { root.navigate(0); } }
+            Action { label: "Sessions"; symbol: @image-url("../../../../assets/icons/movie.svg"); quiet: true; selected: Store.page == 1; clicked => { root.navigate(1); } }
+            Action { label: "Trash"; symbol: @image-url("../../../../assets/icons/trash.svg"); quiet: true; selected: Store.page == 2; clicked => { root.navigate(2); } }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        if Store.page != 3: Action { label: "Import video"; symbol: @image-url("../../../../assets/icons/plus.svg"); enabled: Store.connected; clicked => { root.import-file(); } }
+        if Store.page == 3 && Store.update.installed && (root.capture || root.updates): Action {
+            label: root.updates ? "Capture settings" : "Updates & installation";
+            symbol: root.updates ? @image-url("../../../../assets/icons/settings.svg") : @image-url("../../../../assets/icons/download.svg");
+            clicked => { root.visit-settings(root.updates ? SettingsSection.capture : SettingsSection.updates); }
+        }
+        if Store.page == 3: Action { label: "About clipp-rs"; symbol: @image-url("../../../../assets/icons/info-circle.svg"); quiet: true; icon-only: true; clicked => { root.show-about(); } }
+        if Store.page == 3 && root.capture: Action { label: "Refresh sources"; symbol: @image-url("../../../../assets/icons/refresh.svg"); enabled: Store.connected; clicked => { root.refresh-sources(); } }
+        if Store.page == 3 && !root.updates: Action { label: "Save settings"; symbol: @image-url("../../../../assets/icons/device-floppy.svg"); primary: true; enabled: Store.connected; clicked => { root.save-settings(); } }
+    }
+}

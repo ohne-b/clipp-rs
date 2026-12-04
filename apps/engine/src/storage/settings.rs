@@ -1,0 +1,35 @@
+use anyhow::{Context, Result, ensure};
+use clipp_protocol::Settings;
+use std::{
+    fs,
+    io::{Read, Write},
+    path::Path,
+};
+
+pub(crate) fn load_settings(root: &Path) -> Result<Settings> {
+    let path = root.join("settings.json");
+    match fs::File::open(&path) {
+        Ok(file) => {
+            ensure!(
+                file.metadata()?.len() < 64 * 1024,
+                "Settings file is too large"
+            );
+            let mut s = String::new();
+            file.take(64 * 1024).read_to_string(&mut s)?;
+            let settings: Settings = serde_json::from_str(&s).context("Invalid settings.json")?;
+            settings.validate()?;
+            Ok(settings)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Settings::default()),
+        Err(e) => Err(e.into()),
+    }
+}
+pub(crate) fn store_settings(root: &Path, settings: &Settings) -> Result<()> {
+    let tmp = root.join("settings.tmp");
+    let mut file = fs::File::create(&tmp)?;
+    file.write_all(&serde_json::to_vec_pretty(settings)?)?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(tmp, root.join("settings.json"))?;
+    Ok(())
+}

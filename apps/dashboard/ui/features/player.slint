@@ -1,0 +1,95 @@
+import { ComboBox, Slider } from "std-widgets.slint";
+import { Theme } from "../shared/tokens.slint";
+import { Action } from "../shared/controls.slint";
+import { Store } from "../shared/models.slint";
+
+export component Player inherits Rectangle {
+    in property <length> video-top;
+    in property <length> video-width;
+    in property <length> video-height;
+    callback close-player;
+    callback export-file;
+    callback trash-clip;
+    callback restore-clip;
+    callback delete-clip;
+    callback play-toggle;
+    callback mute-toggle;
+    callback seek(float);
+    callback jump-mark;
+
+    HorizontalLayout {
+        y: 18px;
+        height: 38px;
+        padding-left: Theme.edge;
+        padding-right: Theme.edge;
+        spacing: 8px;
+        Action { label: "Back"; symbol: @image-url("../../../../assets/icons/arrow-left.svg"); clicked => { root.close-player(); } }
+        Rectangle { horizontal-stretch: 1; }
+        if !Store.selected-trashed: Action { label: "Export"; symbol: @image-url("../../../../assets/icons/file-export.svg"); enabled: Store.connected; clicked => { root.export-file(); } }
+        if !Store.selected-trashed: Action { label: "Move to trash"; symbol: @image-url("../../../../assets/icons/trash.svg"); enabled: Store.connected; clicked => { root.trash-clip(); } }
+        if Store.selected-trashed: Action { label: "Delete permanently"; enabled: Store.connected; clicked => { root.delete-clip(); } }
+        if Store.selected-trashed: Action { label: "Restore clip"; symbol: @image-url("../../../../assets/icons/restore.svg"); enabled: Store.connected; primary: true; clicked => { root.restore-clip(); } }
+    }
+
+    VerticalLayout {
+        x: Theme.edge;
+        y: 62px;
+        width: parent.width - 2 * Theme.edge;
+        height: 38px;
+        spacing: 2px;
+        Text { text: Store.selected-title; color: Theme.ink; font-weight: 700; font-size: 18px; overflow: elide; }
+        Text { text: Store.selected-subtitle; color: Theme.soft; font-size: 12px; overflow: elide; }
+    }
+
+    Rectangle {
+        x: Theme.edge;
+        y: root.video-top;
+        width: root.video-width;
+        height: root.video-height;
+        background: #101010;
+        if Store.selected-has-thumbnail: Image {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            source: Store.selected-thumbnail;
+            image-fit: contain;
+        }
+    }
+
+    HorizontalLayout {
+        x: Theme.edge;
+        y: root.video-top + root.video-height + 10px;
+        width: root.video-width;
+        height: 39px;
+        spacing: 12px;
+        Action { label: Store.playing ? "Pause" : "Play"; symbol: Store.playing ? @image-url("../../../../assets/icons/player-pause.svg") : @image-url("../../../../assets/icons/player-play.svg"); primary: true; clicked => { root.play-toggle(); } }
+        Slider {
+            horizontal-stretch: 1;
+            minimum: 0;
+            maximum: 1;
+            step: 0.005;
+            value: Store.play-position;
+            accessible-label: "Playback position";
+            released(value) => { root.seek(value); }
+        }
+        Text {
+            text: Store.time-label;
+            accessible-role: text;
+            accessible-label: "Playback time " + Store.time-label;
+            color: Theme.soft;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+        Action { label: Store.muted ? "Unmute" : "Mute"; symbol: Store.muted ? @image-url("../../../../assets/icons/volume-off.svg") : @image-url("../../../../assets/icons/volume.svg"); clicked => { root.mute-toggle(); } }
+    }
+
+    if Store.mark-options.length > 0: HorizontalLayout {
+        x: Theme.edge;
+        y: root.video-top + root.video-height + 51px;
+        width: root.video-width;
+        height: 36px;
+        spacing: 12px;
+        Text { text: "Bookmarks"; color: Theme.soft; vertical-alignment: center; }
+        ComboBox { width: 168px; model: Store.mark-options; current-index <=> Store.mark-index; accessible-label: "Session bookmarks"; }
+        Action { label: "Jump to bookmark"; clicked => { root.jump-mark(); } }
+        Rectangle { horizontal-stretch: 1; }
+    }
+}

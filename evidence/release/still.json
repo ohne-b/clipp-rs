@@ -1,0 +1,59 @@
+{
+  "scope": "verify-09ea8c026902",
+  "steps": [
+    {
+      "event": "frozen window retained through replay and bookmarked session",
+      "save_to_index_ms": 1190,
+      "clip": {
+        "streams": [
+          {
+            "codec": "h264",
+            "duration": "3.266667",
+            "width": 1920,
+            "height": 1080
+          }
+        ],
+        "duration": 3.266667,
+        "size": 81129
+      },
+      "session": {
+        "streams": [
+          {
+            "codec": "h264",
+            "duration": "9.450000",
+            "width": 1920,
+            "height": 1080
+          }
+        ],
+        "duration": 9.45,
+        "size": 225579
+      },
+      "frozen_capture": {
+        "active": true,
+        "backend": "wgc",
+        "buffered_seconds": 8,
+        "dropped_frames": 0,
+        "duplicated_frames": 491,
+        "encoder": "nvenc",
+        "encoder_pid": 30808,
+        "frames": 495,
+        "jobs": 0,
+        "recording": true,
+        "source_stalled": false
+      },
+      "wall_seconds": 9.194
+    }
+  ],
+  "samples": [],
+  "binaries": {
+    "clipp-engine.exe": "b2c986b398adecabdd1fdd36a87446cd8ac7b16b077ce2e682b145d5c7eb9639",
+    "clipp-dashboard.exe": "ed3bfd1b9733daf5feca12ff1d256f54820dbafa6183bd61b2be4a1433c82dfb"
+  },
+  "run": {
+    "mode": "still",
+    "audio_flag": true,
+    "session_seconds": null
+  },
+  "initial_pid": 20260,
+  "passed": true
+}

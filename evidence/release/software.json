@@ -1,0 +1,62 @@
+{
+  "scope": "verify-e8d3aa4eabe6",
+  "steps": [
+    {
+      "event": "explicit software H.264 encode and decode",
+      "capture": {
+        "active": true,
+        "backend": "wgc",
+        "buffered_seconds": 2,
+        "dropped_frames": 0,
+        "duplicated_frames": 15,
+        "encoder": "software",
+        "encoder_pid": 29208,
+        "frames": 64,
+        "jobs": 0,
+        "recording": false,
+        "source_stalled": false
+      },
+      "media": {
+        "streams": [
+          {
+            "codec": "h264",
+            "duration": "2.200000",
+            "width": 640,
+            "height": 360
+          }
+        ],
+        "duration": 2.2,
+        "size": 38072
+      }
+    },
+    {
+      "event": "capture worker loss, controller survived, recording recovered and capture restarted",
+      "owner_pid": 13468,
+      "lost_worker_pid": 29208,
+      "media": {
+        "streams": [
+          {
+            "codec": "h264",
+            "duration": "3.000000",
+            "width": 640,
+            "height": 360
+          }
+        ],
+        "duration": 3.0,
+        "size": 50096
+      }
+    }
+  ],
+  "samples": [],
+  "binaries": {
+    "clipp-engine.exe": "b2c986b398adecabdd1fdd36a87446cd8ac7b16b077ce2e682b145d5c7eb9639",
+    "clipp-dashboard.exe": "ed3bfd1b9733daf5feca12ff1d256f54820dbafa6183bd61b2be4a1433c82dfb"
+  },
+  "run": {
+    "mode": "software",
+    "audio_flag": true,
+    "session_seconds": null
+  },
+  "initial_pid": 13468,
+  "passed": true
+}

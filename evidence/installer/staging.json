@@ -1,0 +1,23 @@
+{
+  "description": "Local rehearsal in a disposable Git checkout on Windows 11",
+  "commit": "46abaacce9f1281d332bec993aa2470de97be76b",
+  "version": "0.1.0",
+  "setup_sha256": "c59cc25c85360263520f4c4a17a75b866d1cf63ec31a1666ddb66ceef23a859d",
+  "tested_and_staged_sha256": "c59cc25c85360263520f4c4a17a75b866d1cf63ec31a1666ddb66ceef23a859d",
+  "silent_transaction_checks": [
+    "The production setup verified its embedded payload.",
+    "/UPDATE required an existing installation. Setup installed matching files with both options off.",
+    "Desktop and sign-in options changed independently in inert QA locations. /UPDATE kept the folder and choices.",
+    "An exclusive recorder lock blocked silent update (exit 32). A subsequent silent update worked after releasing it.",
+    "Setup rejected data, nested, and unrelated nonempty destinations without altering them.",
+    "Setup refused to update or uninstall with a stale MSI location, and the unrelated MP4 was unchanged.",
+    "Conflicting keep-data flags after directory arguments were rejected before uninstall or erase.",
+    "Move removed the old program folder, retargeted shortcuts and preserved data.",
+    "MSI upgraded to 0.1.1, retired the former ProductCode and refused the older setup (exit 1603).",
+    "Reinstall disabled both optional shell entries.",
+    "Default uninstall preserved recordings and settings. Setup refused a new erase request without a registered app.",
+    "Opt-in uninstall left the locked MP4 intact (exit 170). Retry required committed MSI proof and then erased the authorized data."
+  ],
+  "stage_verified": true,
+  "first_attempt": "Fresh silent install returned a nonzero status. The original assertion did not record its exit code. A second full run passed."
+}

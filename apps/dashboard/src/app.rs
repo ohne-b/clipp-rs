@@ -1,0 +1,181 @@
+mod events;
+mod library;
+mod navigation;
+mod playback;
+mod recorder;
+mod updates;
+
+use crate::{
+    Dashboard,
+    platform::{
+        ComApartment,
+        client::{self, Browse, Job, Page, Update},
+        frame,
+        player::Player,
+    },
+};
+use anyhow::{Result, ensure};
+use clipp_protocol::{Clip, Command, Settings, Sources, UpdateStatus};
+use navigation::{DetailRequest, History};
+use slint::{ComponentHandle, SharedString, Timer};
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::mpsc::{Receiver, SyncSender, TrySendError};
+
+const LIBRARY: i32 = 0;
+pub(crate) const SESSIONS: i32 = 1;
+pub(crate) const TRASH: i32 = 2;
+const SETTINGS: i32 = 3;
+
+struct App {
+    jobs: SyncSender<Job>,
+    updates: Receiver<Update>,
+    settings: Option<Settings>,
+    executable: Option<PathBuf>,
+    registered_directory: Option<PathBuf>,
+    update: UpdateStatus,
+    checked_on_launch: bool,
+    last_event: String,
+    browse: Browse,
+    page: Page,
+    sources: Sources,
+    history: History,
+    pending_clip: Option<String>,
+    next_detail: u64,
+    requested_clip: Option<DetailRequest>,
+    selected: Option<Clip>,
+    player: Option<Player>,
+    player_timer: Timer,
+    search_timer: Timer,
+}
+
+pub(crate) fn run() -> Result<()> {
+    let mut args = std::env::args().skip(1);
+    let clip = match args.next().as_deref() {
+        None => None,
+        Some("--play") => {
+            let id = args.next().unwrap_or_default();
+            ensure!(
+                !id.is_empty() && id.len() <= 128 && args.next().is_none(),
+                "Usage: clipp-dashboard [--play CLIP-ID]"
+            );
+            Some(id)
+        }
+        _ => anyhow::bail!("Usage: clipp-dashboard [--play CLIP-ID]"),
+    };
+    if clipp_protocol::installation_in_progress() {
+        return Ok(());
+    }
+    let marker = frame::instance_marker()?;
+    let Some(_instance) = frame::acquire_instance(&marker, clip.as_deref())? else {
+        return Ok(());
+    };
+    if clipp_protocol::installation_in_progress() {
+        return Ok(());
+    }
+    let _com = ComApartment::init()?;
+    let ui = Dashboard::new()?;
+    let app = attach(&ui, clip)?;
+    let mut instance = None;
+    let mut marker = Some(marker);
+    let weak = ui.as_weak();
+    use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
+    ui.window().on_winit_window_event(move |window, event| {
+        if window.has_winit_window()
+            && let Some(marker) = marker.take()
+            && let Some(ui) = weak.upgrade()
+        {
+            slint::private_unstable_api::re_exports::WindowInner::from_pub(window)
+                .context()
+                .set_accent_color(slint::Color::from_rgb_u8(0x30, 0xA4, 0x6C));
+            match frame::InstanceWindow::attach(&ui, marker) {
+                Ok(window) => instance = Some(window),
+                Err(error) => ui.set_message(error.to_string().into()),
+            }
+        }
+        let _keep_alive = &instance;
+        if let WindowEvent::DroppedFile(path) = event
+            && let Some(ui) = weak.upgrade()
+            && ui.get_connected()
+        {
+            app.borrow().import(&ui, path.clone());
+        }
+        EventResult::Propagate
+    });
+    ui.run()?;
+    Ok(())
+}
+
+fn attach(ui: &Dashboard, pending_clip: Option<String>) -> Result<Rc<RefCell<App>>> {
+    let (jobs, updates) = client::start(ui.as_weak())?;
+    let executable = std::env::current_exe()
+        .and_then(|path| path.canonicalize())
+        .ok();
+    let registered_directory = clipp_protocol::installed_directory().ok();
+    let update = updates::for_dashboard(
+        UpdateStatus::default(),
+        executable.as_deref(),
+        registered_directory.as_deref(),
+    );
+    ui.set_update(updates::update_view(&update));
+    let app = Rc::new(RefCell::new(App {
+        jobs,
+        updates,
+        settings: None,
+        executable,
+        registered_directory,
+        update,
+        checked_on_launch: false,
+        last_event: String::new(),
+        browse: Browse::default(),
+        page: Page::default(),
+        sources: Sources::default(),
+        history: History::new(),
+        pending_clip,
+        next_detail: 0,
+        requested_clip: None,
+        selected: None,
+        player: None,
+        player_timer: Timer::default(),
+        search_timer: Timer::default(),
+    }));
+
+    ui.set_app_version(env!("CARGO_PKG_VERSION").into());
+    events::attach(ui, &app);
+    app.borrow().connect(ui);
+    Ok(app)
+}
+
+impl App {
+    fn connect(&self, ui: &Dashboard) {
+        if self.send(ui, Job::Connect) {
+            ui.set_connecting(true);
+            message(ui, "Connecting to the recorder…");
+        }
+    }
+
+    fn send(&self, ui: &Dashboard, job: Job) -> bool {
+        match self.jobs.try_send(job) {
+            Ok(()) => return true,
+            Err(TrySendError::Full(_)) => message(ui, "Recorder busy. Try again in a moment."),
+            Err(TrySendError::Disconnected(_)) => message(ui, "The recorder connection closed"),
+        }
+        false
+    }
+
+    fn request(
+        &self,
+        ui: &Dashboard,
+        command: Command,
+        success: &'static str,
+        pending: &'static str,
+    ) {
+        message(ui, pending);
+        self.send(ui, Job::Request { command, success });
+    }
+}
+
+fn message(ui: &Dashboard, text: impl Into<SharedString>) {
+    ui.set_message(text.into());
+}

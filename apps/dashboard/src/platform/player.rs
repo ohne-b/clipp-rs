@@ -1,0 +1,303 @@
+use super::{hwnd, wide};
+use crate::{Dashboard, features::library::timestamp};
+use anyhow::{Context, Result, ensure};
+use slint::ComponentHandle;
+use std::path::Path;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, AtomicU64, Ordering},
+};
+use windows::Win32::{
+    Foundation::{HANDLE, HWND, RECT},
+    Media::MediaFoundation::{
+        CLSID_MFMediaEngineClassFactory, IMFAttributes, IMFMediaEngine, IMFMediaEngineClassFactory,
+        IMFMediaEngineEx, IMFMediaEngineNotify, IMFMediaEngineNotify_Impl,
+        MF_MEDIA_ENGINE_CALLBACK, MF_MEDIA_ENGINE_EVENT_CANPLAY, MF_MEDIA_ENGINE_EVENT_ERROR,
+        MF_MEDIA_ENGINE_EVENT_FIRSTFRAMEREADY, MF_MEDIA_ENGINE_EVENT_STREAMRENDERINGERROR,
+        MF_MEDIA_ENGINE_PLAYBACK_HWND, MF_VERSION, MFCreateAttributes, MFSTARTUP_FULL, MFShutdown,
+        MFStartup,
+    },
+    System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance},
+    UI::{
+        Shell::UrlCreateFromPathW,
+        WindowsAndMessaging::{
+            CreateWindowExW, DestroyWindow, GWL_STYLE, GetWindowLongPtrW, HWND_TOP, RemovePropW,
+            SW_SHOWNA, SWP_NOACTIVATE, SWP_NOZORDER, SetPropW, SetWindowLongPtrW, SetWindowPos,
+            ShowWindow, WINDOW_EX_STYLE, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS,
+        },
+    },
+};
+use windows::core::{BSTR, Interface, PCWSTR, PWSTR, implement, w};
+
+#[derive(Default)]
+struct Events {
+    ready: AtomicBool,
+    error: AtomicU64,
+}
+
+#[implement(IMFMediaEngineNotify)]
+struct Notify(Arc<Events>);
+
+#[allow(non_snake_case)]
+impl IMFMediaEngineNotify_Impl for Notify_Impl {
+    fn EventNotify(&self, event: u32, _: usize, error: u32) -> windows::core::Result<()> {
+        let event = event as i32;
+        if event == MF_MEDIA_ENGINE_EVENT_CANPLAY.0
+            || event == MF_MEDIA_ENGINE_EVENT_FIRSTFRAMEREADY.0
+        {
+            self.0.ready.store(true, Ordering::Release);
+        } else if event == MF_MEDIA_ENGINE_EVENT_ERROR.0
+            || event == MF_MEDIA_ENGINE_EVENT_STREAMRENDERINGERROR.0
+        {
+            self.0.error.store(u64::from(error) + 1, Ordering::Release);
+        }
+        Ok(())
+    }
+}
+
+struct Surface(HWND);
+
+impl Drop for Surface {
+    fn drop(&mut self) {
+        let _ = unsafe { DestroyWindow(self.0) };
+    }
+}
+
+struct MediaFoundation;
+
+impl MediaFoundation {
+    fn start() -> Result<Self> {
+        unsafe { MFStartup(MF_VERSION, MFSTARTUP_FULL)? };
+        Ok(Self)
+    }
+}
+
+impl Drop for MediaFoundation {
+    fn drop(&mut self) {
+        let _ = unsafe { MFShutdown() };
+    }
+}
+
+pub struct Player {
+    engine: IMFMediaEngine,
+    extra: IMFMediaEngineEx,
+    events: Arc<Events>,
+    surface: Surface,
+    _media: MediaFoundation,
+    bounds: [i32; 4],
+    aspect: Option<f64>,
+    visible: bool,
+    probe: Option<HWND>,
+}
+
+impl Player {
+    pub fn open(ui: &Dashboard, path: &Path) -> Result<Self> {
+        ensure!(path.is_file(), "The clip file is no longer available");
+        let parent = hwnd(ui)?;
+        let media = MediaFoundation::start().context("Start Windows Media Foundation")?;
+        unsafe {
+            let parent_style = GetWindowLongPtrW(parent, GWL_STYLE);
+            SetWindowLongPtrW(parent, GWL_STYLE, parent_style | WS_CLIPCHILDREN.0 as isize);
+        }
+        let surface = Surface(unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE::default(),
+                w!("Static"),
+                w!("Clip playback"),
+                WS_CHILD | WS_CLIPSIBLINGS,
+                0,
+                0,
+                1,
+                1,
+                Some(parent),
+                None,
+                None,
+                None,
+            )?
+        });
+        let events = Arc::new(Events::default());
+        let callback: IMFMediaEngineNotify = Notify(events.clone()).into();
+        let path = wide(path.as_os_str());
+        let mut url = vec![0u16; path.len() * 12 + 32];
+        let mut len = url.len() as u32;
+        let (engine, extra) = unsafe {
+            UrlCreateFromPathW(PCWSTR(path.as_ptr()), PWSTR(url.as_mut_ptr()), &mut len, 0)?;
+            let mut attributes: Option<IMFAttributes> = None;
+            MFCreateAttributes(&mut attributes, 2)?;
+            let attributes = attributes.context("Create playback attributes")?;
+            attributes.SetUINT64(&MF_MEDIA_ENGINE_PLAYBACK_HWND, surface.0.0 as usize as u64)?;
+            attributes.SetUnknown(&MF_MEDIA_ENGINE_CALLBACK, &callback)?;
+            let factory: IMFMediaEngineClassFactory =
+                CoCreateInstance(&CLSID_MFMediaEngineClassFactory, None, CLSCTX_INPROC_SERVER)?;
+            let engine = factory.CreateInstance(0, &attributes)?;
+            let extra = engine.cast::<IMFMediaEngineEx>()?;
+            engine.SetAutoPlay(true)?;
+            engine.SetSource(&BSTR::from_wide(&url[..len as usize]))?;
+            (engine, extra)
+        };
+        Ok(Self {
+            engine,
+            extra,
+            events,
+            surface,
+            _media: media,
+            bounds: [0; 4],
+            aspect: None,
+            visible: false,
+            probe: (clipp_protocol::scope()?.as_str() != "app").then_some(parent),
+        })
+    }
+
+    fn resize(&mut self, ui: &Dashboard) -> Result<()> {
+        let scale = ui.window().scale_factor();
+        let [x, y, width, height] = [
+            ui.get_video_x(),
+            ui.get_video_y(),
+            ui.get_video_width(),
+            ui.get_video_height(),
+        ]
+        .map(|px| (px * scale).round() as i32);
+        let fitted = if let Some(aspect) = self.aspect {
+            let w = width
+                .min((f64::from(height) * aspect).round() as i32)
+                .max(1);
+            let h = height
+                .min((f64::from(width) / aspect).round() as i32)
+                .max(1);
+            [x + (width - w) / 2, y + (height - h) / 2, w, h]
+        } else {
+            [x, y, width, height]
+        };
+        let bounds = fitted;
+        if self.bounds != bounds {
+            let [x, y, width, height] = bounds;
+            unsafe {
+                SetWindowPos(
+                    self.surface.0,
+                    Some(HWND_TOP),
+                    x,
+                    y,
+                    width,
+                    height,
+                    SWP_NOACTIVATE | SWP_NOZORDER,
+                )?;
+            }
+            self.bounds = bounds;
+            let rect = RECT {
+                left: 0,
+                top: 0,
+                right: width,
+                bottom: height,
+            };
+            unsafe { self.extra.UpdateVideoStream(None, Some(&rect), None)? };
+        }
+        Ok(())
+    }
+
+    pub fn tick(&mut self, ui: &Dashboard) -> Result<()> {
+        let failure = self.events.error.swap(0, Ordering::AcqRel);
+        if failure != 0 {
+            let code = failure - 1;
+            anyhow::bail!("Windows could not play this clip (0x{code:08X})");
+        }
+        if self.events.ready.swap(false, Ordering::AcqRel)
+            && !self.visible
+            && unsafe { self.engine.HasVideo().as_bool() }
+        {
+            let (mut width, mut height) = (0, 0);
+            let _ = unsafe {
+                self.engine
+                    .GetVideoAspectRatio(Some(&mut width), Some(&mut height))
+            };
+            if width > 0 && height > 0 {
+                self.aspect = Some(f64::from(width) / f64::from(height));
+            }
+            self.resize(ui)?;
+            self.visible = true;
+            unsafe {
+                let _ = ShowWindow(self.surface.0, SW_SHOWNA);
+            }
+        } else if self.visible {
+            self.resize(ui)?;
+        }
+        let duration = unsafe { self.engine.GetDuration() };
+        let position = unsafe { self.engine.GetCurrentTime() };
+        if duration.is_finite() && duration > 0.0 && position.is_finite() {
+            ui.set_play_position((position / duration).clamp(0.0, 1.0) as f32);
+            ui.set_time_label(
+                format!(
+                    "{} / {}",
+                    timestamp(position as u64),
+                    timestamp(duration as u64)
+                )
+                .into(),
+            );
+            if self.visible
+                && position > 0.0
+                && let Some(hwnd) = self.probe
+            {
+                let milliseconds = (position * 1000.0) as usize;
+                let _ = unsafe {
+                    SetPropW(
+                        hwnd,
+                        w!("ClippRS.PlaybackMilliseconds"),
+                        Some(HANDLE(milliseconds as *mut _)),
+                    )
+                };
+            }
+        }
+        ui.set_playing(unsafe {
+            !self.engine.IsPaused().as_bool() && !self.engine.IsEnded().as_bool()
+        });
+        Ok(())
+    }
+
+    pub fn toggle(&self) -> Result<()> {
+        unsafe {
+            if self.engine.IsEnded().as_bool() {
+                self.engine.SetCurrentTime(0.0)?;
+                self.engine.Play()?;
+            } else if self.engine.IsPaused().as_bool() {
+                self.engine.Play()?;
+            } else {
+                self.engine.Pause()?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn mute(&self) -> Result<bool> {
+        unsafe {
+            let muted = !self.engine.GetMuted().as_bool();
+            self.engine.SetMuted(muted)?;
+            Ok(muted)
+        }
+    }
+
+    pub fn seek(&self, ratio: f32) -> Result<()> {
+        let duration = unsafe { self.engine.GetDuration() };
+        if duration.is_finite() && duration > 0.0 && ratio.is_finite() {
+            self.seek_seconds(f64::from(ratio.clamp(0.0, 1.0)) * duration)?;
+        }
+        Ok(())
+    }
+
+    pub fn seek_seconds(&self, seconds: f64) -> Result<()> {
+        let duration = unsafe { self.engine.GetDuration() };
+        if duration.is_finite() && duration > 0.0 && seconds.is_finite() {
+            unsafe {
+                self.engine.SetCurrentTime(seconds.clamp(0.0, duration))?;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Player {
+    fn drop(&mut self) {
+        let _ = unsafe { self.engine.Shutdown() };
+        if let Some(hwnd) = self.probe {
+            let _ = unsafe { RemovePropW(hwnd, w!("ClippRS.PlaybackMilliseconds")) };
+        }
+    }
+}

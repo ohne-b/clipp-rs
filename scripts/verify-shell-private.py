@@ -1,0 +1,491 @@
+"""Exercise the Windows dashboard and take window-only captures on a private desktop."""
+import argparse
+import base64
+import binascii
+import ctypes as c
+from ctypes import wintypes as w
+import json
+import os
+from pathlib import Path
+import struct
+import tempfile
+import time
+import zlib
+
+from qa.private_desktop import finish, private_desktop, spawn_private
+from qa.scoped_engine import ScopedEngine, sha, wait
+from qa.windows import u, window
+
+gdi = c.WinDLL("gdi32", use_last_error=True)
+u.GetClientRect.argtypes = [w.HWND, c.POINTER(w.RECT)]
+u.GetWindowRect.argtypes = [w.HWND, c.POINTER(w.RECT)]
+u.SetWindowPos.argtypes = [w.HWND, w.HWND, c.c_int, c.c_int, c.c_int, c.c_int, w.UINT]
+u.ScreenToClient.argtypes = [w.HWND, c.POINTER(w.POINT)]
+u.ClientToScreen.argtypes = [w.HWND, c.POINTER(w.POINT)]
+u.GetDpiForWindow.argtypes = [w.HWND]
+u.GetDC.argtypes = [w.HWND]
+u.GetDC.restype = w.HDC
+u.ReleaseDC.argtypes = [w.HWND, w.HDC]
+u.PrintWindow.argtypes = [w.HWND, w.HDC, w.UINT]
+u.InvalidateRect.argtypes = [w.HWND, c.c_void_p, w.BOOL]
+u.UpdateWindow.argtypes = [w.HWND]
+u.SetThreadDpiAwarenessContext.argtypes = [c.c_void_p]
+u.SetThreadDpiAwarenessContext.restype = c.c_void_p
+u.MapVirtualKeyW.argtypes = [w.UINT, w.UINT]
+u.SendMessageTimeoutW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT, c.POINTER(c.c_size_t)]
+u.SendMessageTimeoutW.restype = w.LPARAM
+gdi.CreateCompatibleDC.argtypes = [w.HDC]
+gdi.CreateCompatibleDC.restype = w.HDC
+gdi.CreateDIBSection.argtypes = [w.HDC, c.c_void_p, w.UINT, c.POINTER(c.c_void_p), w.HANDLE, w.DWORD]
+gdi.CreateDIBSection.restype = w.HBITMAP
+gdi.SelectObject.argtypes = [w.HDC, w.HANDLE]
+gdi.SelectObject.restype = w.HANDLE
+gdi.DeleteObject.argtypes = gdi.DeleteDC.argtypes = [w.HANDLE]
+
+
+def inspect(desktop, hwnd, button=None):
+    """Run UI Automation on the same desktop as the target, with no global input."""
+    ps = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    with tempfile.TemporaryDirectory(prefix="clipp-uia-") as work:
+        report = Path(work) / "uia.json"
+        report_path = str(report).replace("'", "''")
+        safe_name = "'" + button.replace("'", "''") + "'" if button else "$null"
+        source = f"""
+            $ErrorActionPreference = 'Stop'
+            try {{
+                Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+                $root = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]{hwnd})
+                $found = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+                    [System.Windows.Automation.Condition]::TrueCondition)
+                $rows = foreach ($child in $found) {{
+                    $item = $child.Current
+                    if (!$item.IsOffscreen -and $item.Name -and !$item.BoundingRectangle.IsEmpty) {{
+                        $r = $item.BoundingRectangle
+                        [pscustomobject]@{{name=$item.Name;kind=$item.ControlType.ProgrammaticName;enabled=$item.IsEnabled;
+                            bounds=@($r.Left,$r.Top,$r.Right,$r.Bottom)}}
+                    }}
+                }}
+                $name = {safe_name}
+                if ($name) {{
+                    $button = $found | Where-Object {{
+                        $_.Current.Name -eq $name -and !$_.Current.IsOffscreen -and
+                        $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button
+                    }} | Select-Object -First 1
+                    if (!$button) {{ throw ("No button named " + $name) }}
+                    $pattern = $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+                    $pattern.Invoke()
+                }}
+                ConvertTo-Json -InputObject @($rows) -Compress | Set-Content -Encoding UTF8 '{report_path}'
+            }} catch {{
+                ConvertTo-Json -InputObject @{{error=$_.ToString()}} -Compress | Set-Content -Encoding UTF8 '{report_path}'
+                exit 1
+            }}
+        """
+        encoded = base64.b64encode(source.encode("utf-16-le")).decode("ascii")
+        process = spawn_private(desktop, [ps, "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded])
+        code = finish(process, 10, kill=True)
+        if not report.exists():
+            raise RuntimeError(f"No private UI Automation response (exit {code})")
+        data = json.loads(report.read_text(encoding="utf-8-sig"))
+        if isinstance(data, dict):
+            raise RuntimeError(data["error"])
+        return data
+
+
+def write_png(path, width, height, bgra):
+    data = bytearray()
+    for y in range(height):
+        row = bgra[y * width * 4:(y + 1) * width * 4]
+        rgb = bytearray(width * 3)
+        rgb[0::3], rgb[1::3], rgb[2::3] = row[2::4], row[1::4], row[0::4]
+        data.append(0)
+        data += rgb
+    def chunk(tag, payload):
+        return struct.pack(">I", len(payload)) + tag + payload + struct.pack(">I", binascii.crc32(tag + payload))
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+                     + chunk(b"IDAT", zlib.compress(data, 6)) + chunk(b"IEND", b""))
+
+
+def capture(hwnd, path):
+    r = w.RECT()
+    assert u.GetClientRect(hwnd, c.byref(r))
+    width, height = r.right, r.bottom
+    assert 910 <= width <= 4000 and 640 <= height <= 2400, (width, height)
+    source = u.GetDC(hwnd)
+    dc = gdi.CreateCompatibleDC(source)
+    bits = c.c_void_p()
+    header = c.create_string_buffer(struct.pack("<IiiHHIIiiII", 40, width, -height, 1, 32, 0, 0, 0, 0, 0, 0))
+    bitmap = gdi.CreateDIBSection(dc, header, 0, c.byref(bits), None, 0)
+    assert dc and bitmap and bits.value
+    old = gdi.SelectObject(dc, bitmap)
+    try:
+        u.InvalidateRect(hwnd, None, False)
+        u.UpdateWindow(hwnd)
+        for flags in (3, 1, 2, 0):
+            c.memset(bits, 0, width * height * 4)
+            if u.PrintWindow(hwnd, dc, flags):
+                bgra = c.string_at(bits, width * height * 4)
+                colors = len({bgra[i:i + 3] for i in range(0, len(bgra), 116)})
+                if colors > 16:
+                    write_png(path, width, height, bgra)
+                    return {"file": path.name, "width": width, "height": height, "print_flags": flags}
+        raise RuntimeError("PrintWindow returned no usable private dashboard content")
+    finally:
+        gdi.SelectObject(dc, old)
+        gdi.DeleteObject(bitmap)
+        gdi.DeleteDC(dc)
+        u.ReleaseDC(hwnd, source)
+
+
+def wait_names(desktop, hwnd, *names, attempts=12):
+    misses = set(names)
+    for _ in range(attempts):
+        rows = inspect(desktop, hwnd)
+        misses = set(names) - {row["name"] for row in rows}
+        if not misses:
+            return rows
+        time.sleep(.15)
+    raise AssertionError(f"Private dashboard did not expose {sorted(misses)}")
+
+
+def notify_focus(hwnd):
+    # Winit tracks activation and focus separately. Neither message changes the active desktop.
+    assert u.PostMessageW(hwnd, 0x86, 1, 0)
+    assert u.PostMessageW(hwnd, 0x07, 0, 0)
+    time.sleep(.15)
+
+
+def key_message(hwnd, vk, kind):
+    scan = u.MapVirtualKeyW(vk, 0)
+    params = 1 | (scan << 16)
+    if kind == "repeat":
+        params |= 1 << 30
+    elif kind == "release":
+        params |= 3 << 30
+    assert u.PostMessageW(hwnd, 0x101 if kind == "release" else 0x100, vk, params)
+
+
+def posted_click(desktop, hwnd, label, kind=".Button"):
+    button = next(row for row in inspect(desktop, hwnd) if row["name"] == label and row["kind"].endswith(kind))
+    left, top, right, bottom = button["bounds"]
+    point = w.POINT(round((left + right) / 2), round((top + bottom) / 2))
+    assert u.ScreenToClient(hwnd, c.byref(point))
+    payload = (point.x & 0xFFFF) | ((point.y & 0xFFFF) << 16)
+    for message, flags in ((0x200, 0), (0x201, 1), (0x202, 0)):
+        assert u.PostMessageW(hwnd, message, flags, payload)
+
+
+def hit_test(hwnd, x, y):
+    packed = (round(x) & 0xFFFF) | ((round(y) & 0xFFFF) << 16)
+    result = c.c_size_t()
+    if not u.SendMessageTimeoutW(hwnd, 0x84, 0, packed, 2, 1000, c.byref(result)):
+        raise RuntimeError("The private dashboard did not answer WM_NCHITTEST")
+    return result.value
+
+
+def client_y(hwnd, screen_point):
+    point = w.POINT(*(round(v) for v in screen_point))
+    assert u.ScreenToClient(hwnd, c.byref(point))
+    return point.y
+
+
+def client_controls(desktop, hwnd, *labels):
+    """Prove caption elements are hit-tested as client controls and fit its 48px strip."""
+    rows = inspect(desktop, hwnd)
+    found = {}
+    scale = u.GetDpiForWindow(hwnd) / 96
+    for label in labels:
+        for item in rows:
+            if item["name"] != label or not item["kind"].endswith(".Button"):
+                continue
+            x1, y1, x2, y2 = item["bounds"]
+            top = client_y(hwnd, (x1, y1))
+            bottom = client_y(hwnd, (x2, y2))
+            if top >= 0 and bottom <= round(49 * scale):
+                assert abs((bottom - top) - round(32 * scale)) <= 1, (label, top, bottom)
+                hit = hit_test(hwnd, (x1 + x2) / 2, (y1 + y2) / 2)
+                assert hit == 1, (label, hit, item["bounds"])
+                found[label] = {"hit": "HTCLIENT", "enabled": item["enabled"], "client_y": [top, bottom]}
+                break
+    missing = set(labels) - found.keys()
+    assert not missing, f"Controls outside the 48px caption: {sorted(missing)}"
+    return found
+
+
+def test_caption(lab, desktop, hwnd, title, report, out):
+    labels = "Go back", "Go forward", "Capture source", "Save clip", "Record session", "Start buffer", "Search library"
+    wait_names(desktop, hwnd, "Ctrl", "Alt", "F8", "F9", attempts=4)
+    states = client_controls(desktop, hwnd, *labels)
+    assert not states["Save clip"]["enabled"] and states["Record session"]["enabled"]
+    assert not states["Go back"]["enabled"] and not states["Go forward"]["enabled"]
+    area = w.RECT()
+    origin = w.POINT()
+    assert u.GetClientRect(hwnd, c.byref(area)) and u.ClientToScreen(hwnd, c.byref(origin))
+    blank_y = origin.y + 24 * u.GetDpiForWindow(hwnd) / 96
+    blank = next((x for x in range(origin.x + area.right - 152, origin.x + 450, -12)
+                  if hit_test(hwnd, x, blank_y) == 2), None)
+    assert blank, "No draggable blank area between the toolbar and system caption buttons"
+
+    original = w.RECT()
+    assert u.GetWindowRect(hwnd, c.byref(original))
+    minimum_width = round(910 * u.GetDpiForWindow(hwnd) / 96)
+    height = original.bottom - original.top
+    resize_flags = 0x02 | 0x04 | 0x10  # Keep position, z-order and activation unchanged.
+    assert u.SetWindowPos(hwnd, None, 0, 0, minimum_width, height, resize_flags)
+    try:
+        time.sleep(.25)
+        minimum_controls = client_controls(desktop, hwnd, *labels)
+        wait_names(desktop, hwnd, "Ctrl", "Alt", "F8", "F9", attempts=4)
+        minimum = capture(hwnd, out / "library-minimum.png")
+        assert abs(minimum["width"] - minimum_width) <= 1, minimum
+        report["images"].append(minimum)
+    finally:
+        assert u.SetWindowPos(hwnd, None, 0, 0, original.right - original.left, height, resize_flags)
+        time.sleep(.25)
+
+    notify_focus(hwnd)
+    posted_click(desktop, hwnd, "Capture source")
+    wait_names(desktop, hwnd, "Capture settings", "Capture target")
+    posted_click(desktop, hwnd, "Go back")
+    wait_names(desktop, hwnd, title, "Collapse library sidebar")
+    posted_click(desktop, hwnd, "Go forward")
+    wait_names(desktop, hwnd, "Capture settings", "Capture target")
+    posted_click(desktop, hwnd, "Go back")
+    wait_names(desktop, hwnd, title, "Collapse library sidebar")
+    status = lab.cmd("status")
+    assert not status["capture"]["active"] and not status["settings"]["replay_enabled"]
+    report["caption"] = {"controls": states, "minimum_width_controls": minimum_controls,
+                         "blank_hit": "HTCAPTION", "capture_left_idle": True}
+    report["checks"].append("48px caption client hit zones, 32px item boxes at 910px, draggable blank, source and Back/Forward actions")
+
+
+def left_edge(rows, name):
+    return next(row["bounds"][0] for row in rows if row["name"] == name and row["kind"].endswith(".Button"))
+
+
+def sidebar_allows_filter(desktop, hwnd, label):
+    rows = inspect(desktop, hwnd)
+    control = next(row for row in rows if row["name"] == label and row["kind"].endswith(".Button"))
+    filter_box = next(row for row in rows if row["name"] == "Filter clip type" and row["kind"].endswith(".ComboBox"))
+    right, left = control["bounds"][2], filter_box["bounds"][0]
+    assert right <= left, (label, "overlaps the clip type filter", right, left)
+    return {"sidebar_control_right": right, "filter_left": left}
+
+
+def test_sidebar(desktop, hwnd, title, report):
+    wide = left_edge(wait_names(desktop, hwnd, title, "Collapse library sidebar"), title)
+    wide_gap = sidebar_allows_filter(desktop, hwnd, "Collapse library sidebar")
+    inspect(desktop, hwnd, "Collapse library sidebar")
+    narrow = left_edge(wait_names(desktop, hwnd, title, "Expand library sidebar"), title)
+    narrow_gap = sidebar_allows_filter(desktop, hwnd, "Expand library sidebar")
+    assert abs((wide - narrow) - 156 * u.GetDpiForWindow(hwnd) / 96) < 3, (wide, narrow)
+    inspect(desktop, hwnd, "Expand library sidebar")
+    restored = left_edge(wait_names(desktop, hwnd, title, "Collapse library sidebar"), title)
+    assert abs(wide - restored) < 2, (wide, restored)
+    report["sidebar"] = {"expanded_clip_left": wide, "collapsed_clip_left": narrow,
+                         "reexpanded_clip_left": restored, "expanded_gap": wide_gap, "collapsed_gap": narrow_gap}
+    report["checks"].append("Library sidebar collapses by 156 logical pixels and re-expands")
+
+
+def test_type_filter(desktop, hwnd, titles, report):
+    for label in ("Replays", "Imports", "All types"):
+        posted_click(desktop, hwnd, "Filter clip type", ".ComboBox")
+        wait_names(desktop, hwnd, label, attempts=4)
+        posted_click(desktop, hwnd, label, ".ListItem")
+        if label == "Replays":
+            wait_names(desktop, hwnd, "No matching clips")
+        else:
+            wait_names(desktop, hwnd, *titles, "3 clips")
+    report["checks"].append("Type filter shows zero Replays, all three Imports, then returns to All types")
+
+
+def dismiss_notice(desktop, hwnd):
+    if any(row["name"] == "Dismiss message" for row in inspect(desktop, hwnd)):
+        inspect(desktop, hwnd, "Dismiss message")
+        wait(lambda: not any(row["name"] == "Dismiss message" for row in inspect(desktop, hwnd)), 6)
+
+
+def test_search(lab, desktop, hwnd, titles, clip, report):
+    query = "x" if all("x" not in name.casefold() for name in titles) else lab.scope.replace("-", "")
+    def exercise():
+        posted_click(desktop, hwnd, "Search library")
+        wait_names(desktop, hwnd, "Search clips", *titles)
+        for character in query:
+            vk = ord(character.upper())
+            key_message(hwnd, vk, "press")
+            time.sleep(.025)
+            key_message(hwnd, vk, "release")
+        wait_names(desktop, hwnd, "No matching clips")
+        for _ in query:
+            key_message(hwnd, 0x08, "press")
+            key_message(hwnd, 0x08, "release")
+        wait_names(desktop, hwnd, *titles, "3 clips")
+
+    posted_click(desktop, hwnd, "Capture source")
+    wait_names(desktop, hwnd, "Capture settings")
+    exercise()
+    inspect(desktop, hwnd, clip["title"])
+    wait_names(desktop, hwnd, "Mute")
+    exercise()
+    report["checks"].append("Caption Search returned to All clips and accepted and cleared posted text from Settings and from playback")
+
+
+def hold_keys(desktop, hwnd, report):
+    tests = []
+    report["keyboard_repeat"] = tests
+    for name, vk in (("Space", 0x20), ("Enter", 0x0D)):
+        wait_names(desktop, hwnd, "Mute")
+        notify_focus(hwnd)
+        posted_click(desktop, hwnd, "Mute")
+        wait_names(desktop, hwnd, "Unmute", attempts=3)
+        time.sleep(.22)
+        key_message(hwnd, vk, "press")
+        wait_names(desktop, hwnd, "Mute", attempts=3)
+        key_message(hwnd, vk, "repeat")
+        wait_names(desktop, hwnd, "Mute", attempts=3)
+        for _ in range(6):
+            key_message(hwnd, vk, "repeat")
+            time.sleep(.04)
+        key_message(hwnd, vk, "release")
+        wait_names(desktop, hwnd, "Mute", attempts=3)
+        key_message(hwnd, vk, "press")
+        key_message(hwnd, vk, "release")
+        wait_names(desktop, hwnd, "Unmute", attempts=3)
+        inspect(desktop, hwnd, "Unmute")
+        wait_names(desktop, hwnd, "Mute", attempts=3)
+        tests.append(dict(key=name, repeat_messages=7, toggles_during_hold=1, fresh_press_toggled_back=True))
+
+
+def run(lab, desktop_name, report, out, fixtures):
+    u.SetThreadDpiAwarenessContext(c.c_void_p(-4))
+    lab.root.mkdir(parents=True)
+    report["fixtures"] = [dict(title=path.stem, sha256=sha(path)) for path in fixtures]
+    with private_desktop(desktop_name) as (desktop, tray):
+        exercise(lab, desktop, tray, report, out, fixtures)
+
+
+def exercise(lab, launch_on, tray_receiver, report, out, fixtures):
+    process = engine = engine_tray = None
+    hwnd = None
+    try:
+        engine = spawn_private(launch_on, [lab.bin / "clipp-engine.exe", "--background"], env=lab.env)
+        status = wait(lambda: lab.cmd("status"))
+        engine_tray = u.FindWindowW("ClippRS.Tray." + lab.scope, None)
+        tray_owner = w.DWORD()
+        assert engine_tray and u.GetWindowThreadProcessId(engine_tray, c.byref(tray_owner))
+        assert engine.pid == status["pid"] == tray_owner.value
+        assert status["last_event"] == "Ready" and tray_receiver.acknowledgements >= 1
+        assert not status["capture"]["active"] and not status["settings"]["replay_enabled"]
+        report["private_engine"] = {
+            "pid": engine.pid,
+            "tray_window_on_private_desktop": True,
+            "tray_registration_receiver": "Hidden QA fixture",
+            "hotkeys": {name: status["settings"][name]
+                        for name in ("save_hotkey", "session_hotkey", "bookmark_hotkey")},
+        }
+        for path in fixtures:
+            lab.cmd("import", path=str(path))
+        clips = wait(lambda: lab.ready_clips(len(fixtures)), 50)
+        if max(clip["duration_ms"] for clip in clips) < 5000:
+            raise ValueError("At least one fixture must be at least five seconds long")
+
+        process = spawn_private(launch_on, [lab.bin / "clipp-dashboard.exe"], env=lab.env)
+        hwnd = wait(lambda: window(process.pid, marker="ClippRS.Dashboard." + lab.scope))
+        titles = [clip["title"] for clip in clips]
+        play_clip = max(clips, key=lambda clip: clip["duration_ms"])
+        wait_names(launch_on, hwnd, *titles, "All clips", "Sessions", "Trash", "Import video")
+        sidebar_allows_filter(launch_on, hwnd, "Collapse library sidebar")
+        dismiss_notice(launch_on, hwnd)
+        report["images"].append(capture(hwnd, out / "library.png"))
+        print(f"Captured {out / 'library.png'}", flush=True)
+        report["checks"].append("Three imported fixture clips and Library toolbar")
+        test_caption(lab, launch_on, hwnd, titles[0], report, out)
+        test_sidebar(launch_on, hwnd, titles[0], report)
+        test_type_filter(launch_on, hwnd, titles, report)
+        test_search(lab, launch_on, hwnd, titles, play_clip, report)
+
+        inspect(launch_on, hwnd, "Sessions")
+        wait_names(launch_on, hwnd, "No sessions yet")
+        lab.cmd("trash", id=clips[0]["id"])
+        wait(lambda: lab.cmd("detail", id=clips[0]["id"])["trashed"])
+        inspect(launch_on, hwnd, "Trash")
+        wait_names(launch_on, hwnd, clips[0]["title"])
+        lab.cmd("restore", id=clips[0]["id"])
+        wait(lambda: not lab.cmd("detail", id=clips[0]["id"])["trashed"])
+        inspect(launch_on, hwnd, "All clips")
+        wait_names(launch_on, hwnd, *titles)
+        report["checks"].append("Sessions, Trash and return to All clips")
+
+        inspect(launch_on, hwnd, "Settings")
+        wait_names(launch_on, hwnd, "Capture settings", "Capture target", "System audio", "Microphone",
+                   "Resolution", "Frame rate", "Encoder", "Video bitrate", "Replay buffer")
+        dismiss_notice(launch_on, hwnd)
+        report["images"].append(capture(hwnd, out / "settings.png"))
+        report["checks"].append("Compact Settings groups with all eight accessible capture controls")
+
+        inspect(launch_on, hwnd, "Keyboard shortcuts")
+        wait_names(launch_on, hwnd, "Recording shortcuts", "Save a replay shortcut", "Toggle session shortcut",
+                   "Add a bookmark shortcut")
+        report["images"].append(capture(hwnd, out / "shortcuts.png"))
+        report["checks"].append("Shortcuts rail and three accessible hotkey fields")
+
+        inspect(launch_on, hwnd, "Library")
+        wait_names(launch_on, hwnd, *titles, "GitHub repository")
+        report["checks"].append("Library rail returns to populated Library")
+
+        try:
+            inspect(launch_on, hwnd, play_clip["title"])
+            wait_names(launch_on, hwnd, "Mute")
+            inspect(launch_on, hwnd, "Mute")
+            wait_names(launch_on, hwnd, "Unmute", attempts=3)
+            inspect(launch_on, hwnd, "Unmute")
+            wait_names(launch_on, hwnd, "Mute", attempts=3)
+            report["checks"].append("UI Automation invoked Mute and Unmute")
+            hold_keys(launch_on, hwnd, report)
+            report["checks"].append("Space and Enter each toggle the focused Mute action only once while held")
+        except Exception as error:
+            report["keyboard_inconclusive"] = repr(error)
+            raise
+    finally:
+        if hwnd:
+            u.PostMessageW(hwnd, 0x10, 0, 0)
+        if process:
+            status = finish(process, 4, kill=True)
+            report["dashboard_exit_code"] = status
+        if engine:
+            if engine_tray:
+                u.PostMessageW(engine_tray, 0x111, 4, 0)
+            report["engine_exit_code"] = finish(engine, 4, kill=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--bin", type=Path, required=True, help="directory containing the staged dashboard and engine executables")
+    parser.add_argument("--fixtures", type=Path, nargs=3, required=True, metavar="MP4",
+                        help="three local MP4 files; at least one must be five seconds or longer")
+    parser.add_argument("--out", type=Path, required=True, help="directory for the report and PNG captures")
+    parser.add_argument("--expected-sha")
+    args = parser.parse_args()
+    fixtures = [path.resolve() for path in args.fixtures]
+    if (len({str(path).casefold() for path in fixtures}) != 3
+            or any(not path.is_file() or path.suffix.casefold() != ".mp4" for path in fixtures)):
+        parser.error("--fixtures requires three distinct, existing MP4 files")
+    args.out.mkdir(parents=True, exist_ok=True)
+    lab = ScopedEngine(args.bin)
+    report = {"scope": lab.scope, "dashboard_sha256": sha(lab.bin / "clipp-dashboard.exe"),
+              "engine_sha256": sha(lab.bin / "clipp-engine.exe"),
+              "desktop": "Private Win32 desktop (never activated)", "checks": [], "images": []}
+    try:
+        if args.expected_sha:
+            assert args.expected_sha.casefold() == report["dashboard_sha256"], report["dashboard_sha256"]
+        run(lab, "clipp-qa-" + lab.scope, report, args.out, fixtures)
+        assert report["dashboard_exit_code"] == report["engine_exit_code"] == 0
+        report["passed"] = True
+    except Exception as error:
+        report.update(passed=False, error=repr(error))
+        raise
+    finally:
+        try:
+            (args.out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+        finally:
+            lab.clean()

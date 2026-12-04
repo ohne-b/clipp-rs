@@ -1,0 +1,55 @@
+name: Validation
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 90
+    env:
+      CLIPP_UPDATE_PUBLIC_KEY: ${{ vars.CLIPP_UPDATE_PUBLIC_KEY }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Check release tools
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          ./scripts/get-minisign.ps1
+          node --test scripts/tests/release.test.mjs
+      - name: Build and verify the Windows payload
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          rustup component add rust-docs
+          cargo fmt --all -- --check
+          cargo fetch --locked
+          ./scripts/build-release.ps1
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo test --locked --workspace
+          python scripts/verify-package.py dist/clipp-rs dist/clipp-rs-windows-x64.zip
+          $version = node scripts/release.mjs version
+          $setup = Get-Item -LiteralPath "dist/clipp-rs-$version-windows-x64-setup.exe"
+          $check = Start-Process -FilePath $setup.FullName -ArgumentList '/S /VERIFYONLY' -WindowStyle Hidden -PassThru
+          try {
+            if (!$check.WaitForExit(120000)) { $check.Kill(); throw 'Setup verification timed out.' }
+            if ($check.ExitCode -ne 0) { throw "Setup verification exited with $($check.ExitCode)." }
+          } finally { $check.Dispose() }
+          python scripts/verify-installer.py --transactions-only --out target/installer-ci
+      - name: Stage the tested installer
+        if: github.repository == 'ohne-b/clipp-rs' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: node scripts/release.mjs stage target/validated ${{ github.sha }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: github.repository == 'ohne-b/clipp-rs' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: windows-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/validated/
+          if-no-files-found: error
+          compression-level: 0

@@ -1,0 +1,434 @@
+{
+  "completed_utc": "2026-12-02T19:51:01.833089+00:00",
+  "dashboard_sha256": "58976856164079d60cd46f4d7c3f3ec561b49b4ae2ef1856d556655f614e9d86",
+  "engine_sha256": "42b42ae4a5030d2bac8777069853babaf6ed97a7a628aa1357ef379ec870274a",
+  "scope": "verify-ebb5a2e08ace",
+  "method": "Dedicated inactive Win32 desktop (CreateDesktopW, SetThreadDesktop, STARTUPINFO.lpDesktop). All graphical applications run on this private desktop. An invisible test Shell_TrayWnd acknowledges notification-icon registrations. Only process-owned HWND messages and the scope-specific named pipe drive actions. Capture remained disabled. No physical input or desktop switch. Both audio inputs disabled.",
+  "checks": [
+    {
+      "event": "Dashboard launched recorder on demand on the private desktop; duplicate engine exited",
+      "pid": 30552,
+      "dashboard_pid": 28776,
+      "other_engine_pid": 29040
+    },
+    {
+      "event": "Dashboard close with resident engine",
+      "dashboard_pid": 28776,
+      "engine_pid": 30552
+    },
+    {
+      "event": "Generated local video imported and completely decoded",
+      "media": {
+        "streams": [
+          {
+            "codec": "h264",
+            "duration": "8.000000",
+            "width": 640,
+            "height": 360
+          }
+        ],
+        "duration": 8.0,
+        "size": 2014611,
+        "distinct_sampled_frames": 24,
+        "sampled_gray_range": 223
+      }
+    },
+    {
+      "event": "Back closed the native player and restored the library; forward reopened the clip and resumed the media clock",
+      "playback_clock_ms": [
+        47,
+        292
+      ],
+      "clip_kind": "import"
+    },
+    {
+      "event": "Native Media Foundation playback and single-instance reopen",
+      "first_dashboard_pid": 32448,
+      "forwarded_process_pid": 29964,
+      "engine_pid_after_close": 30552,
+      "visible_native_player": true,
+      "playback_clock_ms": [
+        103,
+        353
+      ],
+      "played_kind": "import"
+    },
+    {
+      "event": "Fresh dashboard reopened and closed against same resident engine",
+      "dashboard_pid": 33916,
+      "engine_pid": 30552
+    },
+    {
+      "event": "Interrupted replay and bookmarked session recovery from generated GOP fixture",
+      "replay": {
+        "streams": [
+          {
+            "codec": "h264",
+            "duration": "3.000000",
+            "width": 640,
+            "height": 360
+          }
+        ],
+        "duration": 3.0,
+        "size": 736710,
+        "distinct_sampled_frames": 9,
+        "sampled_gray_range": 212
+      },
+      "session": {
+        "streams": [
+          {
+            "codec": "h264",
+            "duration": "4.000000",
+            "width": 640,
+            "height": 360
+          }
+        ],
+        "duration": 4.0,
+        "size": 1004389,
+        "distinct_sampled_frames": 12,
+        "sampled_gray_range": 218
+      },
+      "bookmarks_ms": [
+        1250
+      ],
+      "input": "Generated four closed one-second MPEG-TS files and two persisted capture intents in isolated spool before engine restart."
+    },
+    {
+      "event": "Engine restart preserved imported media index",
+      "previous_engine_pid": 30552,
+      "new_engine_pid": 37108
+    }
+  ],
+  "live_capture_limitation": {
+    "observed_on_dashboard_sha256": "b05903554511bf43d2053475e1e57dd2122356d944989997facb4e8a526d43f1",
+    "observed_on_engine_sha256": "6e63c1aa0119facf94fc7b3c0a1931c11d315cc7d8502896846e68804b071cea",
+    "reason": "A previous release check against an owned inactive-desktop HWND failed at Windows.Graphics.Capture CreateFreeThreaded (0x80070057) on all four encoder backends. Live recording and global hotkeys were not repeated with this final dashboard. Capture stayed disabled throughout this run."
+  },
+  "result": "Passed scoped engine and dashboard lifecycle, native playback, replay and bookmark recovery, header hit-testing, library search navigation, history, compact layout and native caption state changes. Physical dragging and live capture are outside this run.",
+  "frame_check": {
+    "scope": "verify-42cde63ba32a",
+    "completed_utc": "2026-12-02T19:51:07.430678+00:00",
+    "checks": [
+      {
+        "event": "Private UI Automation button bounds mapped to native hit test",
+        "controls": {
+          "Go back": {
+            "bounds": [
+              160,
+              112,
+              192,
+              144
+            ],
+            "native_hit": 1,
+            "enabled": false
+          },
+          "Go forward": {
+            "bounds": [
+              196,
+              112,
+              228,
+              144
+            ],
+            "native_hit": 1,
+            "enabled": false
+          },
+          "Capture source": {
+            "bounds": [
+              232,
+              112,
+              370,
+              144
+            ],
+            "native_hit": 1,
+            "enabled": true
+          },
+          "Save clip": {
+            "bounds": [
+              374,
+              112,
+              548,
+              144
+            ],
+            "native_hit": 1,
+            "enabled": false
+          },
+          "Record session": {
+            "bounds": [
+              552,
+              112,
+              766,
+              144
+            ],
+            "native_hit": 1,
+            "enabled": true
+          },
+          "Start buffer": {
+            "bounds": [
+              770,
+              112,
+              849,
+              144
+            ],
+            "native_hit": 1,
+            "enabled": true
+          },
+          "Search library": {
+            "bounds": [
+              1108,
+              112,
+              1140,
+              144
+            ],
+            "native_hit": 1,
+            "enabled": true
+          },
+          "Minimize": {
+            "bounds": [
+              1152,
+              104,
+              1198,
+              152
+            ],
+            "native_hit": 8,
+            "enabled": true
+          },
+          "Maximize": {
+            "bounds": [
+              1198,
+              104,
+              1244,
+              152
+            ],
+            "native_hit": 9,
+            "enabled": true
+          },
+          "Close": {
+            "bounds": [
+              1244,
+              104,
+              1290,
+              152
+            ],
+            "native_hit": 20,
+            "enabled": true
+          }
+        }
+      },
+      {
+        "event": "Private compact-window header fits and retains its client hit targets",
+        "physical_window_width": 910,
+        "scale_factor": 1.0,
+        "controls": {
+          "Go back": [
+            160,
+            112,
+            192,
+            144
+          ],
+          "Go forward": [
+            196,
+            112,
+            228,
+            144
+          ],
+          "Capture source": [
+            232,
+            112,
+            370,
+            144
+          ],
+          "Save clip": [
+            374,
+            112,
+            434,
+            144
+          ],
+          "Record session": [
+            438,
+            112,
+            538,
+            144
+          ],
+          "Start buffer": [
+            542,
+            112,
+            621,
+            144
+          ],
+          "Search library": [
+            832,
+            112,
+            864,
+            144
+          ],
+          "Minimize": [
+            876,
+            104,
+            922,
+            152
+          ]
+        }
+      },
+      {
+        "event": "Accessible history actions navigated Library to Settings, back to Library, then forward to Settings",
+        "states": [
+          "Library (back disabled, forward disabled)",
+          "Settings (back enabled)",
+          "Library (forward enabled, back disabled)",
+          "Settings (back enabled, forward disabled)"
+        ]
+      },
+      {
+        "event": "Local header search opened Library from capture settings",
+        "button": "Search library",
+        "search_edit": "Search clips",
+        "search_focused": false
+      },
+      {
+        "event": "Private native hit test",
+        "results": {
+          "caption": 2,
+          "interior": 1,
+          "top_left": 13,
+          "bottom_right": 17,
+          "close": 20
+        },
+        "window": "dashboard",
+        "caption_point_in_window": [
+          992,
+          24
+        ]
+      },
+      {
+        "event": "Targeted native caption drag",
+        "window": "dashboard",
+        "before": [
+          104,
+          104,
+          1290,
+          903
+        ],
+        "after": [
+          104,
+          104,
+          1290,
+          903
+        ],
+        "entered_native_move_loop": false,
+        "moved": false
+      },
+      {
+        "event": "Targeted native keyboard move command",
+        "window": "dashboard",
+        "before": [
+          104,
+          104,
+          1290,
+          903
+        ],
+        "after": [
+          104,
+          104,
+          1290,
+          903
+        ],
+        "gui_thread": {
+          "flags": 0,
+          "move": false,
+          "capture": true
+        },
+        "moved": false
+      },
+      {
+        "event": "Private native hit test",
+        "results": {
+          "caption": 2,
+          "interior": 1,
+          "top_left": 13,
+          "bottom_right": 17,
+          "close": 20
+        },
+        "window": "stock DefWindowProc control",
+        "caption_point_in_window": [
+          355,
+          24
+        ]
+      },
+      {
+        "event": "Targeted native caption drag",
+        "window": "stock DefWindowProc control",
+        "before": [
+          200,
+          200,
+          700,
+          550
+        ],
+        "after": [
+          200,
+          200,
+          700,
+          550
+        ],
+        "entered_native_move_loop": false,
+        "moved": false
+      },
+      {
+        "event": "Targeted native keyboard move command",
+        "window": "stock DefWindowProc control",
+        "before": [
+          200,
+          200,
+          700,
+          550
+        ],
+        "after": [
+          233,
+          222,
+          733,
+          572
+        ],
+        "gui_thread": {
+          "flags": 0,
+          "move": false,
+          "capture": true
+        },
+        "moved": true
+      },
+      {
+        "event": "Targeted caption double-click maximized; restored, minimized and restored through native system commands"
+      },
+      {
+        "event": "Direct Win32 placement changed actual window geometry",
+        "before": [
+          137,
+          126,
+          1323,
+          925
+        ],
+        "after": [
+          173,
+          148,
+          1359,
+          947
+        ],
+        "method": "SetWindowPos with SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE. This verifies programmatic positioning only."
+      }
+    ],
+    "method": "Scoped private-desktop UI Automation resolved the bounding rectangles of named controls. WM_NCHITTEST checked their centers, caption space found by scanning left of the local library search button in the gap between the recorder and search controls, the frame corners and client area. Target-only caption-down, mouse-move and button-up messages plus a separate SC_MOVE attempt were compared against a stock DefWindowProc window. No physical input.",
+    "interpretation": "Header buttons, capture-source navigation, library search, history actions, compact layout, caption hit-testing and caption state changes passed. Neither window entered a native drag loop from posted messages. A physical title drag on this executable was not verified."
+  },
+  "search_entry_check": {
+    "scope": "verify-8a613393c15c",
+    "completed_utc": "2026-12-02T19:52:34.412313+00:00",
+    "check": {
+      "event": "Private search text routing after capture source settings",
+      "prior_focus": false,
+      "prior_value": "",
+      "focus_after": false,
+      "value_after": "q",
+      "empty_filter_state": true,
+      "method": "Posted activation and focus messages exclusively to the private test HWND before invoking Capture source, then Search library through UIA. Posted Q keydown and keyup messages directly to the same HWND, without selecting or clicking the edit field."
+    },
+    "result": "The local search field accepted the targeted keystroke immediately after Search library opened it; the text changed from empty to q and the filtered empty state appeared."
+  }
+}

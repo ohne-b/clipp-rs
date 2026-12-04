@@ -1,0 +1,44 @@
+# Installation
+
+Requires Windows 11 x64 and a local drive with room for your recordings.
+
+## Install
+
+1. Run **clipp-rs-VERSION-windows-x64-setup.exe**. All recording and playback components are included.
+2. Choose whether to create a desktop shortcut or start the recorder when you sign in. Both boxes start unchecked.
+3. Keep **%LOCALAPPDATA%\Programs\clipp-rs**, or choose a parent folder with **Browse**. Setup adds **clipp-rs** to the path. You can also type the full path of a new or empty app folder.
+4. Click **Install** and open **clipp-rs** from the finish page or Start.
+
+Setup installs for your Windows account. The sign-in option starts the recorder in the notification area. The desktop and Start shortcuts open the dashboard.
+
+If you pick **C:\Program Files**, Setup offers the per-user folder. You can accept it or go back and choose another private folder you own.
+
+Windows shows an unknown publisher for this build. The in-app updater authenticates downloads with the project's Minisign key.
+
+Source builds put the setup EXE in `dist`. Published versions use the same filename on [GitHub Releases](https://github.com/ohne-b/clipp-rs/releases).
+
+## Clips and settings
+
+The app stores its library in **%LOCALAPPDATA%\clipp-rs**. Saved videos are in the **media** folder. Moving the application leaves the library where it is. [Data and backups](data-and-privacy.md)
+
+In **Settings**, choose a display or window and click **Save settings**. Click **Replay OFF** in the title bar to start buffering. [Recording and shortcuts](usage.md)
+
+## Updates
+
+Open **Settings > Updates & installation**. **Check for updates on launch** checks GitHub when the installed dashboard opens. Turn it off to check manually. Stable releases are the default. **Include prereleases** also offers newer alpha, beta and release candidates.
+
+Choose **Download**, then **Install and restart** when you're ready. The recorder checks signatures on the release information and setup EXE. An update finishes an active recording before installing into the current folder. The recorder and dashboard reopen afterward. If Setup requests a Windows restart, restart Windows before opening clipp-rs.
+
+Run a newer setup to update offline. Choose **Quit clipp-rs** in the notification area first so the recorder can finish any active session. Setup remembers the install folder and shortcut choices. To move the app, run setup again and choose an empty folder.
+
+## Uninstall
+
+Open **Settings > Updates & installation > Uninstall…** in clipp-rs or use Windows **Settings > Apps > Installed apps**. Leave **Delete my recordings and settings** unchecked to keep your videos, bookmarks and settings for a later install. [Back up the library](data-and-privacy.md#back-up-and-restore) before choosing to remove it.
+
+If you chose to delete recordings and another program has a clip open, close it.
+Run the same setup EXE with `/UNINSTALL` to reopen the uninstaller and finish cleanup.
+The same command can finish removing a desktop shortcut after an interrupted uninstall.
+
+## Portable ZIP
+
+Extract **clipp-rs-windows-x64.zip** and open **clipp-dashboard.exe**. Keep the two executables and the **media** folder together. The portable and installed builds use the same library for your Windows account. Quit from the tray before switching between them.

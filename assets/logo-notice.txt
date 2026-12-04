@@ -1,0 +1,6 @@
+The clipp-rs logo adapts the Rust gear artwork with a charcoal finish and a green play symbol.
+
+Rust logo, Rust Foundation. Creative Commons Attribution 4.0 International.
+Artwork: https://github.com/rust-lang/rust-artwork/blob/main/logo/rust-logo-gear-only.svg
+License: https://creativecommons.org/licenses/by/4.0/
+Trademark policy: https://rustfoundation.org/policy/rust-trademark-policy/

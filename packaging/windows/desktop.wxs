@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <?define Arp="Software\Microsoft\Windows\CurrentVersion\Uninstall\$(var.Slug)"?>
+  <?ifdef QaNamespace?>
+    <?define StartDir="QaPrograms"?>
+    <?define DesktopDir="QaDesktop"?>
+    <?define RunKey="Software\clipp-rs-installer-tests\$(var.Slug)\Run"?>
+  <?else?>
+    <?define StartDir="ProgramMenuFolder"?>
+    <?define DesktopDir="DesktopFolder"?>
+    <?define RunKey="Software\Microsoft\Windows\CurrentVersion\Run"?>
+  <?endif?>
+  <Product Id="$(var.PrimaryCode)" UpgradeCode="$(var.UpgradeCode)" Name="$(var.Slug)"
+           Language="1033" Manufacturer="clipp-rs contributors" Version="$(var.MsiVersion)">
+    <Package InstallerVersion="500" Platform="x64" Compressed="yes" InstallScope="perUser"/>
+    <MediaTemplate EmbedCab="yes" CompressionLevel="none"/>
+    <Property Id="ARPSYSTEMCOMPONENT" Value="1"/>
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="DisableShutdown"/>
+    <Property Id="REBOOT" Value="ReallySuppress"/>
+    <Property Id="REINSTALLMODE" Value="amus"/>
+    <Property Id="CLIPPSETUPSLUG" Value="$(var.Slug)"/>
+    <Property Id="CLIPPALTERNATECODE" Value="$(var.AlternateCode)"/>
+    <!-- A repeat run of the same Setup can move or replace a product within one MSI transaction. -->
+    <Property Id="CLIPPINSTANCE" Value="Primary"/>
+    <InstanceTransforms Property="CLIPPINSTANCE">
+      <Instance Id="Alternate" ProductCode="$(var.AlternateCode)"/>
+    </InstanceTransforms>
+    <MajorUpgrade Schedule="afterInstallExecute" AllowSameVersionUpgrades="yes" MigrateFeatures="no"
+                  DowngradeErrorMessage="A newer version of clipp-rs is installed."/>
+    <Property Id="INSTALLFOLDER" Secure="yes"/>
+    <Property Id="DESKTOP" Secure="yes"/>
+    <Property Id="SHAREDDESKTOP" Value="0" Secure="yes"/>
+    <Property Id="STARTUP" Secure="yes"/>
+    <Property Id="STARTLINKSOURCE" Secure="yes"/>
+    <Property Id="DESKTOPLINKSOURCE" Secure="yes"/>
+    <?foreach Link in START;DESKTOP?>
+    <Property Id="$(var.Link)LINKFILE">
+      <DirectorySearch Id="Find$(var.Link)Source" Path="[$(var.Link)LINKSOURCE]" Depth="0">
+        <FileSearch Id="Find$(var.Link)File" Name="$(var.Link).lnk"/>
+      </DirectorySearch>
+    </Property>
+    <?endforeach?>
+    <Property Id="INSTALLEDORDER">
+      <RegistrySearch Id="FindOrder" Root="HKCU" Key="$(var.Arp)" Name="VersionOrder" Type="raw" Win64="yes"/>
+    </Property>
+    <Property Id="PREVIOUSFOLDER">
+      <RegistrySearch Id="FindFolder" Root="HKCU" Key="$(var.Arp)" Name="InstallLocation" Type="raw" Win64="yes"/>
+    </Property>
+    <Property Id="PRIMARYFOLDER">
+      <RegistrySearch Id="FindPrimary" Root="HKCU" Key="$(var.Arp)\Locations" Name="$(var.PrimaryCode)" Type="raw" Win64="yes"/>
+    </Property>
+    <Property Id="ALTERNATEFOLDER">
+      <RegistrySearch Id="FindAlternate" Root="HKCU" Key="$(var.Arp)\Locations" Name="$(var.AlternateCode)" Type="raw" Win64="yes"/>
+    </Property>
+    <Condition Message="This package installs for the current Windows account only.">NOT ALLUSERS</Condition>
+    <Condition Message="Windows Installer rollback must be enabled.">NOT (RollbackDisabled OR DISABLEROLLBACK)</Condition>
+    <Condition Message="Run clipp-rs Setup to choose the installation folder and options.">
+      (Installed AND REMOVE = "ALL") OR (NOT Installed AND INSTALLFOLDER AND STARTLINKSOURCE AND STARTLINKFILE AND
+      (DESKTOP = "0" OR (DESKTOP = "1" AND DESKTOPLINKSOURCE AND DESKTOPLINKFILE)) AND (STARTUP = "0" OR STARTUP = "1"))
+    </Condition>
+    <Condition Message="A newer version of clipp-rs is installed.">
+      Installed OR NOT INSTALLEDORDER OR INSTALLEDORDER &lt;= "$(var.VersionOrder)"
+    </Condition>
+    <!-- CostFinalize adds a trailing slash. The updater and bootstrapper use the original path. -->
+    <SetProperty Id="ChosenPath" Value="[INSTALLFOLDER]" Before="CostInitialize" Sequence="execute">NOT Installed</SetProperty>
+    <SetProperty Id="INSTALLFOLDER" Action="UsePrimaryFolder" Value="[PRIMARYFOLDER]" Before="CostInitialize" Sequence="execute">
+      Installed AND CLIPPINSTANCE = "Primary" AND PRIMARYFOLDER
+    </SetProperty>
+    <SetProperty Id="INSTALLFOLDER" Action="UseAlternateFolder" Value="[ALTERNATEFOLDER]" Before="CostInitialize" Sequence="execute">
+      Installed AND CLIPPINSTANCE = "Alternate" AND ALTERNATEFOLDER
+    </SetProperty>
+    <!-- A late major upgrade keeps the old MSI registered while files are copied. When the old
+         product is then removed, its shared components still have a client at the new location. -->
+    <SetProperty Id="MovedRoot" Value="[INSTALLFOLDER]" After="CostFinalize" Sequence="execute">
+      UPGRADINGPRODUCTCODE AND ((CLIPPINSTANCE = "Primary" AND PRIMARYFOLDER ~&lt;&gt; PREVIOUSFOLDER) OR
+                                (CLIPPINSTANCE = "Alternate" AND ALTERNATEFOLDER ~&lt;&gt; PREVIOUSFOLDER))
+    </SetProperty>
+    <SetProperty Id="MovedMedia" Value="[MovedRoot]media\" After="SetMovedRoot" Sequence="execute">MovedRoot</SetProperty>
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="UserProgramFilesFolder">
+        <Directory Id="INSTALLFOLDER" Name="$(var.Slug)">
+          <Directory Id="MediaDir" Name="media"/>
+        </Directory>
+      </Directory>
+      <?ifdef QaNamespace?>
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="QaRoot" Name="clipp-rs-installer-tests">
+          <Directory Id="QaNamespaceDir" Name="$(var.Slug)">
+            <Directory Id="QaPrograms" Name="Programs"/>
+            <Directory Id="QaDesktop" Name="Desktop"/>
+          </Directory>
+        </Directory>
+      </Directory>
+      <?endif?>
+      <?ifndef QaNamespace?>
+      <Directory Id="ProgramMenuFolder"/>
+      <Directory Id="DesktopFolder"/>
+      <?endif?>
+    </Directory>
+    <Feature Id="App" Title="clipp-rs" Level="1" Absent="disallow">
+      <ComponentGroupRef Id="Payload"/>
+      <ComponentGroupRef Id="Registration"/>
+    </Feature>
+  </Product>
+  <Fragment>
+    <ComponentGroup Id="Payload">
+      <?include payload.wxi?>
+    </ComponentGroup>
+    <ComponentGroup Id="Registration">
+      <Component Id="Arp" Directory="INSTALLFOLDER" Guid="*" Win64="yes">
+        <RegistryKey Root="HKCU" Key="$(var.Arp)">
+          <RegistryValue Name="ProductCode" Type="string" Value="[ProductCode]" KeyPath="yes"/>
+          <RegistryValue Name="DisplayName" Type="string" Value="$(var.Slug)"/>
+          <RegistryValue Name="DisplayVersion" Type="string" Value="$(var.Version)"/>
+          <RegistryValue Name="VersionOrder" Type="string" Value="$(var.VersionOrder)"/>
+          <RegistryValue Name="Publisher" Type="string" Value="clipp-rs contributors"/>
+          <RegistryValue Name="InstallLocation" Type="string" Value="[ChosenPath]"/>
+          <RegistryValue Name="DisplayIcon" Type="string" Value="&quot;[INSTALLFOLDER]clipp-dashboard.exe&quot;,0"/>
+          <RegistryValue Name="UninstallString" Type="string" Value="&quot;[INSTALLFOLDER]Uninstall.exe&quot;"/>
+          <RegistryValue Name="QuietUninstallString" Type="string" Value="&quot;[INSTALLFOLDER]Uninstall.exe&quot; /S"/>
+          <RegistryValue Name="NoModify" Type="integer" Value="1"/>
+          <RegistryValue Name="NoRepair" Type="integer" Value="1"/>
+          <RegistryValue Name="Desktop" Type="integer" Value="[DESKTOP]"/>
+          <RegistryValue Name="DesktopMode" Type="string" Value="[SHAREDDESKTOP]"/>
+          <RegistryValue Name="Startup" Type="integer" Value="[STARTUP]"/>
+        </RegistryKey>
+        <RemoveFolder Id="RemoveMedia" Directory="MediaDir" On="uninstall"/>
+        <RemoveFolder Id="RemoveApp" Directory="INSTALLFOLDER" On="uninstall"/>
+        <?ifdef QaNamespace?>
+        <RemoveFolder Id="RemoveQaDesktop" Directory="QaDesktop" On="uninstall"/>
+        <RemoveFolder Id="RemoveQaPrograms" Directory="QaPrograms" On="uninstall"/>
+        <RemoveFolder Id="RemoveQaNamespace" Directory="QaNamespaceDir" On="uninstall"/>
+        <RemoveFolder Id="RemoveQaRoot" Directory="QaRoot" On="uninstall"/>
+        <?endif?>
+      </Component>
+      <Component Id="ProductLocation" Directory="INSTALLFOLDER" Guid="$(var.PrimaryCode)" MultiInstance="yes" Win64="yes">
+        <RegistryValue Root="HKCU" Key="$(var.Arp)\Locations" Name="[ProductCode]" Type="string" Value="[ChosenPath]" KeyPath="yes"/>
+        <?include move-files.wxi?>
+        <RemoveFile Id="MovedStamp" Name=".clipp-rs-install.ini" Property="MovedRoot" On="uninstall"/>
+        <RemoveFolder Id="MovedMediaFolder" Property="MovedMedia" On="uninstall"/>
+        <RemoveFolder Id="MovedRootFolder" Property="MovedRoot" On="uninstall"/>
+      </Component>
+      <Component Id="Stamp" Directory="INSTALLFOLDER" Guid="$(var.StampCode)" Win64="yes">
+        <RegistryValue Root="HKCU" Key="$(var.Arp)\Files" Name=".clipp-rs-install.ini" Type="integer" Value="1" KeyPath="yes"/>
+        <!-- Windows profile APIs write Unicode paths losslessly only when the INI already has a UTF-16 BOM. -->
+        <File Id="StampFile" Name=".clipp-rs-install.ini" Source="$(var.Stage)\marker.ini"/>
+        <IniFile Id="StampProduct" Directory="INSTALLFOLDER" Name=".clipp-rs-install.ini" Section="Install" Key="Product" Value="$(var.Slug)" Action="addLine"/>
+        <IniFile Id="StampVersion" Directory="INSTALLFOLDER" Name=".clipp-rs-install.ini" Section="Install" Key="Version" Value="$(var.Version)" Action="addLine"/>
+        <IniFile Id="StampPath" Directory="INSTALLFOLDER" Name=".clipp-rs-install.ini" Section="Install" Key="Path" Value="[ChosenPath]" Action="addLine"/>
+      </Component>
+      <Component Id="RunAtLogin" Directory="INSTALLFOLDER" Guid="*" Win64="yes">
+        <Condition>STARTUP = "1"</Condition>
+        <RegistryValue Root="HKCU" Key="$(var.RunKey)" Name="$(var.Slug)" KeyPath="yes"
+                       Type="string" Value="&quot;[INSTALLFOLDER]clipp-engine.exe&quot; --background"/>
+      </Component>
+      <?foreach Link in START;DESKTOP?>
+        <?if $(var.Link) = START?>
+          <?define LinkDir="$(var.StartDir)"?>
+          <?define Enabled="1"?>
+        <?else?>
+          <?define LinkDir="$(var.DesktopDir)"?>
+          <?define Enabled='DESKTOP = "1" AND SHAREDDESKTOP = "0"'?>
+        <?endif?>
+        <!-- The bootstrapper prepares a real link or preserves the user's customized one. -->
+        <Component Id="$(var.Link)Shortcut" Directory="$(var.LinkDir)" Guid="*" Win64="yes">
+          <Condition>$(var.Enabled)</Condition>
+          <RegistryValue Root="HKCU" Key="$(var.Arp)\Shell" Name="$(var.Link)" Type="integer" Value="1" KeyPath="yes"/>
+          <?ifdef QaNamespace?>
+          <CreateFolder/>
+          <?endif?>
+          <CopyFile Id="Copy$(var.Link)" SourceProperty="$(var.Link)LINKSOURCE" SourceName="$(var.Link).lnk"
+                    DestinationDirectory="$(var.LinkDir)" DestinationName="$(var.Slug).lnk"/>
+          <RemoveFile Id="Remove$(var.Link)" Name="$(var.Slug).lnk" On="uninstall"/>
+        </Component>
+        <?undef LinkDir?>
+        <?undef Enabled?>
+      <?endforeach?>
+    </ComponentGroup>
+  </Fragment>
+</Wix>

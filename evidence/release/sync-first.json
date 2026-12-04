@@ -1,0 +1,84 @@
+{
+  "scope": "verify-a7f0844d3393",
+  "steps": [
+    {
+      "event": "authored AV marker capture",
+      "source": {
+        "video_marker_count": 11,
+        "tone_count": 11,
+        "audio_minus_video_ms": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "unmatched_visual_s": [],
+        "unmatched_tone_s": [],
+        "frequencies_hz": [
+          1337,
+          2347
+        ],
+        "method": "One-to-one nearest marker within half a cycle. First bright frame versus 100 ms sustained marker detected in 10 ms bins, including player and endpoint latency."
+      },
+      "measurements": {
+        "video_marker_count": 7,
+        "tone_count": 5,
+        "audio_minus_video_ms": [
+          -11,
+          72,
+          102,
+          2,
+          -15
+        ],
+        "unmatched_visual_s": [
+          8.183,
+          12.2
+        ],
+        "unmatched_tone_s": [],
+        "frequencies_hz": [
+          1337,
+          2347
+        ],
+        "method": "One-to-one nearest marker within half a cycle. First bright frame versus 100 ms sustained marker detected in 10 ms bins, including player and endpoint latency."
+      },
+      "media": {
+        "streams": [
+          {
+            "codec": "h264",
+            "duration": "12.283333",
+            "width": 1920,
+            "height": 1080
+          },
+          {
+            "codec": "aac",
+            "duration": "12.288000",
+            "width": null,
+            "height": null
+          }
+        ],
+        "duration": 12.293333,
+        "size": 237845
+      },
+      "save_to_index_ms": 1280
+    }
+  ],
+  "samples": [],
+  "binaries": {
+    "clipp-engine.exe": "b2c986b398adecabdd1fdd36a87446cd8ac7b16b077ce2e682b145d5c7eb9639",
+    "clipp-dashboard.exe": "ed3bfd1b9733daf5feca12ff1d256f54820dbafa6183bd61b2be4a1433c82dfb"
+  },
+  "run": {
+    "mode": "sync",
+    "audio_flag": true,
+    "session_seconds": null
+  },
+  "initial_pid": 5152,
+  "error": "{'video_marker_count': 7, 'tone_count': 5, 'audio_minus_video_ms': [-11, 72, 102, 2, -15], 'unmatched_visual_s': [8.183, 12.2], 'unmatched_tone_s': [], 'frequencies_hz': [1337, 2347], 'method': 'One-to-one nearest marker within half a cycle. First bright frame versus 100 ms sustained marker detected in 10 ms bins, including player and endpoint latency.'}"
+}

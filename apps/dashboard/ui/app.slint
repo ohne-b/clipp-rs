@@ -1,0 +1,266 @@
+import "../../../assets/fonts/Manrope.ttf";
+import { AboutSlint } from "std-widgets.slint";
+import { Theme } from "shared/tokens.slint";
+import { Action } from "shared/controls.slint";
+import { SettingsSection, Store, UpdateAction } from "shared/models.slint";
+import { TitleBar } from "shell/titlebar.slint";
+import { Navigation, SectionHeader } from "shell/navigation.slint";
+import { Library } from "features/library.slint";
+import { Player } from "features/player.slint";
+import { Settings } from "features/settings.slint";
+
+export { ClipCard, ClipRow, SettingsSection, UpdateAction, UpdateView } from "shared/models.slint";
+
+export component Dashboard inherits Window {
+    title: "clipp-rs";
+    icon: @image-url("../../../assets/clipp.png");
+    min-width: 910px;
+    min-height: 640px;
+    preferred-width: 1170px;
+    preferred-height: 760px;
+    background: Theme.surface;
+    default-font-family: "Manrope";
+    default-font-size: 13px;
+
+    // The Windows caption hit test and native player use these window coordinates.
+    out property <length> caption-height: Theme.caption-height;
+    out property <length> caption-button-width: Theme.caption-button-width;
+    out property <length> caption-controls-x: titlebar.controls-x;
+    out property <length> caption-controls-right: titlebar.controls-right;
+    out property <length> caption-controls-top: titlebar.controls-top;
+    out property <length> caption-controls-bottom: titlebar.controls-bottom;
+    out property <length> caption-search-x: titlebar.search-x;
+    out property <length> caption-search-right: titlebar.search-right;
+    private property <length> content-x: Theme.rail-width + 1px;
+    private property <length> section-height: 48px;
+    private property <length> toolbar-height: caption-height + section-height + 1px;
+    private property <length> footer-height: message == "" ? 0px : 35px;
+    out property <length> video-x: root.content-x + Theme.edge;
+    out property <length> video-y: toolbar-height + 109px;
+    out property <length> video-width: root.width - root.content-x - 2 * Theme.edge;
+    out property <length> video-height: max(1px, root.height - root.video-y - footer-height - 54px - (mark-options.length > 0 ? 46px : 0px));
+
+    // Window and recorder controls
+    in property window-is-maximized <=> titlebar.window-is-maximized;
+    in property caption-hover <=> titlebar.caption-hover;
+    in property can-go-back <=> titlebar.can-go-back;
+    in property can-go-forward <=> titlebar.can-go-forward;
+    in property capture-source <=> titlebar.capture-source;
+    in property source-is-window <=> titlebar.source-is-window;
+    in property save-keycaps <=> titlebar.save-keycaps;
+    in property session-keycaps <=> titlebar.session-keycaps;
+    in property session-shortcut-display <=> titlebar.session-shortcut-display;
+    in property replay-duration <=> titlebar.replay-duration;
+    in property status-title <=> titlebar.status-title;
+    in property session-active <=> titlebar.session-active;
+    in property buffer-active <=> titlebar.buffer-active;
+    in property can-save <=> titlebar.can-save;
+    in property clip-shortcut-display <=> titlebar.clip-shortcut-display;
+    callback window-minimize <=> titlebar.window-minimize;
+    callback window-toggle-maximize <=> titlebar.window-toggle-maximize;
+    callback window-close <=> titlebar.window-close;
+    callback window-drag <=> titlebar.window-drag;
+    callback history-step <=> titlebar.history-step;
+    callback reconnect <=> titlebar.reconnect;
+    callback toggle-buffer <=> titlebar.toggle-buffer;
+    callback save-clip <=> titlebar.save-clip;
+    callback toggle-session <=> titlebar.toggle-session;
+    callback add-bookmark <=> titlebar.add-bookmark;
+
+    // Navigation and connection
+    in-out property settings-section <=> Store.settings-section;
+    in-out property page <=> Store.page;
+    in-out property player-open <=> Store.player-open;
+    in property connected <=> Store.connected;
+    in property connecting <=> Store.connecting;
+    callback navigate(int);
+    callback import-file;
+    callback open-repository <=> rail.open-repository;
+    in-out property <string> message;
+    callback dispatch;
+    callback reopen(string);
+
+    // Library
+    in property rows <=> Store.rows;
+    in property clip-count <=> Store.clip-count;
+    in property clip-total <=> Store.clip-total;
+    in property library-ready <=> Store.library-ready;
+    in property previous-page <=> Store.previous-page;
+    in property next-page <=> Store.next-page;
+    in property page-label <=> Store.page-label;
+    in-out property search <=> Store.search;
+    in-out property sort-index <=> Store.sort-index;
+    in-out property kind-index <=> Store.kind-index;
+    callback search-changed(string);
+    callback browse-current;
+    callback change-page(bool);
+    callback open-clip(string);
+
+    // Player
+    in property selected-trashed <=> Store.selected-trashed;
+    in property selected-title <=> Store.selected-title;
+    in property selected-subtitle <=> Store.selected-subtitle;
+    in property selected-thumbnail <=> Store.selected-thumbnail;
+    in property selected-has-thumbnail <=> Store.selected-has-thumbnail;
+    in property playing <=> Store.playing;
+    in property muted <=> Store.muted;
+    in property play-position <=> Store.play-position;
+    in property time-label <=> Store.time-label;
+    in property mark-options <=> Store.mark-options;
+    in-out property mark-index <=> Store.mark-index;
+    callback close-player;
+    callback export-file;
+    callback trash-clip;
+    callback restore-clip;
+    callback delete-clip;
+    callback play-toggle;
+    callback mute-toggle;
+    callback seek(float);
+    callback jump-mark;
+
+    // Settings
+    in property update <=> Store.update;
+    in property app-version <=> Store.app-version;
+    in property update-error <=> Store.update-error;
+    in property update-pending <=> Store.update-pending;
+    in-out property auto-check-updates <=> Store.auto-check-updates;
+    in-out property include-prereleases <=> Store.include-prereleases;
+    in property target-options <=> Store.target-options;
+    in-out property target-index <=> Store.target-index;
+    in property system-options <=> Store.system-options;
+    in-out property system-index <=> Store.system-index;
+    in property mic-options <=> Store.mic-options;
+    in-out property mic-index <=> Store.mic-index;
+    in-out property fps-index <=> Store.fps-index;
+    in property fps-options <=> Store.fps-options;
+    in-out property size-index <=> Store.size-index;
+    in property size-options <=> Store.size-options;
+    in-out property buffer-index <=> Store.buffer-index;
+    in property buffer-options <=> Store.buffer-options;
+    in-out property encoder-index <=> Store.encoder-index;
+    in-out property quality-index <=> Store.quality-index;
+    in property quality-options <=> Store.quality-options;
+    in-out property clip-shortcut <=> Store.clip-shortcut;
+    in-out property session-shortcut <=> Store.session-shortcut;
+    in-out property bookmark-shortcut <=> Store.bookmark-shortcut;
+    callback refresh-sources;
+    callback save-settings;
+    callback check-for-updates;
+    callback set-auto-check(bool);
+    callback set-prereleases(bool);
+    callback update-action(UpdateAction);
+    callback uninstall;
+
+    function visit-settings(section: SettingsSection) {
+        root.settings-section = section;
+        root.navigate(3);
+    }
+
+    titlebar := TitleBar {
+        x: 0px; y: 0px; width: root.width; height: root.caption-height;
+        show-settings => { root.visit-settings(SettingsSection.capture); }
+        search-library => {
+            if root.page != 0 || root.player-open || root.kind-index != 0 { root.navigate(0); }
+            Store.focus-search = root.page == 0 && !root.player-open;
+        }
+    }
+    rail := Navigation {
+        x: 0px; y: root.caption-height; width: Theme.rail-width; height: root.height - root.caption-height;
+        navigate(view) => { root.navigate(view); }
+        visit-settings(section) => { root.visit-settings(section); }
+    }
+
+    // One continuous rounded workspace edge joins the caption and the icon rail.
+    Rectangle {
+        x: Theme.rail-width; y: root.caption-height; width: root.width - self.x; height: root.height - self.y;
+        border-top-left-radius: 13px; background: Theme.line;
+        Rectangle {
+            x: 1px; y: 1px; width: parent.width - 1px; height: parent.height - 1px;
+            background: Theme.canvas; border-top-left-radius: 12px;
+        }
+    }
+    if root.page == 3 || root.player-open: SectionHeader {
+        x: root.content-x; y: root.caption-height + 1px; width: root.width - self.x; height: root.section-height;
+        show-about => { about.show(); }
+        navigate(view) => { root.navigate(view); }
+        import-file => { root.import-file(); }
+        refresh-sources => { root.refresh-sources(); }
+        save-settings => { root.save-settings(); }
+        visit-settings(section) => { root.visit-settings(section); }
+    }
+    if !player-open && page != 3: Library {
+        x: root.content-x;
+        y: root.caption-height + 1px;
+        width: root.width - root.content-x;
+        height: root.height - self.y - root.footer-height;
+        window-width: root.width;
+        navigate(view) => { root.navigate(view); }
+        search-changed(text) => { root.search-changed(text); }
+        browse-current => { root.browse-current(); }
+        change-page(forward) => { root.change-page(forward); }
+        open-clip(id) => { root.open-clip(id); }
+        import-file => { root.import-file(); }
+    }
+    if player-open: Player {
+        x: root.content-x;
+        y: root.toolbar-height;
+        width: root.width - root.content-x;
+        height: root.height - root.toolbar-height - root.footer-height;
+        video-top: root.video-y - root.toolbar-height;
+        video-width: root.video-width;
+        video-height: root.video-height;
+        close-player => { root.close-player(); }
+        export-file => { root.export-file(); }
+        trash-clip => { root.trash-clip(); }
+        restore-clip => { root.restore-clip(); }
+        delete-clip => { root.delete-clip(); }
+        play-toggle => { root.play-toggle(); }
+        mute-toggle => { root.mute-toggle(); }
+        seek(position) => { root.seek(position); }
+        jump-mark => { root.jump-mark(); }
+    }
+    if page == 3 && !player-open: Settings {
+        x: root.content-x;
+        y: root.toolbar-height;
+        width: root.width - root.content-x;
+        height: root.height - root.toolbar-height - root.footer-height;
+        check-for-updates => { root.check-for-updates(); }
+        set-auto-check(enabled) => { root.set-auto-check(enabled); }
+        set-prereleases(enabled) => { root.set-prereleases(enabled); }
+        update-action(action) => { root.update-action(action); }
+        uninstall => { root.uninstall(); }
+    }
+
+    if root.message != "": Rectangle {
+        x: root.content-x; y: root.height - root.footer-height; width: root.width - self.x; height: root.footer-height;
+        background: Theme.surface;
+        Rectangle { x: 0px; y: 0px; height: 1px; background: Theme.line; }
+        HorizontalLayout {
+            padding-left: 16px; padding-right: 5px; spacing: 8px;
+            Text { text: root.message; min-width: 0px; horizontal-stretch: 1; color: Theme.soft; font-size: 12px; vertical-alignment: center; overflow: elide; }
+            Action { label: "Dismiss message"; icon-only: true; icon-size: 14px; quiet: true; symbol: @image-url("../../../assets/icons/x.svg"); clicked => { root.message = ""; } }
+        }
+        Tooltip { text: @markdown("\{root.message}"); }
+    }
+
+    about := PopupWindow {
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        width: 352px;
+        height: 204px;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.surface;
+            border-color: Theme.line;
+            border-width: 1px;
+            border-radius: 9px;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text { text: "About clipp-rs"; color: Theme.ink; font-weight: 650; font-size: 16px; }
+                AboutSlint { vertical-stretch: 1; }
+                Action { label: "Close"; clicked => { about.close(); } }
+            }
+        }
+    }
+}

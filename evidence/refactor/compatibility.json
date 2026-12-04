@@ -1,0 +1,136 @@
+{
+  "before": {
+    "clipp-engine.exe": "42b42ae4a5030d2bac8777069853babaf6ed97a7a628aa1357ef379ec870274a",
+    "clipp-dashboard.exe": "58976856164079d60cd46f4d7c3f3ec561b49b4ae2ef1856d556655f614e9d86"
+  },
+  "after": {
+    "clipp-engine.exe": "9b97127cb1f56086be83c3088b3c8cf243948582cf94bb0f9194a48dc2a98939",
+    "clipp-dashboard.exe": "5836686b47885d4d161bb1dd67e65547006f016d72aa9dc9f5783daebe6fac68"
+  },
+  "new_dashboard_played_from_previous_engine": true,
+  "preserved": {
+    "clips": {
+      "Import-18ed88e7f9d12f0c-44f0-2": {
+        "title": "Remanasu",
+        "kind": "import",
+        "created_ms": 1796242356403,
+        "duration_ms": 7167,
+        "bytes": 10357320,
+        "trashed": false,
+        "bookmarks_ms": [],
+        "video_sha256": "bdaf9ce8bd6c6dbcc23cd7dab3db6e2de263c59a1712abb6eabac2953af1cf1d",
+        "thumbnail_sha256": "cedc3d4883dc3e600fc43a2c5750c32889c57d06eea18c53a17bd3a6b2958abb"
+      },
+      "Import-18ed88e7eac36c8c-44f0-1": {
+        "title": "Deadly Outlands",
+        "kind": "import",
+        "created_ms": 1796242356155,
+        "duration_ms": 9217,
+        "bytes": 13454490,
+        "trashed": false,
+        "bookmarks_ms": [],
+        "video_sha256": "095ba47c41ba92f8694a288270fc9bb427a904ad14958c5e348d2675fec5f350",
+        "thumbnail_sha256": "3d445b8d8267403519b6f3eda6161c3320a6b38d8a007c6718698363947e0262"
+      },
+      "Import-18ed88e7db0ff300-44f0-0": {
+        "title": "Crude Processing Center",
+        "kind": "import",
+        "created_ms": 1796242355879,
+        "duration_ms": 6167,
+        "bytes": 8671854,
+        "trashed": true,
+        "bookmarks_ms": [],
+        "video_sha256": "ef185c291816a14e006dc19dc2498674bf64a1a9868b093f765e266db90c6ddb",
+        "thumbnail_sha256": "0f6d325ffa0479943aa52e2d588b9f25baae6b3bd326d27a6a385b43bcfff0af"
+      }
+    },
+    "replay_seconds": 17
+  },
+  "previous_dashboard_played_from_new_engine": true,
+  "restored_export_matches_library_file": true,
+  "memory": {
+    "metric": "Median combined private working set in MiB, 10 samples one second apart per state",
+    "workload": "Capture off, 3 local clips, private Windows desktop",
+    "dashboard_open": {
+      "samples_mib": [
+        {
+          "engine": 1.871,
+          "dashboard": 12.215
+        },
+        {
+          "engine": 1.871,
+          "dashboard": 12.215
+        },
+        {
+          "engine": 1.871,
+          "dashboard": 12.215
+        },
+        {
+          "engine": 1.871,
+          "dashboard": 12.215
+        },
+        {
+          "engine": 1.871,
+          "dashboard": 12.215
+        },
+        {
+          "engine": 1.871,
+          "dashboard": 12.215
+        },
+        {
+          "engine": 1.871,
+          "dashboard": 12.215
+        },
+        {
+          "engine": 1.871,
+          "dashboard": 12.215
+        },
+        {
+          "engine": 1.871,
+          "dashboard": 12.215
+        },
+        {
+          "engine": 1.875,
+          "dashboard": 12.215
+        }
+      ],
+      "median_total_mib": 14.086
+    },
+    "dashboard_closed": {
+      "samples_mib": [
+        {
+          "engine": 1.875
+        },
+        {
+          "engine": 1.875
+        },
+        {
+          "engine": 1.875
+        },
+        {
+          "engine": 1.875
+        },
+        {
+          "engine": 1.875
+        },
+        {
+          "engine": 1.875
+        },
+        {
+          "engine": 1.875
+        },
+        {
+          "engine": 1.875
+        },
+        {
+          "engine": 1.875
+        },
+        {
+          "engine": 1.875
+        }
+      ],
+      "median_total_mib": 1.875
+    }
+  },
+  "passed": true
+}

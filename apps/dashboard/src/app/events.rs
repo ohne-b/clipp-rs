@@ -1,0 +1,231 @@
+use super::{App, message};
+use crate::{
+    Dashboard,
+    features::library::export_name,
+    platform::{
+        client::{Job, Update},
+        dialogs,
+    },
+};
+use clipp_protocol::Command;
+use slint::ComponentHandle;
+use std::{cell::RefCell, ffi::OsStr, rc::Rc};
+
+pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
+    macro_rules! on {
+        ($event:ident, |$app:ident, $ui:ident $(, $arg:ident)*| $body:block) => {{
+            let app = app.clone();
+            let weak = ui.as_weak();
+            ui.$event(move |$($arg),*| {
+                if let Some($ui) = weak.upgrade() {
+                    let $app = &app;
+                    $body
+                }
+            });
+        }};
+    }
+
+    on!(on_dispatch, |app, ui| {
+        app.borrow_mut().dispatch(&ui);
+    });
+    on!(on_navigate, |app, ui, page| {
+        app.borrow_mut().navigate(&ui, page);
+    });
+    on!(on_history_step, |app, ui, forward| {
+        app.borrow_mut().history_step(&ui, forward);
+    });
+    on!(on_search_changed, |app, ui, _query| {
+        app.borrow_mut().search_changed(&ui);
+    });
+    on!(on_browse_current, |app, ui| {
+        app.borrow_mut().browse_current(&ui, 0);
+    });
+    on!(on_change_page, |app, ui, next| {
+        app.borrow_mut().change_page(&ui, next);
+    });
+    on!(on_open_clip, |app, ui, id| {
+        app.borrow_mut().open(&ui, id.as_str());
+    });
+    on!(on_close_player, |app, ui| {
+        app.borrow_mut().close_clip(&ui);
+    });
+    on!(on_reconnect, |app, ui| {
+        app.borrow().connect(&ui);
+    });
+    on!(on_reopen, |app, ui, id| {
+        let mut app = app.borrow_mut();
+        if ui.get_connected() {
+            if !id.is_empty() {
+                app.open(&ui, id.as_str());
+            }
+        } else {
+            if !id.is_empty() {
+                app.pending_clip = Some(id.to_string());
+            }
+            if !ui.get_connecting() {
+                app.connect(&ui);
+            }
+        }
+    });
+    on!(on_refresh_sources, |app, ui| {
+        app.borrow().send(&ui, Job::Sources);
+    });
+    on!(on_toggle_buffer, |app, ui| {
+        app.borrow().toggle_buffer(&ui);
+    });
+    on!(on_save_clip, |app, ui| {
+        app.borrow().save_clip(&ui);
+    });
+    on!(on_toggle_session, |app, ui| {
+        app.borrow().toggle_session(&ui);
+    });
+    on!(on_add_bookmark, |app, ui| {
+        app.borrow()
+            .request(&ui, Command::Bookmark, "", "Adding bookmark…");
+    });
+    on!(on_save_settings, |app, ui| {
+        app.borrow().save_settings(&ui);
+    });
+    on!(on_check_for_updates, |app, ui| {
+        app.borrow().request_update(&ui, Command::CheckForUpdates);
+    });
+    on!(on_set_auto_check, |app, ui, enabled| {
+        app.borrow()
+            .request_update(&ui, Command::SetAutoUpdateCheck { enabled });
+    });
+    on!(on_set_prereleases, |app, ui, allow_prereleases| {
+        app.borrow()
+            .request_update(&ui, Command::SetUpdateChannel { allow_prereleases });
+    });
+    on!(on_update_action, |app, ui, action| {
+        if action == crate::UpdateAction::Install {
+            match dialogs::confirm_update(&ui) {
+                Ok(true) => {}
+                Ok(false) => return,
+                Err(error) => {
+                    ui.set_update_error(error.to_string().into());
+                    return;
+                }
+            }
+        }
+        app.borrow().update_action(&ui, action);
+    });
+    on!(on_uninstall, |app, ui| {
+        let result = dialogs::confirm_uninstall(&ui).and_then(|confirmed| {
+            if confirmed {
+                app.borrow().uninstall(&ui)?;
+                ui.set_update_error("".into());
+            }
+            Ok(())
+        });
+        if let Err(error) = result {
+            ui.set_update_error(error.to_string().into());
+        }
+    });
+    on!(on_import_file, |app, ui| {
+        match dialogs::choose_video(&ui, None) {
+            Ok(Some(path)) => app.borrow().import(&ui, path),
+            Ok(None) => {}
+            Err(error) => message(&ui, format!("Could not open the import dialog. {error}")),
+        }
+    });
+    on!(on_export_file, |app, ui| {
+        let clip = app.borrow().selected.clone();
+        if let Some(clip) = clip {
+            let name = export_name(&clip.title);
+            match dialogs::choose_video(&ui, Some(OsStr::new(&name))) {
+                Ok(Some(path)) => app.borrow().request(
+                    &ui,
+                    Command::Export { id: clip.id, path },
+                    "",
+                    "Exporting clip…",
+                ),
+                Ok(None) => {}
+                Err(error) => message(&ui, format!("Could not open the export dialog. {error}")),
+            }
+        }
+    });
+    on!(on_trash_clip, |app, ui| {
+        app.borrow_mut().set_trashed(&ui, true);
+    });
+    on!(on_restore_clip, |app, ui| {
+        app.borrow_mut().set_trashed(&ui, false);
+    });
+    on!(on_delete_clip, |app, ui| {
+        let clip = app.borrow().selected.clone();
+        if ui.get_selected_trashed()
+            && let Some(clip) = clip
+        {
+            match dialogs::confirm_delete(&ui, &clip.title) {
+                Ok(true) => {
+                    let mut app = app.borrow_mut();
+                    if app
+                        .selected
+                        .as_ref()
+                        .is_some_and(|selected| selected.id == clip.id)
+                    {
+                        app.close_clip(&ui);
+                    }
+                    app.request(&ui, Command::Purge { id: clip.id }, "", "Deleting clip…");
+                }
+                Ok(false) => {}
+                Err(error) => message(&ui, format!("Could not open the confirmation. {error}")),
+            }
+        }
+    });
+    on!(on_play_toggle, |app, ui| {
+        app.borrow().with_player(&ui, |player| player.toggle());
+    });
+    on!(on_mute_toggle, |app, ui| {
+        app.borrow().with_player(&ui, |player| {
+            ui.set_muted(player.mute()?);
+            Ok(())
+        });
+    });
+    on!(on_seek, |app, ui, value| {
+        app.borrow().with_player(&ui, |player| player.seek(value));
+    });
+    on!(on_jump_mark, |app, ui| {
+        app.borrow().jump_mark(&ui);
+    });
+
+    let close = Rc::downgrade(app);
+    let weak = ui.as_weak();
+    ui.window().on_close_requested(move || {
+        if let (Some(app), Some(ui)) = (close.upgrade(), weak.upgrade()) {
+            let mut app = app.borrow_mut();
+            app.stop_player(&ui);
+            let _ = app.jobs.try_send(Job::Stop);
+        }
+        slint::CloseRequestResponse::HideWindow
+    });
+}
+
+impl App {
+    fn dispatch(&mut self, ui: &Dashboard) {
+        while let Ok(update) = self.updates.try_recv() {
+            match update {
+                Update::Connecting => {
+                    ui.set_connecting(true);
+                    ui.set_status_title("Connecting to recorder".into());
+                }
+                Update::Offline(error) => {
+                    ui.set_connecting(false);
+                    ui.set_connected(false);
+                    ui.set_status_title("Recorder offline".into());
+                    ui.set_buffer_active(false);
+                    ui.set_session_active(false);
+                    ui.set_can_save(false);
+                    message(ui, error);
+                }
+                Update::Status(status) => self.update_status(ui, status),
+                Update::UpdaterResult(result) => self.update_result(ui, result),
+                Update::Library { browse, page } => self.update_library(ui, browse, page),
+                Update::Detail { token, result } => self.finish_clip_request(ui, token, result),
+                Update::Sources(sources) => self.update_sources(ui, sources),
+                Update::Message(text) => message(ui, text),
+            }
+        }
+        self.tick_player(ui);
+    }
+}

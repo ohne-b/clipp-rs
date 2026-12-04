@@ -1,0 +1,103 @@
+# Architecture
+
+## Workspace
+
+| Component | Owns |
+| --- | --- |
+| [Engine](../apps/engine/src/main.rs) | Recording, keyboard shortcuts, the tray, settings and the clip library. The engine can run without a dashboard. |
+| [Dashboard](../apps/dashboard/src/main.rs) | The Slint window, browsing, native dialogs and the Media Foundation player. |
+| [Protocol](../crates/protocol/src/lib.rs) | The settings and clip types used by both binaries, versioned messages and the per-user Windows pipe. |
+
+## Process lifetime
+
+Opening the dashboard connects to the engine, starting the sibling executable if
+needed. The engine takes a file lock before opening the library. A second dashboard
+launch forwards to the existing window using a session mutex and window marker.
+
+Closing the dashboard destroys its player and exits the process. The engine’s
+Win32 message loop continues to receive hotkeys. **Quit clipp-rs** from the tray
+stops capture, finishes pending recording exports, drains the library worker
+and closes any open dashboard. With capture off and no exports pending, the
+controller blocks on its event receiver. During capture it checks the spool on
+incoming events or after 100 ms. [Runtime](../apps/engine/src/runtime.rs) · [Tray](../apps/engine/src/tray.rs)
+
+## Local commands
+
+One request occupies one byte-mode pipe connection. A four-byte little-endian
+length precedes UTF-8 JSON with `version` and `body`. Version 1 limits frames to
+256 KiB and pages to 64 clips. Commands carry settings, clip IDs and local paths.
+Video, audio and thumbnails travel through local files and the media pipeline.
+
+The pipe name includes the version, user SID and test scope. The first listener
+requires first-instance ownership. A protected ACL grants access to the user
+SID and the server rejects remote clients. The client checks the server token’s
+SID before sending a request. Eight connections, a 32-event engine queue and
+per-request deadlines bound pending work. A media job acknowledges admission
+to the queue. Its result appears in recorder status.
+[Wire format](../crates/protocol/src/pipe/frame.rs) · [Pipe security](../crates/protocol/src/pipe/security.rs) · [Engine dispatch](../apps/engine/src/ipc.rs)
+
+## Capture and replay
+
+A worker invocation of `clipp-engine.exe` captures the selected display or window
+through Windows Graphics Capture. It holds the latest D3D11 texture for the next
+encoder tick. Faster sources can supersede an unread frame. A still window
+repeats its last frame so the recording keeps time.
+
+The capture worker loads FFmpeg through a small C adapter. NVENC uses the GPU
+texture directly on the tested RTX 3070. WASAPI supplies system and microphone
+audio. The mixer aligns both inputs to the recording clock, resamples to 48 kHz
+and fills gaps with silence. Capture writes H.264 video with an optional stereo
+AAC track. Windows job objects tie child media processes to the engine.
+[Capture](../apps/engine/src/capture/mod.rs) · [Media formats, backpressure and disk limits](media-tools.md)
+
+Replay keeps encoded segments on disk. Each segment starts at a keyframe and
+normally spans one second. A save pins its time range before the rolling buffer
+can discard it. It can start one keyframe interval before the requested time.
+Sessions pin the same stream until stopped. The exporter remuxes those segments
+to MP4 without re-encoding. An export intent and the completed segments survive
+a crash. On restart the engine can finish through the last complete segment.
+Window targets must be selected again because Windows can reuse their handles.
+[Spool](../apps/engine/src/capture/spool.rs) · [Recovery](../apps/engine/src/capture/recovery.rs)
+
+## Library and settings
+
+The engine writes settings through a temporary file and replacement. It stores
+clips in SQLite with a write-ahead log. A bounded worker runs imports, thumbnail
+generation, original-file exports and deletion. An independent read connection
+serves searches and pages while the writer is busy.
+
+Imports are staged and fingerprinted before publication. Compatible MP4s copy
+directly. Other supported media can be remuxed or converted. Trash keeps media
+and bookmarks. Permanent deletion journals the operation and removes only managed
+library files. Startup reconciles pending imports, captures and deletions.
+[Library](../apps/engine/src/storage/mod.rs) · [Job queues](../apps/engine/src/work.rs) · [Files and backups](data-and-privacy.md)
+
+## Dashboard
+
+The [Slint root](../apps/dashboard/ui/app.slint) composes the title bar, navigation
+and feature views. Shared controls and tokens live in `ui/shared`. The Rust
+application owns navigation, playback state and command dispatch. Windows-specific
+code in `src/platform` owns the native frame, file dialogs, pipe client and player.
+
+Win32 uses the Slint layout bounds to distinguish draggable caption space from
+recorder controls at the current display scale. Thumbnails load for the current
+library page. The player reads the selected file in the dashboard process and
+releases it when playback closes. [Window frame](../apps/dashboard/src/platform/frame.rs) · [Application](../apps/dashboard/src/app.rs)
+
+## Installation and updates
+
+The NSIS wizard includes a per-user Windows Installer package. The MSI owns the
+program files and uninstall registration. Clips, settings and unfinished saves
+live outside the install folder. Setup waits for the recorder to release its
+library lock before replacing or removing the application.
+
+On a Desktop where other local users can create files, Setup places its shortcut
+after MSI finishes. It records the identity of the old shortcut before a move or
+removal so an interrupted run can resume without taking over a different file.
+
+The dashboard sends update commands over the existing recorder pipe. The
+engine reads release information from the clipp-rs GitHub repository and checks
+the signed manifest and installer against its compiled Minisign public key.
+Downloading and installing are separate user actions. During installation a
+temporary helper waits for the recorder to finish saving, runs setup and reopens
+the application. [Engine updater](../apps/engine/src/updates/mod.rs) · [Release guide](releases.md)

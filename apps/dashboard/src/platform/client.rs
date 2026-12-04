@@ -1,0 +1,283 @@
+use crate::{
+    Dashboard,
+    app::{SESSIONS, TRASH},
+};
+use anyhow::{Context, Result, ensure};
+use clipp_protocol::{Clip, Command, Sources, Status, UpdatePhase, request};
+use std::os::windows::process::CommandExt;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
+use std::thread;
+use std::time::{Duration, Instant};
+
+pub enum Job {
+    Connect,
+    Request {
+        command: Command,
+        success: &'static str,
+    },
+    Updater(Command),
+    Sources,
+    Browse(Browse),
+    Detail {
+        id: String,
+        token: u64,
+    },
+    Stop,
+}
+
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct Browse {
+    pub view: i32,
+    pub number: u32,
+    pub kind_index: i32,
+    pub query: String,
+    pub oldest_first: bool,
+}
+
+#[derive(Default)]
+pub struct Page {
+    pub number: u32,
+    pub clips: Vec<Clip>,
+    pub has_next: bool,
+    pub total: u64,
+}
+
+pub enum Update {
+    Connecting,
+    Offline(String),
+    Status(Status),
+    UpdaterResult(Result<(), String>),
+    Library {
+        browse: Browse,
+        page: Page,
+    },
+    Detail {
+        token: u64,
+        result: Result<Clip, String>,
+    },
+    Sources(Sources),
+    Message(String),
+}
+
+pub fn start(ui: slint::Weak<Dashboard>) -> Result<(SyncSender<Job>, Receiver<Update>)> {
+    let (job_tx, jobs) = mpsc::sync_channel(16);
+    let (updates, update_rx) = mpsc::sync_channel(16);
+    thread::Builder::new()
+        .name("dashboard-ipc".into())
+        .spawn(move || {
+            run(jobs, move |update| {
+                if updates.send(update).is_ok() {
+                    let _ = ui.upgrade_in_event_loop(|ui| ui.invoke_dispatch());
+                }
+            });
+        })?;
+    Ok((job_tx, update_rx))
+}
+
+fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
+    let mut revision = None;
+    let mut connected = false;
+    let mut status_before: Option<Status> = None;
+    let mut browse = Browse::default();
+    loop {
+        let job = if connected {
+            let interval = if status_before.as_ref().is_some_and(|status| {
+                matches!(
+                    status.update.phase,
+                    UpdatePhase::Checking | UpdatePhase::Downloading | UpdatePhase::Installing
+                )
+            }) {
+                Duration::from_millis(300)
+            } else {
+                Duration::from_secs(2)
+            };
+            match jobs.recv_timeout(interval) {
+                Ok(job) => Some(job),
+                Err(RecvTimeoutError::Timeout) => None,
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
+        } else {
+            match jobs.recv() {
+                Ok(job) => Some(job),
+                Err(_) => return,
+            }
+        };
+        let connect = matches!(job, Some(Job::Connect));
+        let mut updater_result = None;
+        match job {
+            Some(Job::Stop) => return,
+            Some(Job::Connect) => send(Update::Connecting),
+            Some(Job::Request { command, success }) => match request(&command) {
+                Ok(_) if !success.is_empty() => send(Update::Message(success.into())),
+                Ok(_) => {}
+                Err(error) => send(Update::Message(error.to_string())),
+            },
+            Some(Job::Updater(command)) => {
+                updater_result = Some(
+                    request(&command)
+                        .map(|_| ())
+                        .map_err(|error| error.to_string()),
+                );
+            }
+            Some(Job::Sources) => match sources() {
+                Ok(value) => send(Update::Sources(value)),
+                Err(error) => send(Update::Message(error.to_string())),
+            },
+            Some(Job::Browse(next)) => {
+                browse = next;
+                revision = None;
+            }
+            Some(Job::Detail { id, token }) => send(Update::Detail {
+                token,
+                result: detail(id).map_err(|error| error.to_string()),
+            }),
+            None => {}
+        }
+
+        let result = if connect { start_engine() } else { status() };
+        match result {
+            Ok(status) => {
+                let first_connection = !connected;
+                connected = true;
+                if status_before
+                    .as_ref()
+                    .is_none_or(|old| !same_status(old, &status))
+                {
+                    send(Update::Status(status.clone()));
+                    status_before = Some(status.clone());
+                }
+                let marker = (status.pid, status.library_revision);
+                if revision != Some(marker) {
+                    match read_page(&browse) {
+                        Ok(page) => {
+                            revision = Some(marker);
+                            let requested = browse.clone();
+                            browse.number = page.number;
+                            send(Update::Library {
+                                browse: requested,
+                                page,
+                            });
+                        }
+                        Err(error) => {
+                            send(Update::Message(format!("Could not load clips. {error}")))
+                        }
+                    }
+                }
+                if first_connection {
+                    match sources() {
+                        Ok(value) => send(Update::Sources(value)),
+                        Err(error) => send(Update::Message(format!(
+                            "Could not load capture sources. {error}"
+                        ))),
+                    }
+                }
+            }
+            Err(error) => {
+                connected = false;
+                status_before = None;
+                revision = None;
+                send(Update::Offline(error.to_string()));
+            }
+        }
+        if let Some(result) = updater_result {
+            send(Update::UpdaterResult(result));
+        }
+    }
+}
+
+fn same_status(old: &Status, new: &Status) -> bool {
+    old.pid == new.pid
+        && old.settings == new.settings
+        && old.capture == new.capture
+        && old.last_event == new.last_event
+        && old.library_revision == new.library_revision
+        && old.jobs == new.jobs
+        && old.update == new.update
+}
+
+fn status() -> Result<Status> {
+    Ok(serde_json::from_value(request(&Command::Status)?)?)
+}
+
+fn sources() -> Result<Sources> {
+    Ok(serde_json::from_value(request(&Command::Sources)?)?)
+}
+
+fn start_engine() -> Result<Status> {
+    if let Ok(status) = status() {
+        return Ok(status);
+    }
+    ensure!(
+        !clipp_protocol::installation_in_progress(),
+        "clipp-rs is installing an update"
+    );
+    let engine = std::env::current_exe()?.with_file_name("clipp-engine.exe");
+    ensure!(
+        engine.is_file(),
+        "clipp-engine.exe is missing from this installation"
+    );
+    let mut child = std::process::Command::new(engine)
+        .arg("--background")
+        .creation_flags(0x0800_0000)
+        .spawn()
+        .context("Start the recorder")?;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        if let Ok(status) = status() {
+            return Ok(status);
+        }
+        if Instant::now() >= deadline {
+            anyhow::bail!("The recorder did not become ready");
+        }
+        if let Some(exit) = child.try_wait()? {
+            ensure!(
+                exit.success(),
+                "The recorder stopped during startup ({exit})"
+            );
+        }
+        thread::sleep(Duration::from_millis(150));
+    }
+}
+
+fn detail(id: String) -> Result<Clip> {
+    Ok(serde_json::from_value(request(&Command::Detail { id })?)?)
+}
+
+fn read_page(browse: &Browse) -> Result<Page> {
+    const SIZE: u32 = 24;
+    let mut number = browse.number;
+    loop {
+        let clipp_protocol::Page { mut clips, total } =
+            serde_json::from_value(request(&Command::Browse {
+                trashed: browse.view == TRASH,
+                offset: number.saturating_mul(SIZE),
+                limit: SIZE,
+                query: browse.query.clone(),
+                kind: if browse.view == SESSIONS {
+                    "session".into()
+                } else {
+                    match browse.kind_index {
+                        1 => "clip",
+                        2 => "session",
+                        3 => "import",
+                        _ => "",
+                    }
+                    .into()
+                },
+                oldest_first: browse.oldest_first,
+            })?)?;
+        let last =
+            (total.saturating_sub(1) / u64::from(SIZE)).min(u64::from(u32::MAX / SIZE)) as u32;
+        if number > last {
+            number = last;
+            continue;
+        }
+        clips.truncate(SIZE as usize);
+        return Ok(Page {
+            number,
+            clips,
+            has_next: number < last,
+            total,
+        });
+    }
+}

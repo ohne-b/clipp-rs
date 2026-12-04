@@ -1,0 +1,58 @@
+{
+  "version": "0.1.0",
+  "upgrade_version": "0.1.1",
+  "scope": "qa-d28b6f498b1e",
+  "backend": "Windows Installer (MSI)",
+  "desktop": "Inactive Win32 desktop",
+  "windows_build": 26300,
+  "checks": [
+    "The production setup verified its embedded payload.",
+    "Browse selected the per-user Programs folder and displayed its clipp-rs subfolder.",
+    "Production welcome, components and directory shown. Cancel left HKCU registration unchanged.",
+    "Selecting a system Program Files root returned the per-user installation error before installing.",
+    "/UPDATE required an existing installation. Setup installed matching files with both options off.",
+    "Installed dashboard connected to the idle scoped engine. Closing it kept the same engine PID until tray Quit.",
+    "Setup preserved an unrelated desktop item, then enabled the shortcut on a Desktop with Users Modify access. Sign-in stayed independent and /UPDATE kept both choices.",
+    "An exclusive recorder lock blocked silent update (exit 32). The wizard's Retry worked after releasing it.",
+    "Setup rejected data, nested, and unrelated nonempty destinations without altering them.",
+    "Setup refused to update or uninstall with a stale MSI location, and the unrelated MP4 was unchanged.",
+    "Conflicting keep-data flags after directory arguments were rejected before uninstall or erase.",
+    "Move removed the old program folder, retargeted shortcuts, and preserved the Desktop customization and data.",
+    "MSI upgraded to 0.1.1, retired the former ProductCode and refused the older setup (exit 1603).",
+    "Reinstall disabled both optional shell entries.",
+    "Default uninstall preserved recordings and settings. Setup refused a new erase request without a registered app.",
+    "A shortcut-only uninstall retry cleared the pending receipt and preserved the recording and settings.",
+    "Opt-in uninstall left the locked MP4 intact (exit 170). Retry required committed MSI proof and then erased the authorized data."
+  ],
+  "images": [
+    {
+      "file": "welcome.png",
+      "width": 503,
+      "height": 390
+    },
+    {
+      "file": "components.png",
+      "width": 503,
+      "height": 390
+    },
+    {
+      "file": "directory.png",
+      "width": 503,
+      "height": 390
+    }
+  ],
+  "setup_sha256": "b7d97200b91bcf23dd6a096f21c5bef39503ad30dfe984ca6d167637c35a81b0",
+  "qa_setup_sha256": "7e2f789e87adeacdc434e4690d88505f7015c4d9cd8b5ebc46892026b488180d",
+  "qa_upgrade_setup_sha256": "7f94375e38d6bc33004cb8b21e8d728501daf3f1c91fb221940d3ebcd0c1871a",
+  "verified_payload_files": 17,
+  "default_program_path": "%LOCALAPPDATA%\\Programs\\clipp-rs",
+  "default_data_path": "%LOCALAPPDATA%\\clipp-rs",
+  "directory_image_path": "Example path shown after checking the wizard's actual default",
+  "production_cancel_exit_code": 1,
+  "installed_runtime": {
+    "scope": "verify-9468f5f1f514",
+    "engine_pid": 7472,
+    "engine_pid_after_dashboard_close": 7472
+  },
+  "passed": true
+}

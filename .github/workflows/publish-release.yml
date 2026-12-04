@@ -1,0 +1,81 @@
+name: Publish release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version merged into main and tested by Validation
+        required: true
+        type: string
+      proof:
+        description: Paste the public JSON produced by sign-release.ps1 -ProofFile
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: publish-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'ohne-b/clipp-rs' && github.ref == 'refs/heads/main'
+    environment: prod
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      VERSION: ${{ inputs.version }}
+      CLIPP_UPDATE_PUBLIC_KEY: ${{ vars.CLIPP_UPDATE_PUBLIC_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Select successful validation for this commit and version
+        id: validated
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release.mjs gate $env:VERSION
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: ${{ steps.validated.outputs.id }}
+          merge-multiple: true
+          run-id: ${{ steps.validated.outputs.run }}
+          github-token: ${{ github.token }}
+          path: target/validated
+      - name: Verify the Windows signing proof against the hosted installer
+        env:
+          CLIPP_RELEASE_PROOF: ${{ inputs.proof }}
+          VALIDATION_IDENTITY: ${{ steps.validated.outputs.identity }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $minisign = ./scripts/get-minisign.ps1
+          node scripts/release.mjs restore-proof target/validated target/release $env:VERSION $env:GITHUB_SHA $env:VALIDATION_IDENTITY $minisign
+      - name: Verify the remote draft and publish its tested contents
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          ARTIFACT: ${{ steps.validated.outputs.identity }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if (!$env:GH_TOKEN -or (gh api user --jq .login) -cne 'ohne-b') { throw 'Set the owner-scoped RELEASE_TOKEN in prod.' }
+          $tag = "v$env:VERSION"
+          node scripts/release.mjs gate $env:VERSION $env:ARTIFACT
+          node scripts/release.mjs body $env:VERSION target/release-body.md
+          $assets = @(Get-ChildItem -LiteralPath target/release -File | ForEach-Object FullName)
+          gh release create $tag @assets --draft --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "clipp-rs $tag" --notes-file target/release-body.md
+          $id = gh release view $tag --repo $env:GITHUB_REPOSITORY --json databaseId --jq .databaseId
+          gh release download $tag --repo $env:GITHUB_REPOSITORY --dir target/downloaded
+          $hash = node scripts/release.mjs verify-build target/validated $env:VERSION $env:GITHUB_SHA
+          ./scripts/verify-release.ps1 -Directory target/downloaded -Version $env:VERSION -ExpectedSetupHash $hash -Offline
+          if ((Get-FileHash target/release/SHA256SUMS).Hash -ne (Get-FileHash target/downloaded/SHA256SUMS).Hash) {
+            throw 'The downloaded draft differs from the signed assets.'
+          }
+          node scripts/release.mjs gate $env:VERSION $env:ARTIFACT $id target/release
+          # Reserve the exact tested commit before publishing by release ID.
+          gh api --method POST "repos/$env:GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$tag" -f "sha=$env:GITHUB_SHA" --silent
+          node scripts/release.mjs gate $env:VERSION $env:ARTIFACT $id target/release tagged
+          $update = node scripts/release.mjs publish-flags $env:VERSION
+          $update | gh api --method PATCH "repos/$env:GITHUB_REPOSITORY/releases/$id" --input - --silent

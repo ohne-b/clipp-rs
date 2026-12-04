@@ -1,0 +1,117 @@
+import { Theme } from "../shared/tokens.slint";
+import { Action } from "../shared/controls.slint";
+import { Store } from "../shared/models.slint";
+
+component CaptionButton inherits Action {
+    in property <bool> native-hover;
+    in property <int> kind;
+    in property <bool> maximized;
+    width: Theme.caption-button-width; height: Theme.caption-height;
+    icon-only: true; client-tooltip: false;
+    border-radius: 0px;
+    background: self.hovered || self.native-hover ? (root.kind == 2 ? #c42b1c : Theme.hover) : transparent;
+    if kind == 0: Rectangle { x: 18px; y: 24px; width: 10px; height: 1px; background: Theme.ink; }
+    if kind == 1: Rectangle {
+        x: 18px; y: 19px; width: 10px; height: 10px;
+        if root.maximized: Rectangle { x: 2px; y: -2px; width: 10px; height: 10px; border-width: 1px; border-color: Theme.ink; }
+        Rectangle { width: 10px; height: 10px; border-width: 1px; border-color: Theme.ink; background: Theme.surface; }
+    }
+    if kind == 2: Image { x: 15px; y: 16px; width: 16px; height: 16px; source: @image-url("../../../../assets/icons/x.svg"); colorize: Theme.ink; }
+}
+
+export component TitleBar inherits Rectangle {
+    in property <bool> window-is-maximized;
+    in property <int> caption-hover: -1;
+    in property <bool> can-go-back;
+    in property <bool> can-go-forward;
+    in property <string> capture-source;
+    in property <bool> source-is-window;
+    in property <[string]> save-keycaps;
+    in property <[string]> session-keycaps;
+    in property <string> session-shortcut-display;
+    in property <int> replay-duration: 30;
+    in property <string> status-title: "Recorder offline";
+    in property <bool> session-active;
+    in property <bool> buffer-active;
+    in property <bool> can-save;
+    in property <string> clip-shortcut-display;
+    private property <bool> show-keycaps: save-keycaps.length + session-keycaps.length <= 6 || root.width >= 1040px;
+
+    out property <length> controls-x: recorder.x;
+    out property <length> controls-right: recorder.x + recorder.width;
+    out property <length> controls-top: recorder.y;
+    out property <length> controls-bottom: recorder.y + recorder.height;
+    out property <length> search-x: header-search.x;
+    out property <length> search-right: header-search.x + header-search.width;
+
+    callback window-minimize;
+    callback window-toggle-maximize;
+    callback window-close;
+    callback window-drag;
+    callback history-step(bool);
+    callback reconnect;
+    callback toggle-buffer;
+    callback save-clip;
+    callback toggle-session;
+    callback add-bookmark;
+    callback show-settings;
+    callback search-library;
+
+    background: Theme.surface;
+    Image {
+        x: 13px; y: 9px;
+        width: 30px; height: 30px; source: @image-url("../../../../assets/clipp.svg");
+        accessible-role: image; accessible-label: "clipp-rs";
+    }
+    TouchArea {
+        x: recorder.x + recorder.width; y: 0px; width: max(0px, root.search-x - self.x); height: parent.height;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left { root.window-drag(); }
+        }
+    }
+    recorder := HorizontalLayout {
+        x: Theme.rail-width; y: 8px; width: self.preferred-width; height: 32px; spacing: 4px;
+        Action { label: "Go back"; icon-only: true; icon-size: 16px; quiet: true; enabled: root.can-go-back; symbol: @image-url("../../../../assets/icons/arrow-left.svg"); clicked => { root.history-step(false); } }
+        Action { label: "Go forward"; icon-only: true; icon-size: 16px; quiet: true; enabled: root.can-go-forward; symbol: @image-url("../../../../assets/icons/arrow-right.svg"); clicked => { root.history-step(true); } }
+        Action {
+            label: Store.connected ? "Capture source" : "Connect recorder"; quiet: true; inset: 7px;
+            display-text: !Store.connected ? (Store.connecting ? "Connecting…" : "Recorder offline")
+                : root.capture-source == "Choose a window" ? root.capture-source
+                : (root.session-active ? "Recording" : root.can-save ? "Buffering" : root.buffer-active ? "Starting" : "Ready") + " · " + root.capture-source;
+            max-text-width: root.width >= 1120px ? 145px : 115px;
+            symbol: root.source-is-window ? @image-url("../../../../assets/icons/app-window.svg") : @image-url("../../../../assets/icons/device-desktop.svg");
+            icon-ink: root.session-active ? Theme.live : root.can-save ? Theme.accent : Theme.soft;
+            hint: root.status-title + (Store.connected ? " · " + root.capture-source : "");
+            enabled: !Store.connecting;
+            clicked => { if Store.connected { root.show-settings(); } else { root.reconnect(); } }
+        }
+        Action {
+            label: "Save clip"; display-text: "Clip " + root.replay-duration + "s"; quiet: true; inset: 7px;
+            keycaps: root.show-keycaps ? root.save-keycaps : []; hint: "Save clip" + (root.clip-shortcut-display != "" ? " · " + root.clip-shortcut-display : "");
+            enabled: Store.connected && root.can-save; clicked => { root.save-clip(); }
+        }
+        Action {
+            label: root.session-active ? "Stop recording" : "Record session"; display-text: root.session-active ? "Stop recording" : "Long recording";
+            keycaps: root.show-keycaps ? root.session-keycaps : []; quiet: true; inset: 7px;
+            hint: self.label + (root.session-shortcut-display != "" ? " · " + root.session-shortcut-display : "");
+            enabled: Store.connected; selected: root.session-active; clicked => { root.toggle-session(); }
+        }
+        Action {
+            label: root.buffer-active ? "Stop buffer" : "Start buffer"; display-text: "Replay"; suffix: root.buffer-active ? "ON" : "OFF";
+            quiet: true; inset: 7px; selected: root.buffer-active; hint: self.label;
+            enabled: Store.connected; clicked => { root.toggle-buffer(); }
+        }
+        if root.session-active: Action { label: "Bookmark"; icon-only: true; quiet: true; symbol: @image-url("../../../../assets/icons/bookmark.svg"); clicked => { root.add-bookmark(); } }
+    }
+    header-search := Action {
+        x: parent.width - 3 * Theme.caption-button-width - 44px; y: 8px; width: 32px;
+        label: "Search library"; icon-only: true; icon-size: 19px; quiet: true; symbol: @image-url("../../../../assets/icons/search.svg");
+        clicked => { root.search-library(); }
+    }
+    HorizontalLayout {
+        x: parent.width - 3 * Theme.caption-button-width; width: 3 * Theme.caption-button-width; height: parent.height;
+        CaptionButton { label: "Minimize"; kind: 0; native-hover: root.caption-hover == 0; clicked => { root.window-minimize(); } }
+        CaptionButton { label: root.window-is-maximized ? "Restore" : "Maximize"; kind: 1; maximized: root.window-is-maximized; native-hover: root.caption-hover == 1; clicked => { root.window-toggle-maximize(); } }
+        CaptionButton { label: "Close"; kind: 2; native-hover: root.caption-hover == 2; clicked => { root.window-close(); } }
+    }
+}

@@ -1,0 +1,51 @@
+{
+  "checks": [
+    "One startup check, history, and both update preferences",
+    "Manual check, IPC error, known/unknown progress, cancel and retry",
+    "Tray Quit reminder and explicit recording-aware installation confirmation",
+    "Portable and mismatched copies hide updates; unsigned installs keep Uninstall; opted-out launches skip checking",
+    "Reopening an offline dashboard reconnects and checks once from UpToDate"
+  ],
+  "images": [
+    {
+      "file": "installed-current.png",
+      "width": 1186,
+      "height": 799,
+      "print_flags": 3
+    },
+    {
+      "file": "installed-downloading.png",
+      "width": 1186,
+      "height": 799,
+      "print_flags": 3
+    },
+    {
+      "file": "installed-downloading-minimum.png",
+      "width": 910,
+      "height": 799,
+      "print_flags": 3
+    },
+    {
+      "file": "installed-error.png",
+      "width": 1186,
+      "height": 799,
+      "print_flags": 3
+    },
+    {
+      "file": "installed-ready.png",
+      "width": 1186,
+      "height": 799,
+      "print_flags": 3
+    },
+    {
+      "file": "installed-unconfigured.png",
+      "width": 1186,
+      "height": 799,
+      "print_flags": 3
+    }
+  ],
+  "transport": "scoped named pipe fixture",
+  "desktop": "inactive Win32",
+  "dashboard_sha256": "c76ecb1f0ec9935c107df3467449bedf1e79fc9410b7792184b3b640a1b1e772",
+  "passed": true
+}
