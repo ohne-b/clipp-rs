@@ -12,6 +12,23 @@ use slint::ComponentHandle;
 use std::{cell::RefCell, ffi::OsStr, rc::Rc};
 
 pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
+    let game_ui = ui.as_weak();
+    ui.global::<crate::Store>().on_add_custom_game(move || {
+        let Some(ui) = game_ui.upgrade() else { return; };
+        if !ui.global::<crate::Store>().get_supports_games() {
+            message(&ui, "Connect a recorder with game recognition");
+            return;
+        }
+        match dialogs::game_executable(&ui) {
+            Ok(Some(exe)) => {
+                let stem = exe.file_stem().and_then(OsStr::to_str).unwrap_or_default();
+                let title = stem.strip_suffix("-Win64-Shipping").unwrap_or(stem).replace(['_', '-'], " ");
+                ui.invoke_name_custom_game(exe.to_string_lossy().as_ref().into(), title.trim().into());
+            }
+            Ok(None) => {}
+            Err(error) => message(&ui, error.to_string()),
+        }
+    });
     super::previews::attach(ui, app);
     ui.global::<crate::Store>()
         .on_playback_time(|seconds| crate::features::library::timestamp(seconds as u64));
@@ -43,6 +60,14 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
 
     on!(on_dispatch, |app, ui| {
         app.borrow_mut().dispatch(&ui);
+    });
+    on!(on_register_game, |app, ui, path, name| {
+        let name = name.trim();
+        if name.is_empty() || name.len() > 256 || name.chars().any(char::is_control) {
+            message(&ui, "Enter a game name of up to 256 bytes");
+            return;
+        }
+        app.borrow().request(&ui, Command::RegisterGame { path: path.as_str().into(), name: name.into() }, "Custom game saved", "Saving custom game…");
     });
     on!(on_navigate, |app, ui, page| {
         app.borrow_mut().navigate(&ui, page);

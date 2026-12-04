@@ -15,7 +15,7 @@ component Tile inherits Rectangle {
     background: root.focus-visible ? Theme.focus-fill : mouse.has-hover ? Theme.hover : Theme.surface;
     clip: true;
     accessible-role: button;
-    accessible-label: card.title + (card.game == "" ? "" : " ? " + card.game);
+    accessible-label: card.title + (card.game == "" ? "" : " · " + card.game);
     accessible-action-default => { if root.card.id != "" { root.opened(root.card.id); } }
     forward-focus: focus;
     private property <string> hovered-clip: mouse.has-hover && root.visible ? root.card.id : "";

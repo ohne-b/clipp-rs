@@ -109,6 +109,10 @@ export component Settings inherits Rectangle {
             if root.capture: GroupLabel { text: "SOURCES"; }
             if root.capture: SettingsGroup {
                 SettingRow { label: "Capture target"; DropDown { model: Store.target-options; current-index <=> Store.target-index; accessible-label: "Capture target"; } }
+                if Store.supports-games: SettingRow {
+                    label: "Game recognition"; control-width: add-game.preferred-width;
+                    add-game := Action { label: "Add custom game"; enabled: Store.connected; clicked => { Store.add-custom-game(); } }
+                }
                 SettingRow { label: "System audio"; DropDown { model: Store.system-options; current-index <=> Store.system-index; accessible-label: "System audio"; } }
                 SettingRow { label: "Microphone"; last: true; DropDown { model: Store.mic-options; current-index <=> Store.mic-index; accessible-label: "Microphone"; } }
             }

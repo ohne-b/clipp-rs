@@ -62,6 +62,22 @@ stopping a session needs a separate shortcut.
 
 ## Library
 
+The recorder looks for game information on this PC. When recording a window,
+it checks that window's executable. For a display, it checks the foreground
+window on that display. It reads supported Steam, GOG and Epic installation
+metadata and recognizes some standalone Unity, Unreal and Godot builds.
+
+For a game it misses, choose **Settings → Capture → Add custom game**, select
+the executable that displays the game, and confirm its name. You can also use
+**Add a game** in the recorder menu. Registering the same executable again
+updates its name for future recordings.
+
+Library cards show the game's icon and name. **Filter by game** works across
+all pages and combines with search and clip type. Sessions keep the first
+recognized game. A replay uses the game shown for the longest time in the
+saved interval, including time spent outside games. Older untagged clips
+remain visible under **All games**.
+
 Click a thumbnail to play it. Search by title, or use **All types** to filter
 for replays or sessions. The magnifying glass in the title bar opens library
 search from any view. The arrows return to earlier views, including playback.

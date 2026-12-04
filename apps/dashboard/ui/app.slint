@@ -105,6 +105,14 @@ export component Dashboard inherits Window {
     callback browse-current;
     callback change-page(bool);
     callback open-clip(string);
+    callback register-game(string, string);
+    private property <string> custom-executable;
+    private property <string> custom-name;
+    public function name-custom-game(executable: string, name: string) {
+        root.custom-executable = executable;
+        root.custom-name = name;
+        game-name.show();
+    }
 
     // Player
     in property selected-trashed <=> Store.selected-trashed;
@@ -254,6 +262,32 @@ export component Dashboard inherits Window {
         Tooltip { text: @markdown("\{root.message}"); }
     }
 
+    game-name := PopupWindow {
+        x: (root.width - self.width) / 2; y: (root.height - self.height) / 2;
+        width: 360px; height: 165px; close-policy: close-on-click-outside;
+        forward-focus: name-input;
+        Rectangle {
+            border-radius: Theme.group-radius; border-width: 1px; border-color: Theme.line; background: Theme.surface;
+            VerticalLayout {
+                padding: 16px; spacing: 8px;
+                Text { text: "Game name"; color: Theme.ink; font-size: 15px; font-weight: 600; }
+                Rectangle {
+                    height: 32px; border-radius: Theme.radius; background: name-input.has-focus ? Theme.focus-fill : Theme.field;
+                    name-input := TextInput {
+                        x: 8px; width: parent.width - 16px; height: 32px; vertical-alignment: center;
+                        text <=> root.custom-name; color: Theme.ink; accessible-label: "Game name"; single-line: true;
+                        accepted => { if self.text != "" { game-name.close(); root.register-game(root.custom-executable, root.custom-name); } }
+                    }
+                }
+                Text { text: root.custom-executable; color: Theme.soft; font-size: 11px; overflow: elide; }
+                HorizontalLayout {
+                    spacing: 8px; alignment: end;
+                    Action { label: "Cancel"; clicked => { game-name.close(); } }
+                    Action { label: "Save game"; enabled: root.custom-name != "" && Store.connected; clicked => { game-name.close(); root.register-game(root.custom-executable, root.custom-name); } }
+                }
+            }
+        }
+    }
     about := PopupWindow {
         x: (root.width - self.width) / 2;
         y: (root.height - self.height) / 2;
