@@ -1,5 +1,5 @@
 use super::{Library, checked, files::publish_new};
-use crate::media_process::{invoke, media_command};
+use crate::media_process::{invoke, media_command, mp4_metadata};
 use serde::Deserialize;
 use std::{fs, path::Path, process::Command, time::Duration};
 
@@ -103,13 +103,8 @@ impl Library {
                 .saturating_mul(8)
                 .clamp(60, 12 * 3600),
         );
-        invoke(
-            command
-                .args(["-movflags", "+faststart", "-f", "mp4"])
-                .arg(staging),
-            "FFmpeg",
-            timeout,
-        )?;
+        mp4_metadata(&mut command, info.game.as_deref());
+        invoke(command.args(["-f", "mp4"]).arg(staging), "FFmpeg", timeout)?;
         Ok(())
     }
 
@@ -176,6 +171,7 @@ struct Format {
 }
 #[derive(Default, Deserialize)]
 struct Tags {
+    #[serde(alias = "CLIPP_GAME")]
     clipp_game: Option<String>,
 }
 

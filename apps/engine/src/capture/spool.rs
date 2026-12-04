@@ -1,5 +1,5 @@
 use super::windows;
-use crate::media_process::{invoke, media_command};
+use crate::media_process::{invoke, media_command, mp4_metadata};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -280,16 +280,7 @@ fn export_with_capacity(
         "-t",
         &format!("{duration:.6}"),
     ]);
-    if let Some(game) = &spec.game {
-        remux.args([
-            "-metadata",
-            &format!("clipp_game={game}"),
-            "-movflags",
-            "+faststart+use_metadata_tags",
-        ]);
-    } else {
-        remux.args(["-movflags", "+faststart"]);
-    }
+    mp4_metadata(&mut remux, spec.game.as_deref());
     remux.args(["-f", "mp4"]).arg(&temp_path);
     // Scale the deadline for long sessions on slow local drives.
     let deadline = Duration::from_secs(60 + bytes / (1024 * 1024));

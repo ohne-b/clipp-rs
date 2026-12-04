@@ -176,6 +176,8 @@ fn video_import_export_thumbnail_and_recording_recovery() {
                 "mpeg4",
                 "-c:a",
                 "pcm_s16le",
+                "-metadata",
+                "clipp_game=Fixture game",
             ])
             .arg(&source),
         "FFmpeg",
@@ -184,6 +186,7 @@ fn video_import_export_thumbnail_and_recording_recovery() {
     .unwrap();
     assert!(lib.import(&source).unwrap());
     let clip = lib.list(false, 0, 10).unwrap().remove(0);
+    assert_eq!(clip.game.as_deref(), Some("Fixture game"));
     assert_eq!(clip.title, "Fixture å");
     assert!((900..=1100).contains(&clip.duration_ms));
     assert!(clip.thumbnail.unwrap().is_file());
@@ -199,6 +202,13 @@ fn video_import_export_thumbnail_and_recording_recovery() {
     lib.restore(&clip.id).unwrap();
     let orphan = root.join("media").join("Session-abcd-ef-1.mp4");
     lib.export(&clip.id, &orphan).unwrap();
+    let destination = tempfile::tempdir().unwrap();
+    let second = Library::open(destination.path().into(), ffmpeg.clone(), ffprobe.clone()).unwrap();
+    assert!(second.import(&orphan).unwrap());
+    assert_eq!(
+        second.list(false, 0, 1).unwrap()[0].game.as_deref(),
+        Some("Fixture game")
+    );
     let shared_file = root.join("another-copy.mp4");
     fs::hard_link(&orphan, &shared_file).unwrap();
     assert!(lib.export(&clip.id, &orphan).is_err());
@@ -219,6 +229,7 @@ fn video_import_export_thumbnail_and_recording_recovery() {
     assert_eq!(lib.list(false, 0, 10).unwrap().len(), 2);
     let session = lib.detail("Session-abcd-ef-1").unwrap();
     assert_eq!(session.kind, "session");
+    assert_eq!(session.game.as_deref(), Some("Fixture game"));
     assert_eq!(session.bookmarks_ms.len(), MAX_RETURNED_BOOKMARKS);
     assert!(
         lib.list(false, 0, 10)

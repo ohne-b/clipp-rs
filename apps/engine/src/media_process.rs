@@ -14,6 +14,16 @@ pub(crate) fn invoke(
     invoke_until(command, name, timeout, || false)
 }
 
+pub(crate) fn mp4_metadata(command: &mut Command, game: Option<&str>) {
+    let flags = if let Some(game) = game {
+        command.args(["-metadata", &format!("clipp_game={game}")]);
+        "+faststart+use_metadata_tags"
+    } else {
+        "+faststart"
+    };
+    command.args(["-movflags", flags]);
+}
+
 pub(crate) fn invoke_until(
     command: &mut Command,
     name: &str,
