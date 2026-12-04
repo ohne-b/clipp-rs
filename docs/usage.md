@@ -38,6 +38,7 @@ System audio recordings can include sounds played on the recorded output.
 
 **Automatic** tries the available hardware encoders before falling back to
 software. Resolution, frame rate and bitrate apply to saved replays and sessions.
+For a small recording, select **640 × 360**, **24 FPS** and **3 Mbps**.
 Finish an active session before changing capture settings.
 
 ## Shortcuts

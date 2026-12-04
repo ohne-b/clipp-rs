@@ -2,10 +2,17 @@ use crate::{Dashboard, Shortcuts, Store};
 use clipp_protocol::{Choice, DEFAULT_SCREENSHOT_HOTKEY, Settings, Sources};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
-const SIZES: [(u32, u32); 4] = [(1280, 720), (1920, 1080), (2560, 1440), (3840, 2160)];
-const FPS: [u32; 3] = [30, 60, 120];
+const SIZES: [(u32, u32); 6] = [
+    (640, 360),
+    (854, 480),
+    (1280, 720),
+    (1920, 1080),
+    (2560, 1440),
+    (3840, 2160),
+];
+const FPS: [u32; 4] = [24, 30, 60, 120];
 const BUFFER: [u32; 6] = [15, 30, 60, 120, 180, 300];
-const BITRATE: [u32; 4] = [6000, 12000, 20000, 35000];
+const BITRATE: [u32; 5] = [3000, 6000, 12000, 20000, 35000];
 const ENCODERS: [&str; 5] = ["auto", "software", "nvenc", "qsv", "amf"];
 
 impl From<&Settings> for Shortcuts {
@@ -250,7 +257,7 @@ mod tests {
     #[test]
     fn preserves_non_preset_recording_values() {
         assert_eq!(choice(&FPS, -1, 25), 25);
-        assert_eq!(choice(&FPS, 1, 25), 60);
+        assert_eq!(choice(&FPS, 0, 25), 24);
     }
 
     #[test]
