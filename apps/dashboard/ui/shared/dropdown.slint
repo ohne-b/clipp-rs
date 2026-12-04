@@ -26,8 +26,9 @@ export component DropDown inherits Rectangle {
     height: 32px; min-width: 0px; preferred-width: 150px; vertical-stretch: 0;
     border-width: 1px;
     border-radius: Theme.radius;
-    border-color: keys.has-focus && !root.pointer-focus ? Theme.accent : Theme.line;
-    background: mouse.has-hover || popup.is-open || (keys.has-focus && !root.pointer-focus) ? Theme.hover : Theme.field;
+    border-color: Theme.line;
+    background: keys.has-focus && !root.pointer-focus ? Theme.focus-fill
+        : mouse.has-hover || popup.is-open ? Theme.hover : Theme.field;
     opacity: root.enabled ? 1 : 0.4;
     accessible-role: combobox;
     accessible-enabled: root.enabled;

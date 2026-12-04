@@ -7,11 +7,12 @@ import { ClipCard, Store } from "../shared/models.slint";
 component Tile inherits Rectangle {
     in property <ClipCard> card;
     private property <bool> pointer-focus;
+    private property <bool> focus-visible: focus.has-focus && !root.pointer-focus;
     callback opened(string);
     border-radius: Theme.group-radius;
     border-width: 1px;
-    border-color: mouse.has-hover || (focus.has-focus && !root.pointer-focus) ? Theme.accent : Theme.line;
-    background: Theme.surface;
+    border-color: Theme.line;
+    background: root.focus-visible ? Theme.focus-fill : mouse.has-hover ? Theme.hover : Theme.surface;
     clip: true;
     accessible-role: button;
     accessible-label: card.title;
@@ -69,7 +70,7 @@ component Tile inherits Rectangle {
                 }
                 Text {
                     text: root.card.subtitle;
-                    color: Theme.soft;
+                    color: root.focus-visible ? Theme.ink : Theme.soft;
                     font-size: 12px;
                     overflow: elide;
                 }

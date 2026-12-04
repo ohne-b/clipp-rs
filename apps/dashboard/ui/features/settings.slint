@@ -36,7 +36,8 @@ component SettingSwitch inherits Action {
     accessible-role: switch; accessible-checked: root.checked;
     Rectangle {
         y: (parent.height - self.height) / 2; width: 34px; height: 20px; border-radius: 10px;
-        background: root.checked ? Theme.accent : root.hovered ? Theme.hover : Theme.line;
+        background: root.focus-visible ? (root.checked ? Theme.ink : Theme.focus-fill)
+            : root.checked ? Theme.accent : root.hovered ? Theme.hover : Theme.line;
         Rectangle {
             x: root.checked ? 17px : 3px; y: 3px; width: 14px; height: 14px; border-radius: 7px;
             background: root.checked ? Theme.canvas : Theme.soft;

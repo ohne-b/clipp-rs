@@ -2,6 +2,20 @@ import { Theme } from "../shared/tokens.slint";
 import { Action } from "../shared/controls.slint";
 import { Store } from "../shared/models.slint";
 
+component HistoryButton inherits Action {
+    in property <bool> forward;
+    label: forward ? "Go forward" : "Go back";
+    symbol: forward ? @image-url("../../../../assets/icons/arrow-right.svg") : @image-url("../../../../assets/icons/arrow-left.svg");
+    icon-only: true;
+    icon-ink: self.hovered || self.focus-visible ? Theme.ink : Theme.soft;
+    border-top-left-radius: forward ? 4px : self.height / 2;
+    border-bottom-left-radius: self.border-top-left-radius;
+    border-top-right-radius: forward ? self.height / 2 : 4px;
+    border-bottom-right-radius: self.border-top-right-radius;
+    background: !self.enabled ? transparent : self.pressed ? Theme.raised
+        : self.focus-visible ? Theme.focus-fill : self.hovered ? Theme.hover : transparent;
+}
+
 component CaptionButton inherits Action {
     in property <bool> native-hover;
     in property <int> kind;
@@ -9,7 +23,8 @@ component CaptionButton inherits Action {
     width: Theme.caption-button-width; height: Theme.caption-height;
     icon-only: true; client-tooltip: false;
     border-radius: 0px;
-    background: self.hovered || self.native-hover ? (root.kind == 2 ? #c42b1c : Theme.hover) : transparent;
+    background: self.hovered || self.native-hover ? (root.kind == 2 ? #c42b1c : Theme.hover)
+        : self.focus-visible ? Theme.focus-fill : transparent;
     if kind == 0: Rectangle { x: 18px; y: 24px; width: 10px; height: 1px; background: Theme.ink; }
     if kind == 1: Rectangle {
         x: 18px; y: 19px; width: 10px; height: 10px;
@@ -71,8 +86,8 @@ export component TitleBar inherits Rectangle {
     }
     recorder := HorizontalLayout {
         x: Theme.rail-width; y: 8px; width: self.preferred-width; height: 32px; spacing: 4px;
-        Action { label: "Go back"; icon-only: true; icon-size: 16px; quiet: true; enabled: root.can-go-back; symbol: @image-url("../../../../assets/icons/arrow-left.svg"); clicked => { root.history-step(false); } }
-        Action { label: "Go forward"; icon-only: true; icon-size: 16px; quiet: true; enabled: root.can-go-forward; symbol: @image-url("../../../../assets/icons/arrow-right.svg"); clicked => { root.history-step(true); } }
+        HistoryButton { enabled: root.can-go-back; clicked => { root.history-step(false); } }
+        HistoryButton { forward: true; enabled: root.can-go-forward; clicked => { root.history-step(true); } }
         Action {
             label: Store.connected ? "Capture source" : "Connect recorder"; quiet: true; inset: 7px;
             display-text: !Store.connected ? (Store.connecting ? "Connecting…" : "Recorder offline")

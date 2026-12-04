@@ -19,7 +19,9 @@ export component Action inherits Rectangle {
     in property <string> hint;
     in property <bool> client-tooltip: true;
     out property <bool> hovered: mouse.has-hover;
+    out property <bool> pressed: mouse.pressed;
     out property <bool> has-focus: keys.has-focus;
+    out property <bool> focus-visible: root.enabled && keys.has-focus && !root.pointer-focus;
     private property <bool> pointer-focus;
     callback clicked;
     height: 32px;
@@ -28,9 +30,8 @@ export component Action inherits Rectangle {
     horizontal-stretch: 0;
     vertical-stretch: 0;
     border-radius: Theme.radius;
-    border-width: keys.has-focus && !root.pointer-focus ? 1px : 0px;
-    border-color: Theme.accent;
-    background: !root.enabled ? transparent : root.primary ? (mouse.has-hover ? #54e6a1 : Theme.accent)
+    background: !root.enabled ? transparent : root.focus-visible ? (root.primary ? Theme.ink : Theme.focus-fill)
+        : root.primary ? (mouse.has-hover ? #54e6a1 : Theme.accent)
         : mouse.has-hover ? Theme.hover : root.selected || !root.quiet ? Theme.raised : transparent;
     opacity: root.enabled ? 1 : root.keycaps.length > 0 ? 0.7 : 0.46;
     accessible-role: button;
@@ -72,7 +73,7 @@ export component Action inherits Rectangle {
             vertical-alignment: center;
         }
         if root.suffix != "": Text {
-            text: root.suffix; color: root.selected ? Theme.accent : Theme.soft;
+            text: root.suffix; color: root.focus-visible ? Theme.ink : root.selected ? Theme.accent : Theme.soft;
             font-size: 11px; font-weight: 700; vertical-alignment: center;
         }
     }
@@ -103,11 +104,10 @@ export component SearchField inherits Rectangle {
     callback cleared;
     forward-focus: input;
     height: 32px; min-width: 100px; horizontal-stretch: 1;
-    border-radius: Theme.radius; background: Theme.field;
-    border-width: 1px; border-color: input.has-focus ? Theme.accent : transparent;
+    border-radius: Theme.radius; background: input.has-focus ? Theme.focus-fill : Theme.field;
     if root.value == "": Text {
         x: 9px; height: parent.height;
-        text: "Search clips"; font-size: 12px; color: Theme.soft; vertical-alignment: center;
+        text: "Search clips"; font-size: 12px; color: input.has-focus ? Theme.ink : Theme.soft; vertical-alignment: center;
     }
     input := TextInput {
         x: 9px; width: parent.width - (root.value == "" ? 18px : 43px); height: parent.height;
