@@ -110,7 +110,7 @@ impl Media {
             screenshot: None,
         })
     }
-    pub(crate) fn screenshot(&mut self, root: &Path, target: &str) -> Result<()> {
+    pub(crate) fn screenshot(&mut self, root: &Path, selector: String) -> Result<()> {
         if self
             .screenshot
             .as_ref()
@@ -119,7 +119,6 @@ impl Media {
             bail!("A screenshot is already being captured");
         }
         self.finish_screenshot();
-        let selector = screenshot::selector(target)?;
         let executable = games::executable(&selector);
         let root = root.to_owned();
         let path = stage(&root);

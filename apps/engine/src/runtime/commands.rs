@@ -125,7 +125,8 @@ impl Engine {
                 self.last = "Session bookmarked".into();
             }
             Command::Screenshot => {
-                self.media.screenshot(&self.root, &self.settings.target)?;
+                let selector = self.capture.screenshot_selector(&self.settings.target)?;
+                self.media.screenshot(&self.root, selector)?;
                 self.last = "Taking screenshot".into();
             }
             Command::StartSession => {

@@ -1,8 +1,26 @@
 use crate::media_process::{invoke_until, media_command};
 use std::{fs, path::Path, time::Duration};
 
-pub(crate) fn selector(target: &str) -> anyhow::Result<String> {
-    super::windows::selector(target)
+pub(super) fn selector(pinned: Option<&str>, target: &str) -> anyhow::Result<String> {
+    match pinned {
+        Some(selector) => Ok(selector.into()),
+        None => super::windows::selector(target),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn active_capture_keeps_its_monitor_when_display_index_changes() {
+        let target = "display:4294967295";
+        assert!(selector(None, target).is_err());
+        assert_eq!(
+            selector(Some("hmonitor=42"), target).unwrap(),
+            "hmonitor=42"
+        );
+    }
 }
 
 pub(crate) fn take(ffmpeg: &Path, selector: &str, path: &Path) -> Result<(), String> {
