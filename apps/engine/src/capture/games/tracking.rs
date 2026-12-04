@@ -90,36 +90,62 @@ impl Detector {
     }
 
     pub fn game(&self, exe: Option<&Path>) -> Option<&Game> {
-        let exe = exe?;
+        self.cached(exe?)?.as_ref()
+    }
+
+    fn cached(&self, exe: &Path) -> Option<&Option<Game>> {
         self.cache
             .iter()
-            .find(|(path, _, _)| path == exe)?
-            .2
-            .as_ref()
+            .find(|(path, _, _)| path == exe)
+            .map(|(_, _, game)| game)
+    }
+}
+
+#[derive(PartialEq)]
+enum Source {
+    Pending(PathBuf),
+    Known(Option<String>),
+}
+
+impl Source {
+    fn resolve(&mut self, detector: &Detector) {
+        if let Self::Pending(path) = self
+            && let Some(game) = detector.cached(path)
+        {
+            *self = Self::Known(game.as_ref().map(|g| g.name.clone()));
+        }
     }
 }
 
 #[derive(Default)]
-pub(in crate::capture) struct Timeline(VecDeque<(f64, Option<PathBuf>)>);
+pub(in crate::capture) struct Timeline(VecDeque<(f64, Source)>);
 
 impl Timeline {
-    pub fn observe(&mut self, time: f64, exe: Option<PathBuf>, earliest: f64) {
-        if self.0.back().is_none_or(|(_, last)| *last != exe) {
-            self.0.push_back((time, exe));
+    pub fn observe(&mut self, time: f64, exe: Option<PathBuf>, earliest: f64, detector: &Detector) {
+        for (_, span) in &mut self.0 {
+            span.resolve(detector);
+        }
+        let mut source = exe.map_or(Source::Known(None), Source::Pending);
+        source.resolve(detector);
+        if self.0.back().is_none_or(|(_, last)| *last != source) {
+            self.0.push_back((time, source));
         }
         while self.0.get(1).is_some_and(|(t, _)| *t <= earliest) {
             self.0.pop_front();
         }
     }
 
-    pub fn game_between(&self, start: f64, end: f64, detector: &Detector) -> Option<String> {
+    pub fn game_between(&self, start: f64, end: f64) -> Option<String> {
         let mut totals = BTreeMap::<Option<&str>, f64>::new();
         let mut until = end;
-        for (time, exe) in self.0.iter().rev() {
+        for (time, source) in self.0.iter().rev() {
             if *time >= until {
                 continue;
             }
-            let game = detector.game(exe.as_deref()).map(|g| g.name.as_str());
+            let game = match source {
+                Source::Known(name) => name.as_deref(),
+                Source::Pending(_) => None,
+            };
             *totals.entry(game).or_default() += until - time.max(start);
             until = *time;
             if until <= start {
@@ -150,15 +176,16 @@ mod tests {
                 icon: None,
             }),
         ));
-        timeline.observe(0., Some(exe.clone()), 0.);
-        timeline.observe(9., None, 4.);
-        assert_eq!(timeline.game_between(4., 10., &d).as_deref(), Some("Pilot"));
-        assert_eq!(timeline.game_between(8., 13., &d), None);
-        timeline.observe(16., Some(exe), 10.);
-        assert_eq!(timeline.game_between(11., 18., &d), None);
-        assert_eq!(
-            timeline.game_between(16., 18., &d).as_deref(),
-            Some("Pilot")
-        );
+        timeline.observe(0., Some(exe.clone()), 0., &d);
+        timeline.observe(9., None, 4., &d);
+        assert_eq!(timeline.game_between(4., 10.).as_deref(), Some("Pilot"));
+        assert_eq!(timeline.game_between(8., 13.), None);
+        timeline.observe(16., Some(exe), 10., &d);
+        assert_eq!(timeline.game_between(11., 18.), None);
+        assert_eq!(timeline.game_between(16., 18.).as_deref(), Some("Pilot"));
+        timeline.observe(299., None, 269., &d);
+        d.cache.clear();
+        timeline.observe(303., None, 273., &d);
+        assert_eq!(timeline.game_between(273., 303.).as_deref(), Some("Pilot"));
     }
 }

@@ -87,6 +87,10 @@ pub struct Capture {
 }
 
 impl Capture {
+    pub(crate) fn screenshot_selector(&self, target: &str) -> Result<String> {
+        screenshot::selector(self.run.as_ref().map(|run| run.selector.as_str()), target)
+    }
+
     pub fn new(root: PathBuf, tools: PathBuf) -> Result<Self> {
         let media = root.join("media");
         let spool = root.join("spool");
@@ -138,7 +142,7 @@ impl Capture {
             match Encoder::spawn(&dir, settings, &selector, name) {
                 Ok(encoder) => {
                     let mut games = Timeline::default();
-                    games.observe(0., initial_exe, 0.);
+                    games.observe(0., initial_exe, 0., &self.detector);
                     self.run = Some(Run {
                         selector,
                         games,
@@ -202,7 +206,7 @@ impl Capture {
             run.id.clone(),
             start,
             Some(end),
-            run.games.game_between(start as f64, end, &self.detector),
+            run.games.game_between(start as f64, end),
         )?;
         self.jobs.push(job);
         Ok(())
@@ -339,8 +343,12 @@ impl Capture {
             return self.finish_run();
         }
         let exe = self.detector.sample(&run.selector);
-        run.games
-            .observe(run.position(), exe.clone(), run.first as f64);
+        run.games.observe(
+            run.position(),
+            exe.clone(),
+            run.first as f64,
+            &self.detector,
+        );
         if let Some(game) = self.detector.game(exe.as_deref())
             && let Some(job) = self
                 .jobs
