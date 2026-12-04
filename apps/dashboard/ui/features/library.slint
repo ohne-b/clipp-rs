@@ -101,7 +101,6 @@ export component Library inherits Rectangle {
     callback browse-current;
     callback change-page(bool);
     callback open-clip(string);
-    callback import-file;
 
     sidebar := Rectangle {
         x: 0px; y: 0px; width: Store.library-collapsed ? 56px : 212px; height: parent.height;
@@ -167,7 +166,7 @@ export component Library inherits Rectangle {
             padding-left: 16px; padding-right: 16px; spacing: 8px;
             if Store.page != 1: ComboBox {
                 width: 108px; height: 32px;
-                model: ["All types", "Replays", "Sessions", "Imports"]; current-index <=> Store.kind-index;
+                model: ["All types", "Replays", "Sessions"]; current-index <=> Store.kind-index;
                 accessible-label: "Filter clip type"; selected => { root.browse-current(); }
             }
             Rectangle { horizontal-stretch: 1; }
@@ -188,12 +187,6 @@ export component Library inherits Rectangle {
                 placeholder-text: "Search clips";
                 accessible-label: "Search clips";
                 edited => { root.search-changed(self.text); }
-            }
-            Action {
-                label: "Import"; accessible-label: "Import video";
-                symbol: @image-url("../../../../assets/icons/plus.svg");
-                primary: true; enabled: Store.connected;
-                clicked => { root.import-file(); }
             }
         }
         Timer {
@@ -227,7 +220,7 @@ export component Library inherits Rectangle {
                         horizontal-alignment: center;
                     }
                     if Store.library-ready && Store.search == "" && Store.kind-index == 0 && Store.page == 0: Text {
-                        text: "Record a session or import a video.";
+                        text: "Start a recording or save a replay.";
                         color: Theme.soft;
                         font-size: 12px;
                         horizontal-alignment: center;

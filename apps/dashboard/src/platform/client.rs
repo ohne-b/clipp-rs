@@ -259,7 +259,6 @@ fn read_page(browse: &Browse) -> Result<Page> {
                     match browse.kind_index {
                         1 => "clip",
                         2 => "session",
-                        3 => "import",
                         _ => "",
                     }
                     .into()

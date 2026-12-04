@@ -247,10 +247,7 @@ def run(lab, out, events, fixtures):
     activate(hwnd, ["All clips", "All Clips"])
     has_text(hwnd, play["title"])
     screenshot(hwnd, out / "library.png")
-    activate(hwnd, "Import video")
-    picker = wait(lambda: window_owned_by(lab, "Import video"), 6)
-    tap_escape(picker)
-    wait(lambda: not u.IsWindow(picker), 6)
+    assert find_control(hwnd, "Import video") is None
     activate(hwnd, "Sessions")
     has_text(hwnd, ["No sessions yet", "No sessions", "No clips yet"])
     lab.cmd("trash", id=clips[0]["id"])
@@ -324,16 +321,6 @@ def run(lab, out, events, fixtures):
     wait(lambda: not set(ui_tree) & processes().keys())
     assert lab.cmd("status")["pid"] == engine and lab.engine.poll() is None
     events.append(dict(step="physical close left zero UI PIDs and engine live", engine_pid=engine, remaining_ui_pids=[]))
-
-
-def window_owned_by(lab, title):
-    hwnd = u.FindWindowW(None, title)
-    owner = w.DWORD()
-    if hwnd and u.IsWindowVisible(hwnd):
-        u.GetWindowThreadProcessId(hwnd, c.byref(owner))
-        if owner.value == lab.dash.pid:
-            return hwnd
-    return None
 
 
 def tap_escape(hwnd):

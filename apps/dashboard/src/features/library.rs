@@ -65,7 +65,6 @@ fn card(clip: &Clip) -> ClipCard {
     let kind = match clip.kind.as_str() {
         "session" => "Session",
         "clip" | "replay" => "Replay",
-        "import" => "Import",
         _ => "Clip",
     };
     ClipCard {

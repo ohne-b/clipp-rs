@@ -8,8 +8,7 @@ For Windows 11 x64. Keep both executables and the `media` folder together.
 3. Click **Replay OFF** to start buffering. Press **Ctrl+Alt+F8** to save recent
    footage. **Ctrl+Alt+F9** starts or stops a full session and **Ctrl+Alt+F7**
    adds a session bookmark. You can change these under **Keyboard shortcuts**.
-4. Open a thumbnail to play it. **Import** adds a local video. **Export** copies
-   the selected MP4 to a new file.
+4. Open a thumbnail to play it. **Export** copies the selected MP4 to a new file.
 
 Closing the dashboard leaves recording and shortcuts active. Reopen it from the
 tray. Choose **Quit clipp-rs** to finish recording and exit.

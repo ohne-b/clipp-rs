@@ -288,15 +288,15 @@ def test_sidebar(desktop, hwnd, title, report):
 
 
 def test_type_filter(desktop, hwnd, titles, report):
-    for label in ("Replays", "Imports", "All types"):
+    for label in ("Replays", "Sessions", "All types"):
         posted_click(desktop, hwnd, "Filter clip type", ".ComboBox")
         wait_names(desktop, hwnd, label, attempts=4)
         posted_click(desktop, hwnd, label, ".ListItem")
-        if label == "Replays":
+        if label != "All types":
             wait_names(desktop, hwnd, "No matching clips")
         else:
             wait_names(desktop, hwnd, *titles, "3 clips")
-    report["checks"].append("Type filter shows zero Replays, all three Imports, then returns to All types")
+    report["checks"].append("Type filter filters replays and sessions and restores all three existing clips")
 
 
 def dismiss_notice(desktop, hwnd):
@@ -393,7 +393,8 @@ def exercise(lab, launch_on, tray_receiver, report, out, fixtures):
         hwnd = wait(lambda: window(process.pid, marker="ClippRS.Dashboard." + lab.scope))
         titles = [clip["title"] for clip in clips]
         play_clip = max(clips, key=lambda clip: clip["duration_ms"])
-        wait_names(launch_on, hwnd, *titles, "All clips", "Sessions", "Trash", "Import video")
+        rows = wait_names(launch_on, hwnd, *titles, "All clips", "Sessions", "Trash")
+        assert "Import video" not in {row["name"] for row in rows}
         sidebar_allows_filter(launch_on, hwnd, "Collapse library sidebar")
         dismiss_notice(launch_on, hwnd)
         report["images"].append(capture(hwnd, out / "library.png"))

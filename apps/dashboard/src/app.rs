@@ -76,12 +76,12 @@ pub(crate) fn run() -> Result<()> {
     }
     let _com = ComApartment::init()?;
     let ui = Dashboard::new()?;
-    let app = attach(&ui, clip)?;
+    let _app = attach(&ui, clip)?;
     let mut instance = None;
     let mut marker = Some(marker);
     let weak = ui.as_weak();
-    use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
-    ui.window().on_winit_window_event(move |window, event| {
+    use slint::winit_030::{EventResult, WinitWindowAccessor};
+    ui.window().on_winit_window_event(move |window, _event| {
         if window.has_winit_window()
             && let Some(marker) = marker.take()
             && let Some(ui) = weak.upgrade()
@@ -95,12 +95,6 @@ pub(crate) fn run() -> Result<()> {
             }
         }
         let _keep_alive = &instance;
-        if let WindowEvent::DroppedFile(path) = event
-            && let Some(ui) = weak.upgrade()
-            && ui.get_connected()
-        {
-            app.borrow().import(&ui, path.clone());
-        }
         EventResult::Propagate
     });
     ui.run()?;

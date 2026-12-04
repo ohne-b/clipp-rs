@@ -11,8 +11,8 @@ use windows::Win32::{
     System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree},
     UI::{
         Shell::{
-            Common::COMDLG_FILTERSPEC, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_NOCHANGEDIR,
-            FOS_PATHMUSTEXIST, FileOpenDialog, FileSaveDialog, IFileDialog, SIGDN_FILESYSPATH,
+            FOS_FORCEFILESYSTEM, FOS_NOCHANGEDIR, FOS_PATHMUSTEXIST, FileSaveDialog, IFileDialog,
+            SIGDN_FILESYSPATH,
         },
         WindowsAndMessaging::{
             IDOK, IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_OKCANCEL, MB_YESNO, MessageBoxW,
@@ -21,28 +21,13 @@ use windows::Win32::{
 };
 use windows::core::{PCWSTR, w};
 
-pub fn choose_video(ui: &Dashboard, export_name: Option<&OsStr>) -> Result<Option<PathBuf>> {
-    let dialog_class = if export_name.is_some() {
-        FileSaveDialog
-    } else {
-        FileOpenDialog
-    };
+pub fn export_destination(ui: &Dashboard, export_name: &OsStr) -> Result<Option<PathBuf>> {
     unsafe {
-        let dialog: IFileDialog = CoCreateInstance(&dialog_class, None, CLSCTX_INPROC_SERVER)?;
-        let options = FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR | FOS_PATHMUSTEXIST;
-        if let Some(name) = export_name {
-            dialog.SetOptions(options)?;
-            let name = wide(name);
-            dialog.SetFileName(PCWSTR(name.as_ptr()))?;
-            dialog.SetTitle(w!("Export clip"))?;
-        } else {
-            dialog.SetOptions(options | FOS_FILEMUSTEXIST)?;
-            dialog.SetTitle(w!("Import video"))?;
-            dialog.SetFileTypes(&[COMDLG_FILTERSPEC {
-                pszName: w!("Video files"),
-                pszSpec: w!("*.mp4;*.mov;*.mkv;*.webm;*.avi;*.m4v"),
-            }])?;
-        }
+        let dialog: IFileDialog = CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER)?;
+        dialog.SetOptions(FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR | FOS_PATHMUSTEXIST)?;
+        let name = wide(export_name);
+        dialog.SetFileName(PCWSTR(name.as_ptr()))?;
+        dialog.SetTitle(w!("Export clip"))?;
         if let Err(error) = dialog.Show(Some(hwnd(ui)?)) {
             if error.code() == ERROR_CANCELLED.to_hresult() {
                 return Ok(None);
@@ -52,10 +37,7 @@ pub fn choose_video(ui: &Dashboard, export_name: Option<&OsStr>) -> Result<Optio
         let selected = dialog.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?;
         let path = PathBuf::from(OsString::from_wide(selected.as_wide()));
         CoTaskMemFree(Some(selected.0.cast()));
-        anyhow::ensure!(
-            export_name.is_none() || !path.exists(),
-            "Choose a new destination file"
-        );
+        anyhow::ensure!(!path.exists(), "Choose a new destination file");
         Ok(Some(path))
     }
 }

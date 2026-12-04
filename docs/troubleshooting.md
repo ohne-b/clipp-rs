@@ -8,7 +8,7 @@
 | A device is missing or the MP4 is silent | Select **Refresh sources**. Check **System audio** and **Microphone**, then save. For game sound, choose the device the game is playing through. |
 | A shortcut does nothing | Check the binding under **Keyboard shortcuts**. Windows can reject a key combination already registered by another app. |
 | The recorder is offline | Keep both executables and the complete `media` folder together. Click the recorder status in the title bar to reconnect. |
-| An import is missing | Search **All clips**, clear the type filter and check **Trash**. Duplicate imports keep their existing entry. |
+| An older video is missing | Search **All clips**, select **All types** and check **Trash**. |
 | Saving failed or the disk filled up | Free space on the drive containing the data folder. Keep the spool in place and restart the recorder so it can recover completed segments. |
 
 For a recording problem, include the Windows build, GPU, encoder, capture mode

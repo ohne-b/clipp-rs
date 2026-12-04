@@ -41,13 +41,12 @@ while the dashboard is closed.
 
 ## Library
 
-Click a thumbnail to play it. Search by title, or use **All types** to show just
-replays, sessions or imports. The magnifying glass in the title bar opens library
+Click a thumbnail to play it. Search by title, or use **All types** to filter
+for replays or sessions. The magnifying glass in the title bar opens library
 search from any view. The arrows return to earlier views, including playback.
 
-**Import** adds a video from disk. You can also drop a file on the dashboard.
-**Export** copies the selected library MP4 to a new filename. Importing the same
-source twice keeps one library entry.
+**Export** copies the selected library MP4 to a new filename. Videos imported
+with previous versions remain available under **All clips**.
 
 **Move to trash** keeps the video and its bookmarks. Open **Trash** to restore
 it or choose **Delete permanently** to remove the library copy.

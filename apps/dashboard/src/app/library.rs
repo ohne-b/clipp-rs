@@ -6,7 +6,7 @@ use crate::{
 };
 use clipp_protocol::Command;
 use slint::{ComponentHandle, TimerMode};
-use std::{path::PathBuf, time::Duration};
+use std::time::Duration;
 
 impl App {
     pub(super) fn search_changed(&mut self, ui: &Dashboard) {
@@ -94,10 +94,6 @@ impl App {
             number
         };
         self.browse_current(ui, number);
-    }
-
-    pub(super) fn import(&self, ui: &Dashboard, path: PathBuf) {
-        self.request(ui, Command::Import { path }, "", "Importing video…");
     }
 
     pub(super) fn set_trashed(&mut self, ui: &Dashboard, trashed: bool) {

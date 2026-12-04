@@ -74,7 +74,6 @@ export component Dashboard inherits Window {
     in property connected <=> Store.connected;
     in property connecting <=> Store.connecting;
     callback navigate(int);
-    callback import-file;
     callback open-repository <=> rail.open-repository;
     in-out property <string> message;
     callback dispatch;
@@ -183,7 +182,6 @@ export component Dashboard inherits Window {
         x: root.content-x; y: root.caption-height + 1px; width: root.width - self.x; height: root.section-height;
         show-about => { about.show(); }
         navigate(view) => { root.navigate(view); }
-        import-file => { root.import-file(); }
         refresh-sources => { root.refresh-sources(); }
         save-settings => { root.save-settings(); }
         visit-settings(section) => { root.visit-settings(section); }
@@ -199,7 +197,6 @@ export component Dashboard inherits Window {
         browse-current => { root.browse-current(); }
         change-page(forward) => { root.change-page(forward); }
         open-clip(id) => { root.open-clip(id); }
-        import-file => { root.import-file(); }
     }
     if player-open: Player {
         x: root.content-x;

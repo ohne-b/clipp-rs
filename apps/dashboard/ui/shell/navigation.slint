@@ -23,7 +23,6 @@ export component Navigation inherits Rectangle {
 export component SectionHeader inherits Rectangle {
     callback show-about;
     callback navigate(int);
-    callback import-file;
     callback refresh-sources;
     callback save-settings;
     callback visit-settings(SettingsSection);
@@ -46,7 +45,6 @@ export component SectionHeader inherits Rectangle {
             Action { label: "Trash"; symbol: @image-url("../../../../assets/icons/trash.svg"); quiet: true; selected: Store.page == 2; clicked => { root.navigate(2); } }
         }
         Rectangle { horizontal-stretch: 1; }
-        if Store.page != 3: Action { label: "Import video"; symbol: @image-url("../../../../assets/icons/plus.svg"); enabled: Store.connected; clicked => { root.import-file(); } }
         if Store.page == 3 && Store.update.installed && (root.capture || root.updates): Action {
             label: root.updates ? "Capture settings" : "Updates & installation";
             symbol: root.updates ? @image-url("../../../../assets/icons/settings.svg") : @image-url("../../../../assets/icons/download.svg");

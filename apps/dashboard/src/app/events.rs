@@ -122,18 +122,11 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
             ui.set_update_error(error.to_string().into());
         }
     });
-    on!(on_import_file, |app, ui| {
-        match dialogs::choose_video(&ui, None) {
-            Ok(Some(path)) => app.borrow().import(&ui, path),
-            Ok(None) => {}
-            Err(error) => message(&ui, format!("Could not open the import dialog. {error}")),
-        }
-    });
     on!(on_export_file, |app, ui| {
         let clip = app.borrow().selected.clone();
         if let Some(clip) = clip {
             let name = export_name(&clip.title);
-            match dialogs::choose_video(&ui, Some(OsStr::new(&name))) {
+            match dialogs::export_destination(&ui, OsStr::new(&name)) {
                 Ok(Some(path)) => app.borrow().request(
                     &ui,
                     Command::Export { id: clip.id, path },
