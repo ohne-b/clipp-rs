@@ -6,6 +6,8 @@ use crate::{
 };
 use clipp_protocol::{Command, Sources, Status};
 
+use slint::ComponentHandle;
+
 impl App {
     pub(super) fn toggle_buffer(&self, ui: &Dashboard) {
         if let Some(mut settings) = self.settings.clone() {
@@ -44,6 +46,14 @@ impl App {
     pub(super) fn update_status(&mut self, ui: &Dashboard, status: Status) {
         let fresh = !ui.get_connected();
         let active = status.capture["active"].as_bool().unwrap_or(false);
+        let game = status.capture["game"].as_str().unwrap_or_default();
+        let store = ui.global::<crate::Store>();
+        store.set_supports_games(status.capture["game_detection"].as_bool().unwrap_or(false));
+        if game != store.get_detected_game().as_str() {
+            store.set_detected_game(game.into());
+            let icon = status.capture["game_icon"].as_str().and_then(|p| slint::Image::load_from_path(std::path::Path::new(p)).ok());
+            store.set_detected_game_icon(if game.is_empty() { slint::Image::default() } else { icon.unwrap_or_else(|| store.get_fallback_game_icon()) });
+        }
         let recording = status.capture["recording"].as_bool().unwrap_or(false);
         let replay = status.settings.replay_enabled;
         ui.set_connecting(false);

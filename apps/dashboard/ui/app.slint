@@ -177,7 +177,7 @@ export component Dashboard inherits Window {
         x: 0px; y: 0px; width: root.width; height: root.caption-height;
         show-settings => { root.visit-settings(SettingsSection.capture); }
         search-library => {
-            if root.page != 0 || root.player-open || root.kind-index != 0 { root.navigate(0); }
+            if root.page != 0 || root.player-open || root.kind-index != 0 || Store.game-index != 0 { root.navigate(0); }
             Store.focus-search = root.page == 0 && !root.player-open;
         }
     }

@@ -1,4 +1,6 @@
 export struct ClipCard {
+    game: string,
+    game-icon: image,
     id: string,
     title: string,
     subtitle: string,
@@ -34,6 +36,10 @@ export struct UpdateView {
 
 // View state persists when navigation recreates a feature component.
 export global Store {
+    in property <string> detected-game;
+    in property <image> detected-game-icon;
+    callback add-custom-game;
+    in property <bool> supports-games;
     callback hover-clip(string, bool);
     in property <string> preview-id;
     in property <image> preview-frame;
@@ -47,6 +53,9 @@ export global Store {
     in property <bool> connecting;
 
     // Library
+    in property <image> fallback-game-icon: @image-url("../../../../assets/icons/device-gamepad.svg");
+    in property <[string]> game-options: ["All games"];
+    in-out property <int> game-index;
     in-out property <bool> focus-search;
     in-out property <bool> library-collapsed;
     in property <[ClipRow]> rows;

@@ -235,6 +235,8 @@ impl App {
                 Update::Offline(error) => {
                     ui.set_connecting(false);
                     ui.set_connected(false);
+                    ui.global::<crate::Store>().set_detected_game("".into());
+                    ui.global::<crate::Store>().set_detected_game_icon(slint::Image::default());
                     ui.set_status_title("Recorder offline".into());
                     ui.set_buffer_active(false);
                     ui.set_session_active(false);

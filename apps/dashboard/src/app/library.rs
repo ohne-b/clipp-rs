@@ -5,7 +5,7 @@ use crate::{
     platform::client::{Browse, Job, Page},
 };
 use clipp_protocol::Command;
-use slint::{ComponentHandle, TimerMode};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, TimerMode, VecModel};
 use std::time::Duration;
 
 impl App {
@@ -30,7 +30,8 @@ impl App {
             self.browse.number = page.number;
             self.remember_browse();
             self.page = page;
-            ui.set_library_filtered(!self.browse.query.is_empty() || self.browse.kind_index != 0);
+            ui.set_library_filtered(!self.browse.query.is_empty() || self.browse.kind_index != 0 || !self.browse.game.is_empty());
+            self.show_game_filter(ui);
             ui.set_library_ready(true);
             library::render_page(ui, &self.page);
         }
@@ -44,12 +45,16 @@ impl App {
         }
         let input = ui.get_search();
         let query = input.trim();
+        let store = ui.global::<crate::Store>();
+        let index = store.get_game_index();
         let browse = Browse {
             view,
             number,
             kind_index: ui.get_kind_index(),
             query: query[..query.floor_char_boundary(256)].to_owned(),
-            game: self.browse.game.clone(),
+            game: if index > 0 {
+                store.get_game_options().row_data(index as usize).unwrap_or_default().to_string()
+            } else { String::new() },
             oldest_first: ui.get_sort_index() == 1,
         };
         if self.browse != browse {
@@ -82,6 +87,21 @@ impl App {
         ui.set_search(self.browse.query.as_str().into());
         ui.set_sort_index(i32::from(self.browse.oldest_first));
         ui.set_kind_index(self.browse.kind_index);
+        self.show_game_filter(ui);
+    }
+
+    fn show_game_filter(&self, ui: &Dashboard) {
+        let mut options = vec![SharedString::from("All games")];
+        options.extend(self.page.games.iter().map(SharedString::from));
+        let index = if self.browse.game.is_empty() { 0 } else {
+            options.iter().skip(1).position(|name| name.as_str() == self.browse.game).map(|i| i + 1).unwrap_or_else(|| {
+                options.push(self.browse.game.as_str().into());
+                options.len() - 1
+            })
+        };
+        let store = ui.global::<crate::Store>();
+        store.set_game_options(ModelRc::new(VecModel::from(options)));
+        store.set_game_index(index as i32);
     }
 
     pub(super) fn change_page(&mut self, ui: &Dashboard, next: bool) {

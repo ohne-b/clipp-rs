@@ -81,11 +81,16 @@ fn card(clip: &Clip, include_date: bool) -> ClipCard {
         "clip" | "replay" => "Replay",
         _ => "Clip",
     };
+    let mut subtitle = clip_subtitle(&clip.title, kind, local_time(clip.created_ms), include_date);
+    if include_date && let Some(game) = &clip.game {
+        subtitle = format!("{game} · {subtitle}");
+    }
     ClipCard {
+        game: clip.game.as_deref().unwrap_or_default().into(),
+        game_icon: clip.game_icon.as_deref().and_then(|path| Image::load_from_path(path).ok()).unwrap_or_default(),
         id: clip.id.as_str().into(),
         title: clip.title.as_str().into(),
-        subtitle: clip_subtitle(&clip.title, kind, local_time(clip.created_ms), include_date)
-            .into(),
+        subtitle: subtitle.into(),
         duration: timestamp(clip.duration_ms / 1000),
         has_thumbnail: image.is_some(),
         thumbnail: image.unwrap_or_default(),

@@ -15,7 +15,7 @@ component Tile inherits Rectangle {
     background: root.focus-visible ? Theme.focus-fill : mouse.has-hover ? Theme.hover : Theme.surface;
     clip: true;
     accessible-role: button;
-    accessible-label: card.title;
+    accessible-label: card.title + (card.game == "" ? "" : " ? " + card.game);
     accessible-action-default => { if root.card.id != "" { root.opened(root.card.id); } }
     forward-focus: focus;
     private property <string> hovered-clip: mouse.has-hover && root.visible ? root.card.id : "";
@@ -75,11 +75,17 @@ component Tile inherits Rectangle {
                     font-weight: 600;
                     overflow: elide;
                 }
-                Text {
-                    text: root.card.subtitle;
-                    color: root.focus-visible ? Theme.ink : Theme.soft;
-                    font-size: 12px;
-                    overflow: elide;
+                HorizontalLayout {
+                    spacing: 5px;
+                    if root.card.game != "": Image {
+                        width: 16px; height: 16px; image-fit: contain;
+                        source: root.card.game-icon.width > 0 ? root.card.game-icon : Store.fallback-game-icon;
+                    }
+                    Text {
+                        text: (root.card.game == "" ? "" : root.card.game + " · ") + root.card.subtitle;
+                        color: root.focus-visible ? Theme.ink : Theme.soft;
+                        font-size: 12px; vertical-alignment: center; overflow: elide;
+                    }
                 }
             }
         }
@@ -135,6 +141,11 @@ export component Library inherits Rectangle {
                 width: 108px; height: 32px;
                 model: ["All types", "Replays", "Sessions"]; current-index <=> Store.kind-index;
                 accessible-label: "Filter clip type"; selected => { root.browse-current(); }
+            }
+            if Store.game-options.length > 1: DropDown {
+                width: 140px; height: 32px;
+                model: Store.game-options; current-index <=> Store.game-index;
+                accessible-label: "Filter by game"; selected => { root.browse-current(); }
             }
             DropDown {
                 width: 130px; height: 32px;
@@ -209,6 +220,7 @@ export component Library inherits Rectangle {
                             clicked => {
                                 Store.search = "";
                                 Store.kind-index = 0;
+                                Store.game-index = 0;
                                 clip-search.focus();
                                 root.browse-current();
                             }
