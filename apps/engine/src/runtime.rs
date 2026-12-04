@@ -51,6 +51,20 @@ struct Engine {
     updates: Updates,
 }
 impl Engine {
+    fn recording_sound(&self) {
+        if self
+            .settings
+            .recording_options
+            .unwrap_or_default()
+            .recording_sounds
+        {
+            unsafe {
+                windows_sys::Win32::System::Diagnostics::Debug::MessageBeep(
+                    windows_sys::Win32::UI::WindowsAndMessaging::MB_ICONASTERISK,
+                );
+            }
+        }
+    }
     fn commit_update(&mut self, handoff: updates::Prepared) -> Result<()> {
         self.capture.check_update_exports(false)?;
         let prior = self.capture.status();
@@ -86,6 +100,7 @@ impl Engine {
         for event in self.capture.poll() {
             match event {
                 CaptureEvent::Completed { path, kind } => {
+                    self.recording_sound();
                     if let Err(e) = self.media.enqueue(MediaJob::Recording(path, kind)) {
                         self.media.rescan();
                         self.note(format!(

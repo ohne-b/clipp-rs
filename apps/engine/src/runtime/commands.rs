@@ -42,6 +42,11 @@ impl Engine {
             &next.bookmark_hotkey,
         )?;
         let mut old_capture = self.settings.clone();
+        let options_changed = !old_capture
+            .recording_options
+            .unwrap_or_default()
+            .same_capture(next.recording_options.unwrap_or_default());
+        old_capture.recording_options = next.recording_options;
         old_capture.save_hotkey.clone_from(&next.save_hotkey);
         old_capture.session_hotkey.clone_from(&next.session_hotkey);
         old_capture
@@ -50,7 +55,7 @@ impl Engine {
         let status = self.capture.status();
         let recording = status["recording"].as_bool().unwrap_or(false);
         let active = status["active"].as_bool().unwrap_or(false);
-        let restart = old_capture != next || (next.replay_enabled && !active);
+        let restart = options_changed || old_capture != next || (next.replay_enabled && !active);
         ensure!(
             !restart || !recording,
             "Stop the current session before changing capture settings"
@@ -130,6 +135,7 @@ impl Engine {
                     return Err(e);
                 }
                 self.last = "Session recording".into();
+                self.recording_sound();
             }
             Command::StopSession => {
                 self.capture.stop_session()?;

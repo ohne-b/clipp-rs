@@ -31,6 +31,11 @@ stereo input by averaging its two channels. **Record mouse cursor** controls
 whether the pointer appears over the selected display or window. Select
 **Save settings** to apply these choices to replays and sessions.
 
+Enable **Sound on session start and recording save** to hear the Windows
+information sound when a session begins or a replay or session finishes saving.
+It works with the dashboard closed. Windows controls the sound and its volume.
+System audio recordings can include sounds played on the recorded output.
+
 **Automatic** tries the available hardware encoders before falling back to
 software. Resolution, frame rate and bitrate apply to saved replays and sessions.
 Finish an active session before changing capture settings.

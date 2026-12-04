@@ -42,6 +42,7 @@ pub(crate) fn populate(ui: &Dashboard, settings: &Settings, sources: &mut Source
         store.set_system_volume(options.system_volume.into());
         store.set_mic_volume(options.mic_volume.into());
         store.set_mono_mic(options.mono_mic);
+        store.set_recording_sounds(options.recording_sounds);
     }
     ui.set_capture_source(capture_source(&settings.target, &sources.targets).into());
     ui.set_source_is_window(settings.target.starts_with("window:"));
@@ -108,6 +109,7 @@ pub(crate) fn read(ui: &Dashboard, mut settings: Settings, sources: &Sources) ->
         options.system_volume = store.get_system_volume().round() as u8;
         options.mic_volume = store.get_mic_volume().round() as u8;
         options.mono_mic = store.get_mono_mic();
+        options.recording_sounds = store.get_recording_sounds();
     }
     (settings.width, settings.height) = choice(
         &SIZES,

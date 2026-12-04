@@ -245,6 +245,12 @@ pub fn spawn(events: SyncSender<Event>) -> Result<Tray> {
                     NOTICE => {
                         if let Ok(s) = notice_rx.try_recv() {
                             data.uFlags = NIF_INFO;
+                            // Saved recordings have their own opt-in sound when the export completes.
+                            data.dwInfoFlags = if s.starts_with("Saved ") && s.ends_with(".mp4") {
+                                NIIF_NOSOUND
+                            } else {
+                                0
+                            };
                             data.szInfo.fill(0);
                             for (dst, src) in data.szInfo.iter_mut().take(254).zip(s.encode_utf16())
                             {

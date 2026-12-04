@@ -134,6 +134,13 @@ export component Settings inherits Rectangle {
                     SettingSwitch { label: "Mono microphone"; checked: Store.mono-mic; clicked => { Store.mono-mic = !self.checked; } }
                 }
             }
+            if root.capture && Store.has-recording-options: GroupLabel { text: "NOTIFICATIONS"; }
+            if root.capture && Store.has-recording-options: SettingsGroup {
+                SettingRow {
+                    label: "Sound on session start and recording save"; last: true; control-width: 40px;
+                    SettingSwitch { label: "Sound on session start and recording save"; checked: Store.recording-sounds; clicked => { Store.recording-sounds = !self.checked; } }
+                }
+            }
             if root.about: GroupLabel { text: "ABOUT"; }
             if root.about: SettingsGroup {
                 SettingRow { label: "clipp-rs - " + Store.app-version; control-width: source.preferred-width; source := Action { label: "Source"; quiet: true; clicked => { root.open-repository(); } } }

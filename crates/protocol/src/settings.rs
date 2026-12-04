@@ -7,6 +7,7 @@ pub struct RecordingOptions {
     pub system_volume: u8,
     pub mic_volume: u8,
     pub mono_mic: bool,
+    pub recording_sounds: bool,
 }
 
 impl Default for RecordingOptions {
@@ -16,7 +17,17 @@ impl Default for RecordingOptions {
             system_volume: 100,
             mic_volume: 100,
             mono_mic: false,
+            recording_sounds: false,
         }
+    }
+}
+
+impl RecordingOptions {
+    pub fn same_capture(self, other: Self) -> bool {
+        Self {
+            recording_sounds: other.recording_sounds,
+            ..self
+        } == other
     }
 }
 
@@ -127,6 +138,16 @@ mod tests {
         let options = legacy.recording_options.unwrap_or_default();
         assert_eq!((options.system_volume, options.mic_volume), (100, 100));
         assert!(options.capture_cursor && !options.mono_mic);
+        assert!(!options.recording_sounds);
+        let audible = RecordingOptions {
+            recording_sounds: true,
+            ..options
+        };
+        assert!(options.same_capture(audible));
+        assert!(!options.same_capture(RecordingOptions {
+            mono_mic: true,
+            ..audible
+        }));
 
         let invalid: Settings =
             serde_json::from_str(r#"{"recording_options":{"mic_volume":101}}"#).unwrap();
