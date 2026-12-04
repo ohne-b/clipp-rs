@@ -74,6 +74,8 @@ impl Library {
                 title: title.into_owned(),
                 path: target,
                 thumbnail: None,
+                game: None,
+                game_icon: None,
                 kind: "import".into(),
                 duration_ms: output.duration_ms,
                 created_ms: epoch_millis(SystemTime::now()),
@@ -136,6 +138,8 @@ impl Library {
             title: title.into(),
             path,
             thumbnail: None,
+            game: None,
+            game_icon: None,
             kind: kind.into(),
             duration_ms: probe.duration_ms,
             created_ms: epoch_millis(

@@ -4,7 +4,7 @@ use rusqlite::{OptionalExtension, Row, params};
 use serde::Deserialize;
 use std::{fs::File, io::Read, path::Path};
 
-const COLUMNS: &str = "id, title, filename, kind, duration_ms, created_ms, bytes, trashed";
+const COLUMNS: &str = "id, title, filename, kind, duration_ms, created_ms, bytes, trashed, game";
 pub(super) const MAX_RETURNED_BOOKMARKS: usize = 4096;
 
 impl Library {
@@ -28,41 +28,64 @@ impl Library {
         offset: u32,
         limit: u32,
         query: &str,
-        kind: &str,
+        (kind, game): (&str, &str),
         oldest: bool,
     ) -> Result<clipp_protocol::Page, String> {
         if !(1..=64).contains(&limit)
             || query.len() > 256
+            || game.len() > 256
             || !matches!(kind, "" | "session" | "clip" | "import")
         {
             return Err("Invalid library query".into());
         }
         let filter = "ready=1 AND trashed BETWEEN ?1 AND ?2 AND (?3='' OR kind=?3) AND (?4='' OR instr(lower(title),lower(?4))>0)";
+        let filter = format!("{filter} AND (?5='' OR game=?5)");
         let end = if trashed { 2 } else { 0 };
         let tx = checked(self.db.unchecked_transaction())?;
         let total: i64 = checked(tx.query_row(
             &format!("SELECT COUNT(*) FROM clips WHERE {filter}"),
-            params![trashed, end, kind, query],
+            params![trashed, end, kind, query, game],
             |row| row.get(0),
         ))?;
         let order = if oldest { "ASC" } else { "DESC" };
         let clips = {
-            let mut rows=checked(tx.prepare(&format!("SELECT {COLUMNS} FROM clips WHERE {filter} ORDER BY created_ms {order},id {order} LIMIT ?5 OFFSET ?6")))?;
-            let found = checked(
-                rows.query_map(params![trashed, end, kind, query, limit, offset], |row| {
-                    self.clip(row, false)
-                }),
-            )?;
+            let mut rows=checked(tx.prepare(&format!("SELECT {COLUMNS} FROM clips WHERE {filter} ORDER BY created_ms {order},id {order} LIMIT ?6 OFFSET ?7")))?;
+            let found = checked(rows.query_map(
+                params![trashed, end, kind, query, game, limit, offset],
+                |row| self.clip(row, false),
+            ))?;
             checked(found.collect())?
         };
         checked(tx.commit())?;
         Ok(clipp_protocol::Page {
+        let games = self.game_names(trashed, "")?;
             clips,
             total: total as u64,
         })
     }
+            games,
     pub fn detail(&self, id: &str) -> Result<Clip, String> {
         checked(
+
+    pub fn game_names(&self, trashed: bool, after: &str) -> Result<Vec<String>, String> {
+        if after.len() > 256 {
+            return Err("Invalid game filter".into());
+        }
+        let mut query = checked(self.db.prepare(
+            "SELECT DISTINCT game FROM clips WHERE ready=1 AND trashed BETWEEN ?1 AND ?2
+             AND game > ?3 ORDER BY game LIMIT ?4",
+        ))?;
+        let rows = checked(query.query_map(
+            params![
+                trashed,
+                if trashed { 2 } else { 0 },
+                after,
+                clipp_protocol::GAME_PAGE_SIZE as i64
+            ],
+            |row| row.get(0),
+        ))?;
+        checked(rows.collect())
+    }
             self.db
                 .query_row(
                     &format!("SELECT {COLUMNS} FROM clips WHERE id=?1 AND ready=1 AND trashed<2"),
@@ -102,6 +125,8 @@ impl Library {
             bookmarks_ms,
         })
     }
+            game: row.get(8)?,
+            game_icon: None,
 }
 
 #[derive(Deserialize)]

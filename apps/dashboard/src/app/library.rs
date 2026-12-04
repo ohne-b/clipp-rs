@@ -48,6 +48,7 @@ impl App {
             number,
             kind_index: ui.get_kind_index(),
             query: query[..query.floor_char_boundary(256)].to_owned(),
+            game: self.browse.game.clone(),
             oldest_first: ui.get_sort_index() == 1,
         };
         if self.browse != browse {

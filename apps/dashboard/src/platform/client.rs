@@ -32,6 +32,7 @@ pub struct Browse {
     pub number: u32,
     pub kind_index: i32,
     pub query: String,
+    pub game: String,
     pub oldest_first: bool,
 }
 
@@ -41,6 +42,7 @@ pub struct Page {
     pub clips: Vec<Clip>,
     pub has_next: bool,
     pub total: u64,
+    pub games: Vec<String>,
 }
 
 pub enum Update {
@@ -264,24 +266,28 @@ fn read_page(browse: &Browse) -> Result<Page> {
     const SIZE: u32 = 24;
     let mut number = browse.number;
     loop {
-        let clipp_protocol::Page { mut clips, total } =
-            serde_json::from_value(request(&Command::Browse {
-                trashed: browse.view == TRASH,
-                offset: number.saturating_mul(SIZE),
-                limit: SIZE,
-                query: browse.query.clone(),
-                kind: if browse.view == SESSIONS {
-                    "session".into()
-                } else {
-                    match browse.kind_index {
-                        1 => "clip",
-                        2 => "session",
-                        _ => "",
-                    }
-                    .into()
-                },
-                oldest_first: browse.oldest_first,
-            })?)?;
+        let clipp_protocol::Page {
+            mut clips,
+            total,
+            mut games,
+        } = serde_json::from_value(request(&Command::Browse {
+            trashed: browse.view == TRASH,
+            offset: number.saturating_mul(SIZE),
+            limit: SIZE,
+            query: browse.query.clone(),
+            game: browse.game.clone(),
+            kind: if browse.view == SESSIONS {
+                "session".into()
+            } else {
+                match browse.kind_index {
+                    1 => "clip",
+                    2 => "session",
+                    _ => "",
+                }
+                .into()
+            },
+            oldest_first: browse.oldest_first,
+        })?)?;
         let last =
             (total.saturating_sub(1) / u64::from(SIZE)).min(u64::from(u32::MAX / SIZE)) as u32;
         if number > last {
@@ -289,11 +295,22 @@ fn read_page(browse: &Browse) -> Result<Page> {
             continue;
         }
         clips.truncate(SIZE as usize);
+        while !games.is_empty() && games.len().is_multiple_of(clipp_protocol::GAME_PAGE_SIZE) {
+            let more: Vec<String> = serde_json::from_value(request(&Command::GameNames {
+                trashed: browse.view == TRASH,
+                after: games.last().unwrap().clone(),
+            })?)?;
+            if more.is_empty() {
+                break;
+            }
+            games.extend(more);
+        }
         return Ok(Page {
             number,
             clips,
             has_next: number < last,
             total,
+            games,
         });
     }
 }

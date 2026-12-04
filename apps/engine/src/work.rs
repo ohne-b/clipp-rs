@@ -149,19 +149,23 @@ pub(crate) fn library_reader(reader: Library) -> Result<SyncSender<(Command, Rep
                         } if (1..=64).contains(&limit) => {
                             serde_json::to_value(reader.list(trashed, offset, limit)?)
                         }
+                        Command::GameNames { trashed, after } => {
+                            serde_json::to_value(reader.game_names(trashed, &after)?)
+                        }
                         Command::Browse {
                             trashed,
                             offset,
                             limit,
                             query,
                             kind,
+                            game,
                             oldest_first,
                         } => serde_json::to_value(reader.browse(
                             trashed,
                             offset,
                             limit,
                             &query,
-                            &kind,
+                            (&kind, &game),
                             oldest_first,
                         )?),
                         _ => return Err("Invalid library query".into()),

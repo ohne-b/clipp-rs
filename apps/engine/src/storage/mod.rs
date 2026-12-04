@@ -48,15 +48,21 @@ impl Library {
              CREATE INDEX IF NOT EXISTS clips_listing
              ON clips (trashed, ready, created_ms DESC, id DESC);",
         ))?;
-        let has_digest: bool = checked(db.query_row(
-            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('clips') WHERE name='source_sha256')",
-            [],
-            |row| row.get(0),
-        ))?;
-        if !has_digest {
-            checked(db.execute("ALTER TABLE clips ADD COLUMN source_sha256 BLOB", []))?;
+        for (name, definition) in [("source_sha256", "BLOB"), ("game", "TEXT")] {
+            let exists: bool = checked(db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM pragma_table_info('clips') WHERE name=?1)",
+                [name],
+                |row| row.get(0),
+            ))?;
+            if !exists {
+                checked(db.execute(
+                    &format!("ALTER TABLE clips ADD COLUMN {name} {definition}"),
+                    [],
+                ))?;
+            }
         }
         checked(db.execute(
+        checked(db.execute("CREATE INDEX IF NOT EXISTS clips_game ON clips (trashed, game, created_ms, id) WHERE ready=1 AND game IS NOT NULL", []))?;
             "CREATE UNIQUE INDEX IF NOT EXISTS clips_import_digest ON clips (source_sha256)
              WHERE source_sha256 IS NOT NULL",
             [],
@@ -153,8 +159,8 @@ impl Library {
         digest: Option<&[u8]>,
     ) -> Result<(), String> {
         checked(self.db.execute(
-            "INSERT INTO clips (id, title, filename, kind, duration_ms, created_ms, bytes, ready, source_sha256)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            "INSERT INTO clips (id, title, filename, kind, duration_ms, created_ms, bytes, ready, source_sha256, game)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             params![
                 clip.id,
                 clip.title,
@@ -168,6 +174,7 @@ impl Library {
             ],
         ))?;
         Ok(())
+                clip.game,
     }
 
     fn has_clip(&self, id: &str) -> Result<bool, String> {

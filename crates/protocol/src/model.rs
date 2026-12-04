@@ -9,6 +9,10 @@ pub struct Clip {
     pub title: String,
     pub path: PathBuf,
     pub thumbnail: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game_icon: Option<PathBuf>,
     #[serde(default)]
     pub trashed: bool,
     #[serde(default)]
@@ -22,7 +26,11 @@ pub struct Clip {
 pub struct Page {
     pub clips: Vec<Clip>,
     pub total: u64,
+    #[serde(default)]
+    pub games: Vec<String>,
 }
+
+pub const GAME_PAGE_SIZE: usize = 128;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Choice {
     pub id: String,
@@ -83,7 +91,13 @@ pub enum Command {
         limit: u32,
         query: String,
         kind: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        game: String,
         oldest_first: bool,
+    },
+    GameNames {
+        trashed: bool,
+        after: String,
     },
     Status,
     CheckForUpdates,

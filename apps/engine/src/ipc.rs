@@ -42,7 +42,10 @@ pub(crate) fn serve(reader: Library, events: SyncSender<Event>) -> Result<()> {
         if let Err(e) = clipp_protocol::serve(move |cmd, reply| {
             if matches!(
                 cmd,
-                Command::List { .. } | Command::Browse { .. } | Command::Detail { .. }
+                Command::List { .. }
+                    | Command::Browse { .. }
+                    | Command::Detail { .. }
+                    | Command::GameNames { .. }
             ) {
                 if let Err(
                     TrySendError::Full((_, reply)) | TrySendError::Disconnected((_, reply)),

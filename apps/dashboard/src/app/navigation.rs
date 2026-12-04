@@ -294,6 +294,7 @@ mod tests {
     fn history_preserves_direction_and_replaces_the_forward_path() {
         let mut history = History::new();
         let browse = Browse {
+            game: "Example".into(),
             view: SESSIONS,
             number: 2,
             kind_index: 1,

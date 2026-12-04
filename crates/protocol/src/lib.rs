@@ -3,7 +3,9 @@ mod pipe;
 mod settings;
 
 pub use installation::{installation_in_progress, installed_directory};
-pub use model::{Choice, Clip, Command, Page, Sources, Status, UpdatePhase, UpdateStatus};
+pub use model::{
+    Choice, Clip, Command, GAME_PAGE_SIZE, Page, Sources, Status, UpdatePhase, UpdateStatus,
+};
 pub use pipe::{request, scope, serve};
 pub use settings::Settings;
 
