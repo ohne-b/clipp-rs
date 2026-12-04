@@ -1,71 +1,10 @@
-use anyhow::{Context, bail};
+pub(crate) use clipp_protocol::media::{media_command, media_dir, supervise};
 use std::{
     io::{self, Read},
-    os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
-    path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
-    ptr, thread,
+    process::{Command, Stdio},
+    thread,
     time::{Duration, Instant},
 };
-use windows_sys::Win32::System::JobObjects::*;
-
-pub(crate) fn media_dir() -> anyhow::Result<PathBuf> {
-    let exe = std::env::current_exe()?;
-    let beside = exe.parent().unwrap().join("media");
-    if beside.join("ffmpeg.exe").is_file() {
-        return Ok(beside);
-    }
-    if let Some(target) = exe.parent().and_then(Path::parent)
-        && target.file_name().is_some_and(|s| s == "target")
-        && let Some(repo) = target.parent()
-    {
-        let dev = repo.join("tools/media");
-        if dev.join("ffmpeg.exe").is_file() {
-            return Ok(dev);
-        }
-    }
-    bail!("Install the media tools in the media directory beside the engine")
-}
-
-pub(crate) fn media_command(program: &Path) -> Command {
-    let mut command = Command::new(program);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
-    command
-}
-
-/// Closing the engine also closes its job handles and terminates its media workers.
-pub(crate) fn supervise(child: &mut Child) -> anyhow::Result<OwnedHandle> {
-    let result = (|| unsafe {
-        let raw = CreateJobObjectW(ptr::null(), ptr::null());
-        if raw.is_null() {
-            return Err(std::io::Error::last_os_error());
-        }
-        let job = OwnedHandle::from_raw_handle(raw);
-        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        if SetInformationJobObject(
-            raw,
-            JobObjectExtendedLimitInformation,
-            &limits as *const _ as _,
-            size_of_val(&limits) as u32,
-        ) == 0
-            || AssignProcessToJobObject(raw, child.as_raw_handle()) == 0
-        {
-            return Err(std::io::Error::last_os_error());
-        }
-        Ok(job)
-    })();
-    if result.is_err() {
-        let _ = child.kill();
-        let _ = child.wait();
-    }
-    result.context("Attaching media process to Windows job")
-}
 
 pub(crate) fn invoke(
     command: &mut Command,

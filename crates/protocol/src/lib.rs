@@ -1,4 +1,5 @@
 mod model;
+pub mod media;
 mod pipe;
 mod settings;
 
