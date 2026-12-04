@@ -212,7 +212,7 @@ pub fn worker(args: &[OsString]) -> Result<()> {
     );
     let codec = match a[1] {
         "nvenc" | "nvenc-nv12" => "h264_nvenc",
-        "amf" => "h264_amf",
+        "amf" | "amf-nv12" => "h264_amf",
         "qsv" => "h264_qsv",
         "software" => "libx264",
         _ => bail!("Unknown encoder"),
@@ -229,7 +229,7 @@ pub fn worker(args: &[OsString]) -> Result<()> {
     let graph = format!(
         "gfxcapture={}:max_framerate={capture_fps}:width={width}:height={height}:resize_mode=scale_aspect:premultiplied=1{}",
         a[0],
-        if matches!(a[1], "qsv" | "software" | "nvenc-nv12") {
+        if matches!(a[1], "qsv" | "software" | "nvenc-nv12" | "amf-nv12") {
             ",hwdownload,format=bgra,scale=threads=4:in_range=pc:out_range=tv:out_color_matrix=bt709,format=nv12"
         } else {
             ""
@@ -267,6 +267,7 @@ pub fn worker(args: &[OsString]) -> Result<()> {
         );
         thread::sleep(Duration::from_millis(5));
     };
+    eprintln!("source_ready=1");
     let codec = CString::new(codec)?;
     let mut writer = ptr::null_mut();
     api.check(unsafe {

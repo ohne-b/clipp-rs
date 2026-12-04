@@ -43,10 +43,14 @@ transparent edge and black aspect-ratio padding. During a one-minute NVIDIA
 session the worst channel error was 3, and 0.17% of steady-state frames repeated.
 The five-second replay had a maximum channel error of 2. Both exports preserved
 the edge and padding samples exactly. Color tests used a synthetic window and
-no audio. AMD, Intel and HDR output remain unverified.
+no audio. On the same PC, capture on NVIDIA and encoding on the integrated
+Radeon produced a 304-frame replay and 783-frame session at 1080p60. The worst
+channel error was 2 in both files. The session repeated 1.63% of frames.
+Intel Quick Sync and HDR remain unverified.
 
 ```powershell
 python scripts/verify-recording-quality.py --bin dist/clipp-rs --encoder nvenc --layered --seconds 60 --out target/colors-nvenc
+python scripts/verify-recording-quality.py --bin dist/clipp-rs --encoder amf --layered --out target/colors-amf
 python scripts/verify-recording-quality.py --bin dist/clipp-rs --encoder software --layered --out target/colors-software
 ```
 
@@ -266,6 +270,6 @@ For a cached build, use `.\scripts\build-release.ps1 -Offline`. The reference in
 
 ## Coverage limits
 
-The sustained resource workload used a generated window. The separate game measurement covers one classic title. Modern GPU-limited titles, exclusive fullscreen, HDR, multi-adapter capture, Intel Quick Sync and AMD AMF remain unmeasured. The capture-source and write-failure tests did not physically unplug a device, suspend Windows or fill the host volume. Microphone selection and encoding were exercised without a calibrated microphone-level or acoustic latency measurement. The sustained memory observations cover the recorded interval.
+The sustained resource workload used a generated window. The separate game measurement covers one classic title. Modern GPU-limited titles, exclusive fullscreen, HDR and Intel Quick Sync remain unmeasured. Multi-adapter and AMD testing covered the SDR color fixture above. The capture-source and write-failure tests did not physically unplug a device, suspend Windows or fill the host volume. Microphone selection and encoding were exercised without a calibrated microphone-level or acoustic latency measurement. The sustained memory observations cover the recorded interval.
 
 The reference investigation found per-game settings, selectable storage locations, and separate audio tracks. This release has global settings, a per-user local library, and one mixed stereo track. [Reference comparisons and remaining unknowns](reference/workflows.md)

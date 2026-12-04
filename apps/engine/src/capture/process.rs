@@ -52,6 +52,7 @@ impl StopClock {
 
 #[derive(Default)]
 pub(super) struct Progress {
+    source_ready: bool,
     pub frames: u64,
     pub dropped: u64,
     pub duplicated: u64,
@@ -102,6 +103,7 @@ impl Encoder {
             for line in reader.lines().map_while(Result::ok) {
                 let mut p = stats.lock().unwrap();
                 match line.split_once('=') {
+                    Some(("source_ready", "1")) => p.source_ready = true,
                     Some(("frame", v)) => p.frames = v.parse().unwrap_or(p.frames),
                     Some(("drop_frames", v)) => p.dropped = v.parse().unwrap_or(p.dropped),
                     Some(("dup_frames", v)) => p.duplicated = v.parse().unwrap_or(p.duplicated),
@@ -148,6 +150,12 @@ impl Encoder {
                 return Ok(encoder);
             }
             thread::sleep(Duration::from_millis(25));
+        }
+        if encoder.progress.lock().unwrap().source_ready {
+            bail!(
+                "Encoder produced no video frames within five seconds. {}",
+                encoder.message()
+            );
         }
         bail!(
             "No frames from selected capture target within five seconds. {}",

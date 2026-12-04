@@ -117,8 +117,9 @@ impl Capture {
         );
         let selected = [settings.encoder.as_str()];
         let candidates: &[&str] = match settings.encoder.as_str() {
-            "auto" => &["nvenc", "nvenc-nv12", "amf", "qsv", "software"],
+            "auto" => &["nvenc", "nvenc-nv12", "amf", "amf-nv12", "qsv", "software"],
             "nvenc" => &["nvenc", "nvenc-nv12"],
+            "amf" => &["amf", "amf-nv12"],
             _ => &selected,
         };
         let mut failures = Vec::new();

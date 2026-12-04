@@ -151,13 +151,14 @@ def verify(args):
             report[kind] = measure(tools, path, fps, bool(endpoint), args.layered)
         (args.out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
         print(json.dumps(report, indent=2))
-        for result in (report["clip"], report["session"]):
+        for kind, seconds in (("clip", 5), ("session", args.seconds + 1)):
+            result = report[kind]
+            assert abs(result["frames"] / fps - seconds) <= 1.1, result
             assert result["max_swatch_channel_error"] <= 8, result
             if args.layered:
                 assert result["max_edge_channel_error"] <= 8 and result["max_padding_channel_error"] <= 8, result
             color = result["color"]
-            if capture["encoder"] in ("nvenc", "software", "qsv"):
-                assert color.get("color_space") == "bt709", color
+            assert color.get("color_space") == "bt709", color
             assert (color.get("color_range"), color.get("color_primaries"), color.get("color_transfer")) == (
                 "tv", "bt709", "iec61966-2-1"), color
             assert result["repeat_percent"] < 5 and result["largest_source_step_ms"] < 150, result

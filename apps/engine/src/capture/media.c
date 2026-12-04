@@ -31,6 +31,7 @@ typedef struct {
   AVStream *vstream, *astream;
   AVPacket *packet;
   AVFrame *audio_frame;
+  AVBufferRef *readback_pool;
   ID3D11VideoProcessorEnumerator *enumerator;
   ID3D11VideoProcessor *processor;
   ID3D11VideoContext1 *video_context;
@@ -86,6 +87,7 @@ static int stream_for(Writer *w, AVCodecContext *encoder, AVStream **stream) {
 }
 
 static void close_converter(Writer *w) {
+  av_buffer_unref(&w->readback_pool);
   if (w->processor)
     ID3D11VideoProcessor_Release(w->processor);
   if (w->enumerator)
@@ -95,7 +97,8 @@ static void close_converter(Writer *w) {
 }
 
 static int convert_nv12(Writer *w, const AVFrame *src, AVFrame *dst) {
-  TRY(av_hwframe_get_buffer(w->video->hw_frames_ctx, dst, 0));
+  TRY(av_hwframe_get_buffer(
+      w->readback_pool ? w->readback_pool : w->video->hw_frames_ctx, dst, 0));
   AVHWFramesContext *pool = (AVHWFramesContext *)dst->hw_frames_ctx->data;
   AVD3D11VADeviceContext *gpu = pool->device_ctx->hwctx;
   D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC in_desc = {
@@ -136,7 +139,23 @@ static int convert_nv12(Writer *w, const AVFrame *src, AVFrame *dst) {
   return 0;
 }
 
-static int open_converter(Writer *w, const AVFrame *src, int fps) {
+static UINT capture_vendor(ID3D11Device *device) {
+  IDXGIDevice *dxgi = NULL;
+  IDXGIAdapter *adapter = NULL;
+  DXGI_ADAPTER_DESC desc = {0};
+  if (SUCCEEDED(ID3D11Device_QueryInterface(device, &IID_IDXGIDevice,
+                                            (void **)&dxgi))) {
+    if (SUCCEEDED(IDXGIDevice_GetAdapter(dxgi, &adapter))) {
+      IDXGIAdapter_GetDesc(adapter, &desc);
+      IDXGIAdapter_Release(adapter);
+    }
+    IDXGIDevice_Release(dxgi);
+  }
+  return desc.VendorId;
+}
+
+static int open_converter(Writer *w, const AVFrame *src, int fps,
+                          UINT encoder_vendor) {
   AVHWFramesContext *capture = (AVHWFramesContext *)src->hw_frames_ctx->data;
   AVD3D11VADeviceContext *gpu = capture->device_ctx->hwctx;
   if (!gpu->video_device || !gpu->video_context)
@@ -199,6 +218,13 @@ static int open_converter(Writer *w, const AVFrame *src, int fps) {
     return AVERROR(ENOMEM);
   int result = convert_nv12(w, src, test);
   av_frame_free(&test);
+  if (result >= 0 && capture_vendor(gpu->device) != encoder_vendor) {
+    // Send only selected NV12 frames across adapters; keep capture on the
+    // presenting GPU.
+    w->readback_pool = w->video->hw_frames_ctx;
+    w->video->hw_frames_ctx = NULL;
+    w->video->pix_fmt = AV_PIX_FMT_NV12;
+  }
   return result;
 }
 
@@ -219,10 +245,10 @@ API int media_writer(AVFrame *sample, const char *name, int fps, int kbps,
   v->width = sample->width;
   v->height = sample->height;
   v->pix_fmt = sample->format;
-  // NVENC's BGRA input uses BT.601. Use BT.709 NV12 for consistent Windows HD
-  // playback.
-  if (!strcmp(name, "h264_nvenc") && sample->format == AV_PIX_FMT_D3D11) {
-    int result = open_converter(w, sample, fps);
+  // Give hardware encoders BT.709 NV12 for consistent Windows HD playback.
+  if (sample->format == AV_PIX_FMT_D3D11) {
+    int result = open_converter(w, sample, fps,
+                                !strcmp(name, "h264_amf") ? 0x1002 : 0x10de);
     if (result < 0) {
       av_log(NULL, AV_LOG_WARNING, "D3D11 BT.709 conversion unavailable: %s\n",
              av_err2str(result));
@@ -234,9 +260,6 @@ API int media_writer(AVFrame *sample, const char *name, int fps, int kbps,
       return result;
     }
   }
-  if (!v->hw_frames_ctx && sample->hw_frames_ctx &&
-      !(v->hw_frames_ctx = av_buffer_ref(sample->hw_frames_ctx)))
-    return AVERROR(ENOMEM);
   v->bit_rate = v->rc_max_rate = v->rc_buffer_size = kbps * 1000;
   v->gop_size = fps;
   v->max_b_frames = 0;
@@ -260,6 +283,7 @@ API int media_writer(AVFrame *sample, const char *name, int fps, int kbps,
   } else if (!strcmp(name, "h264_amf")) {
     av_dict_set(&opts, "quality", "speed", 0);
     av_dict_set(&opts, "usage", "lowlatency", 0);
+    av_dict_set(&opts, "forced_idr", "1", 0);
   }
   TRY(avcodec_open2(v, codec, &opts));
   av_dict_free(&opts);
@@ -319,6 +343,14 @@ API int media_video(Writer *w, AVFrame *sample, int64_t index) {
     return AVERROR(ENOMEM);
   if (w->processor) {
     int result = convert_nv12(w, sample, f);
+    if (result >= 0 && w->readback_pool) {
+      AVFrame *host = av_frame_alloc();
+      result = host ? av_hwframe_transfer_data(host, f, 0) : AVERROR(ENOMEM);
+      if (result >= 0)
+        result = av_frame_copy_props(host, f);
+      av_frame_free(&f);
+      f = host;
+    }
     if (result < 0) {
       av_frame_free(&f);
       return result;
