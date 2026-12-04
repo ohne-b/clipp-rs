@@ -11,6 +11,7 @@ from names or settings. The original files were inspected in place, read-only.
 | Electron dashboard | [Recorder messages, library database and playback](desktop.md) |
 | Recorder process | [Rolling capture, session recording and media output](recorder.md) |
 | Local workflows | [Settings, input, audio, import, export and deletion](workflows.md) |
+| Settings inventory | [All 25 sidebar destinations, local equivalents and remaining gaps](settings-inventory.md) |
 | Library and session details | [Renderer controls, recorder call edges and unresolved behavior](library-and-sessions.md) |
 
 To repeat the static inspection, run `.\scripts\review-reference.ps1 -Sample <folder>`
