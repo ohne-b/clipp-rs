@@ -1,0 +1,235 @@
+{
+  "scope": "verify-21bc9d0480f9",
+  "dashboard_sha256": "c992b12bdb32dc2a65cc02772fa612a45090a78cc64053003a37842ba2780b64",
+  "engine_sha256": "cda286ce08cd6aa9fe4b6e94316678429ee72e0cf673ff5f0f695f211a54d5f5",
+  "desktop": "Private Win32 desktop (never activated)",
+  "checks": [
+    "Three imported fixture clips and Library toolbar",
+    "48px caption client hit zones, 32px item boxes at 910px, draggable blank, source and Back/Forward actions",
+    "Library sidebar collapses from 180 to 56 logical pixels and re-expands",
+    "Replay and session filters work and All types restores all three existing clips",
+    "Caption Search from Settings and playback, pointer and keyboard clear with focus restored, and Reset filters preserving sort order and the active library view",
+    "Sessions, Trash and return to All clips",
+    "Compact Settings groups with all eight accessible capture controls",
+    "Recorded, cancelled, saved, cleared and reset a shortcut with every unrelated recorder setting preserved",
+    "Library rail returns to populated Library",
+    "Missing clip, decoder failure on retry, restored playback and native cleanup on navigation",
+    "UI Automation invoked Mute and Unmute",
+    "Space and Enter each toggle the focused Mute action only once while held",
+    "Clicking the video plays and pauses through the dashboard",
+    "Pointer seek, Home and two consecutive five-second keyboard seeks",
+    "Player transport clears the native video at normal and minimum sizes",
+    "Fullscreen retains the video surface and restores normal placement on Escape and maximized placement on button exit"
+  ],
+  "images": [
+    {
+      "file": "library.png",
+      "width": 1186,
+      "height": 799,
+      "print_flags": 3
+    },
+    {
+      "file": "library-minimum.png",
+      "width": 910,
+      "height": 799,
+      "print_flags": 3
+    },
+    {
+      "file": "type-filter.png",
+      "width": 1186,
+      "height": 799,
+      "print_flags": 3
+    },
+    {
+      "file": "search-no-matches.png",
+      "width": 1186,
+      "height": 799,
+      "print_flags": 3
+    },
+    {
+      "file": "settings.png",
+      "width": 1186,
+      "height": 799,
+      "print_flags": 3
+    },
+    {
+      "file": "shortcuts.png",
+      "width": 1186,
+      "height": 799,
+      "print_flags": 3
+    },
+    {
+      "file": "player.png",
+      "width": 1186,
+      "height": 799,
+      "print_flags": 3
+    },
+    {
+      "file": "player-minimum.png",
+      "width": 910,
+      "height": 640,
+      "print_flags": 3
+    }
+  ],
+  "fixtures": [
+    {
+      "title": "Crude Processing Center",
+      "sha256": "622fc20dfc6422dc284495f4400f7692ec9e01caa0ce51ddf42d65aed5fb8177"
+    },
+    {
+      "title": "Deadly Outlands",
+      "sha256": "18dd8a419fdd7fedec5ce085a24b6b50e6dcd167440542b7d5d81abd84e8c39b"
+    },
+    {
+      "title": "Remanasu",
+      "sha256": "c89e971ab9601478a0208353411d4ed09bcb92a210fc2289f5ccd4a202f6ca40"
+    }
+  ],
+  "private_engine": {
+    "pid": 25808,
+    "tray_window_on_private_desktop": true,
+    "tray_registration_receiver": "Hidden QA fixture",
+    "hotkeys": {
+      "save_hotkey": "Ctrl+Alt+F20",
+      "session_hotkey": "Ctrl+Alt+F21",
+      "bookmark_hotkey": "Ctrl+Alt+F22"
+    }
+  },
+  "caption": {
+    "controls": {
+      "Go back": {
+        "hit": "HTCLIENT",
+        "enabled": false,
+        "client_y": [
+          8,
+          40
+        ]
+      },
+      "Go forward": {
+        "hit": "HTCLIENT",
+        "enabled": false,
+        "client_y": [
+          8,
+          40
+        ]
+      },
+      "Capture source": {
+        "hit": "HTCLIENT",
+        "enabled": true,
+        "client_y": [
+          8,
+          40
+        ]
+      },
+      "Save clip": {
+        "hit": "HTCLIENT",
+        "enabled": false,
+        "client_y": [
+          8,
+          40
+        ]
+      },
+      "Record session": {
+        "hit": "HTCLIENT",
+        "enabled": true,
+        "client_y": [
+          8,
+          40
+        ]
+      },
+      "Start buffer": {
+        "hit": "HTCLIENT",
+        "enabled": true,
+        "client_y": [
+          8,
+          40
+        ]
+      },
+      "Search library": {
+        "hit": "HTCLIENT",
+        "enabled": true,
+        "client_y": [
+          8,
+          40
+        ]
+      }
+    },
+    "minimum_width_controls": {
+      "Go back": {
+        "hit": "HTCLIENT",
+        "enabled": false,
+        "client_y": [
+          8,
+          40
+        ]
+      },
+      "Go forward": {
+        "hit": "HTCLIENT",
+        "enabled": false,
+        "client_y": [
+          8,
+          40
+        ]
+      },
+      "Capture source": {
+        "hit": "HTCLIENT",
+        "enabled": true,
+        "client_y": [
+          8,
+          40
+        ]
+      },
+      "Save clip": {
+        "hit": "HTCLIENT",
+        "enabled": false,
+        "client_y": [
+          8,
+          40
+        ]
+      },
+      "Record session": {
+        "hit": "HTCLIENT",
+        "enabled": true,
+        "client_y": [
+          8,
+          40
+        ]
+      },
+      "Start buffer": {
+        "hit": "HTCLIENT",
+        "enabled": true,
+        "client_y": [
+          8,
+          40
+        ]
+      },
+      "Search library": {
+        "hit": "HTCLIENT",
+        "enabled": true,
+        "client_y": [
+          8,
+          40
+        ]
+      }
+    },
+    "blank_hit": "HTCAPTION",
+    "capture_left_idle": true
+  },
+  "keyboard_repeat": [
+    {
+      "key": "Space",
+      "repeat_messages": 7,
+      "toggles_during_hold": 1,
+      "fresh_press_toggled_back": true
+    },
+    {
+      "key": "Enter",
+      "repeat_messages": 7,
+      "toggles_during_hold": 1,
+      "fresh_press_toggled_back": true
+    }
+  ],
+  "dashboard_exit_code": 0,
+  "engine_exit_code": 0,
+  "passed": true
+}

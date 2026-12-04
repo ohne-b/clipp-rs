@@ -126,6 +126,22 @@ rest. Active capture uses a separate encoder worker, measured below.
 
 ## Dashboard checks
 
+The clip player passed the private Windows desktop suite with three local MP4s.
+Clicking the picture paused and resumed playback. Two rapid Right presses
+advanced two five-second steps, clamped to the clip end. Shrinking a paused
+window from 1186 × 799 to 910 × 640 kept all controls below the video and the
+exposed toolbar repainted. After the fixture file went missing, Retry reported a
+decoder error for an invalid replacement and played the clip once the original
+file was restored. [Player test report](../evidence/dashboard/player.json)
+
+A session fixture jumped to its selected bookmark at 6 seconds. Portrait (9:16)
+and widescreen (16:9) clips retained their proportions at both window sizes. On
+one 1920 × 1080 monitor, fullscreen kept the same native video surface and the
+playback clock advanced. Esc from the focused mute button restored the normal
+window. The fullscreen button restored the maximized window. Closing the
+dashboard from fullscreen left the recorder running with the same PID.
+[Fullscreen measurements](../evidence/dashboard/fullscreen.json) · [Session bookmarks](images/playback-bookmarks.png)
+
 The Crosshair RS–style dashboard passed 11 checks on a private Windows desktop.
 The suite exercised the title bar at the 910-pixel minimum width, the library
 filter and search, shortcut editing, playback and clean exit. All 39 release
