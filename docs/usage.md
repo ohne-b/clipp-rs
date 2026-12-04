@@ -65,7 +65,8 @@ stopping a session and taking a screenshot each need their own shortcut.
 
 The recorder looks for game information on this PC. When recording a window,
 it checks that window's executable. For a display, it checks the foreground
-window on that display. It reads supported Steam, GOG and Epic installation
+window there, or the top visible application if another display has focus.
+It reads supported Steam, GOG and Epic installation
 metadata and recognizes some standalone Unity, Unreal and Godot builds.
 
 For a game it misses, choose **Settings → Capture → Add custom game**, select
