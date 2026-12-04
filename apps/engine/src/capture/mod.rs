@@ -449,12 +449,9 @@ impl Capture {
         Ok(())
     }
 
-    pub fn invalidate_games(&mut self) {
-        self.detector.invalidate();
-    }
-
     pub fn status_for_target(&mut self, target: &str) -> Value {
         let mut status = self.status();
+        status["game_detection"] = true.into();
         let selector = self
             .run
             .as_ref()

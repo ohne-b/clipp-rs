@@ -1,8 +1,10 @@
 mod icon;
+mod registration;
 mod steam;
 pub(super) mod tracking;
 
 pub(crate) use icon::icon_path;
+pub(crate) use registration::register;
 use serde::Deserialize;
 use std::{
     collections::HashMap,
@@ -289,13 +291,12 @@ mod tests {
         .unwrap();
         assert_eq!(recognize(root, &exe).as_deref(), Some("Sky Pilot"));
         assert!(recognize(root, &root.join("Browser.exe")).is_none());
-        let custom = HashMap::from([(exe.to_str().unwrap(), "My Pilot")]);
-        fs::write(
-            root.join("custom-games.json"),
-            serde_json::to_vec(&custom).unwrap(),
-        )
-        .unwrap();
+        register(root, &exe, "My Pilot").unwrap();
         assert_eq!(recognize(root, &exe).as_deref(), Some("My Pilot"));
+        let config = root.join("custom-games.json");
+        fs::write(&config, b"broken json").unwrap();
+        assert!(register(root, &exe, "New name").is_err());
+        assert_eq!(fs::read(config).unwrap(), b"broken json");
         assert!(recognize(root, Path::new(r"\\server\games\Pilot.exe")).is_none());
     }
 }

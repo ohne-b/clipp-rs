@@ -17,6 +17,7 @@ pub(in crate::capture) struct Detector {
     root: PathBuf,
     lookup: Option<Lookup>,
     discard_lookup: bool,
+    revision: u64,
     cache: VecDeque<(PathBuf, Instant, Option<Game>)>,
     sample: Option<(String, Instant, Option<PathBuf>)>,
 }
@@ -27,12 +28,13 @@ impl Detector {
             root,
             lookup: None,
             discard_lookup: false,
+            revision: 0,
             cache: VecDeque::new(),
             sample: None,
         }
     }
 
-    pub fn invalidate(&mut self) {
+    fn invalidate(&mut self) {
         self.cache.clear();
         self.sample = None;
         // A result started before the registration must never repopulate the cache.
@@ -40,6 +42,11 @@ impl Detector {
     }
 
     pub fn sample(&mut self, selector: &str) -> Option<PathBuf> {
+        let revision = super::registration::REVISION.load(std::sync::atomic::Ordering::Acquire);
+        if self.revision != revision {
+            self.invalidate();
+            self.revision = revision;
+        }
         if self
             .lookup
             .as_ref()

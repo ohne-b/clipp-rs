@@ -103,6 +103,10 @@ pub enum Command {
         trashed: bool,
         after: String,
     },
+    RegisterGame {
+        path: PathBuf,
+        name: String,
+    },
     Status,
     CheckForUpdates,
     SetUpdateChannel {
