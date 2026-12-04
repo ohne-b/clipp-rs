@@ -56,14 +56,12 @@ unseen. The original client stayed closed throughout this pass.
 
 ## Other entry points and evidence
 
-Settings search indexes sections and rows. The footer exposes client and
-recorder versions and release channel selection. The title bar exposes quick
-capture controls. Library sorting, filtering, storage management and player
-controls also live outside Settings. The storage modal leads to PC Storage.
-The developer SQLite inspector lists setting keys, sources, current values and
-defaults. Reset has its own confirmation. The player bundle includes speed,
-quality, volume and fullscreen controls alongside sharing. Its reuse by
-embedded players leaves the exact desktop playback menu unseen.
+| Entry point | Verified surface and local comparison |
+| --- | --- |
+| Settings search, footer and Help | Search indexes sections and rows. The footer shows client/recorder versions and release channels. `renderer-HelpPage.js` offers release notes, early-access changes, log collection/submission and café configuration. clipp-rs has version and update controls. Sending logs and remotely managed venue settings fall outside offline recording. |
+| Title bar and Library | Quick capture and hotkey management lead back to the recording controls. `renderer-LibraryBar.js` includes date and file-size sorting and filters for games, local files, imports and sessions without bookmarks alongside people, hashtags and upload state. clipp-rs supports local search, date ordering, game/type filters, Sessions, Screenshots and Trash. File-size sort and unbookmarked-session filters are gaps. |
+| Storage and diagnostics dialogs | The storage modal shows a usage breakdown and leads to PC Storage. The developer SQLite inspector lists keys, sources, values and defaults. Reset has its own confirmation. clipp-rs can restore shortcut defaults. |
+| Playback | `renderer-MedalPlayerSettings.js` includes speed, quality, volume and fullscreen controls alongside sharing. The local player supports seeking, bookmarks, mute and fullscreen. The Medal bundle also serves embedded players, so the exact desktop playback menu remains unseen. |
 
 The archive SHA-256 was
 `780925edacd4b054de201d1aab75c9232d1edb428d8b2dc920fb46df5b81c45b`.
