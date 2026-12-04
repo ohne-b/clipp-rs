@@ -402,6 +402,46 @@ def hold_keys(desktop, hwnd, report):
         tests.append(dict(key=name, repeat_messages=7, toggles_during_hold=1, fresh_press_toggled_back=True))
 
 
+def test_playback_recovery(lab, desktop, hwnd, clip, report):
+    path = Path(clip["path"]).resolve()
+    assert path.is_relative_to(lab.root.resolve()), path
+    saved = path.with_suffix(".before-retry")
+    retry = "Retry playback"
+
+    def surface():
+        return u.FindWindowExW(hwnd, None, "Static", "Clip playback")
+
+    def clock():
+        return u.GetPropW(hwnd, "ClippRS.PlaybackMilliseconds")
+
+    path.rename(saved)
+    try:
+        inspect(desktop, hwnd, clip["title"])
+        rows = wait_names(desktop, hwnd, retry, "Play", "Mute", "Playback position")
+        assert any("missing or inaccessible" in row["name"] for row in rows)
+        assert not any(row["enabled"] and row["name"] in ("Play", "Mute", "Playback position") for row in rows)
+        assert not surface() and not clock()
+
+        with path.open("xb") as corrupt:
+            corrupt.write(b"invalid video")
+        inspect(desktop, hwnd, retry)
+        wait(lambda: any("Windows could not play" in row["name"] for row in inspect(desktop, hwnd)))
+        assert not surface() and not clock()
+    finally:
+        saved.replace(path)
+
+    inspect(desktop, hwnd, retry)
+    wait(clock)
+    assert u.IsWindowVisible(surface())
+    rows = wait_names(desktop, hwnd, "Mute", "Playback position")
+    assert retry not in {row["name"] for row in rows}
+    assert all(row["enabled"] for row in rows if row["name"] in ("Mute", "Playback position"))
+    inspect(desktop, hwnd, "Library")
+    wait_names(desktop, hwnd, clip["title"], "All clips")
+    assert not surface() and not clock()
+    report["checks"].append("Missing clip, decoder failure on retry, restored playback and native cleanup on navigation")
+
+
 def test_shortcuts(lab, desktop, hwnd, report, function_key=13):
     original = lab.cmd("status")["settings"]
     record = "Add a bookmark shortcut"
@@ -523,6 +563,7 @@ def exercise(lab, launch_on, tray_receiver, report, out, fixtures):
         inspect(launch_on, hwnd, "Library")
         wait_names(launch_on, hwnd, *titles, "GitHub repository")
         report["checks"].append("Library rail returns to populated Library")
+        test_playback_recovery(lab, launch_on, hwnd, play_clip, report)
 
         try:
             inspect(launch_on, hwnd, play_clip["title"])
