@@ -22,6 +22,8 @@ u.GetWindowRect.argtypes = [w.HWND, c.POINTER(w.RECT)]
 u.SetWindowPos.argtypes = [w.HWND, w.HWND, c.c_int, c.c_int, c.c_int, c.c_int, w.UINT]
 u.ScreenToClient.argtypes = [w.HWND, c.POINTER(w.POINT)]
 u.ClientToScreen.argtypes = [w.HWND, c.POINTER(w.POINT)]
+u.ChildWindowFromPointEx.argtypes = [w.HWND, w.POINT, w.UINT]
+u.ChildWindowFromPointEx.restype = w.HWND
 u.GetDpiForWindow.argtypes = [w.HWND]
 u.GetDC.argtypes = [w.HWND]
 u.GetDC.restype = w.HDC
@@ -412,6 +414,18 @@ def test_player_transport(desktop, hwnd, clip, report, out):
     if any(row["name"] == "Pause" for row in rows):
         inspect(desktop, hwnd, "Pause")
     wait_names(desktop, hwnd, "Play")
+    surface = u.FindWindowExW(hwnd, None, "Static", "Clip playback")
+    video = w.RECT()
+    assert surface and u.GetWindowRect(surface, c.byref(video))
+    center = w.POINT((video.left + video.right) // 2, (video.top + video.bottom) // 2)
+    assert u.ScreenToClient(hwnd, c.byref(center))
+    assert u.ChildWindowFromPointEx(hwnd, center, 0x3) == hwnd  # Skip invisible and disabled children.
+    picture = (video.left, video.top, video.right, video.bottom)
+    click_bounds(hwnd, picture)
+    wait_names(desktop, hwnd, "Pause")
+    click_bounds(hwnd, picture)
+    wait_names(desktop, hwnd, "Play")
+    report["checks"].append("Clicking the video plays and pauses through the dashboard")
     notify_focus(hwnd)
     posted_click(desktop, hwnd, "Playback position", ".Slider")
     clock = lambda: u.GetPropW(hwnd, "ClippRS.PlaybackMilliseconds") or 0

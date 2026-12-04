@@ -62,6 +62,7 @@ it or choose **Delete permanently** to remove the library copy.
 
 ## Playback
 
+Click the picture or the play button to pause and resume.
 Click the seek bar to jump, or drag and release it to go to a particular time.
 With the seek bar focused, Left and Right move five seconds, Home returns to
 the start and End jumps to the end. Use the speaker button to mute the clip.

@@ -23,7 +23,7 @@ use windows::Win32::{
         WindowsAndMessaging::{
             CreateWindowExW, DestroyWindow, GWL_STYLE, GetWindowLongPtrW, HWND_TOP, RemovePropW,
             SW_SHOWNA, SWP_NOACTIVATE, SWP_NOZORDER, SetPropW, SetWindowLongPtrW, SetWindowPos,
-            ShowWindow, WINDOW_EX_STYLE, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS,
+            ShowWindow, WINDOW_EX_STYLE, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_DISABLED,
         },
     },
 };
@@ -104,7 +104,8 @@ impl Player {
                 WINDOW_EX_STYLE::default(),
                 w!("Static"),
                 w!("Clip playback"),
-                WS_CHILD | WS_CLIPSIBLINGS,
+                // Let the dashboard handle clicks on the picture while this child renders video.
+                WS_CHILD | WS_CLIPSIBLINGS | WS_DISABLED,
                 0,
                 0,
                 1,

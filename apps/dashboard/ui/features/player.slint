@@ -62,6 +62,10 @@ export component Player inherits FocusScope {
     stage := Rectangle {
         x: root.inset; y: root.video-top; width: root.video-width; height: root.video-height;
         background: #0c0c0d;
+        if Store.playback-ready: TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.focus(); root.play-toggle(); }
+        }
         if Store.selected-has-thumbnail && Store.playback-error == "" && !Store.playback-ready: Image {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
             source: Store.selected-thumbnail; image-fit: contain; opacity: 0.4;
