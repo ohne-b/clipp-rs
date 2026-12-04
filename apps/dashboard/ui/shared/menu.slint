@@ -1,0 +1,73 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "tokens.slint";
+
+export component MenuPanel inherits Rectangle {
+    in property <[string]> model;
+    in property <int> current-index;
+    in property <length> row-height;
+    callback chosen(int);
+    callback dismissed;
+
+    private property <int> highlighted: clamp(root.current-index, 0, root.model.length - 1);
+    background: Theme.surface;
+    border-radius: Theme.group-radius;
+    border-width: 1px;
+    border-color: Theme.line;
+    forward-focus: keys;
+
+    keys := FocusScope {
+        focus-on-click: false;
+        changed has-focus => { if !self.has-focus { root.dismissed(); } }
+        key-pressed(event) => {
+            if event.text == Key.Escape || event.text == Key.Tab || event.text == Key.Backtab {
+                root.dismissed();
+                return event.text == Key.Escape ? accept : reject;
+            }
+            if event.text == Key.Return || event.text == Key.Space {
+                if !event.repeat { root.chosen(root.highlighted); }
+                return accept;
+            }
+            if event.text == Key.DownArrow || event.text == Key.UpArrow {
+                root.highlight(clamp(root.highlighted + (event.text == Key.DownArrow ? 1 : -1), 0, root.model.length - 1));
+                return accept;
+            }
+            if event.text == Key.Home || event.text == Key.End {
+                root.highlight(event.text == Key.Home ? 0 : root.model.length - 1);
+                return accept;
+            }
+            return reject;
+        }
+
+        list := ListView {
+            x: 4px; y: 4px; width: parent.width - 8px; height: parent.height - 8px;
+            horizontal-scrollbar-policy: always-off;
+            content-y: min(0px, self.height - (clamp(root.current-index, 0, root.model.length - 1) + 1) * root.row-height);
+            accessible-item-count: root.model.length;
+
+            for value[index] in root.model: Rectangle {
+                height: root.row-height;
+                border-radius: Theme.radius;
+                background: mouse.has-hover ? Theme.hover : index == root.highlighted ? Theme.raised : transparent;
+                accessible-role: list-item;
+                accessible-label: value;
+                accessible-item-selectable: true;
+                accessible-item-selected: index == root.current-index;
+                accessible-item-index: index;
+                accessible-action-default => { root.chosen(index); }
+
+                Text {
+                    x: 10px; width: parent.width - 20px; height: parent.height;
+                    text: value; color: Theme.ink; font-size: 12px; font-weight: 500;
+                    vertical-alignment: center; overflow: elide;
+                    accessible-role: none;
+                }
+                mouse := TouchArea { mouse-cursor: pointer; clicked => { root.chosen(index); } }
+            }
+        }
+    }
+
+    function highlight(index: int) {
+        root.highlighted = index;
+        list.content-y = clamp(list.content-y, -index * root.row-height, min(0px, list.height - (index + 1) * root.row-height));
+    }
+}

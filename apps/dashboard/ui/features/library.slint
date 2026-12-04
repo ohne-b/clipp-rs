@@ -1,4 +1,5 @@
-import { ComboBox, LineEdit, ListView } from "std-widgets.slint";
+import { LineEdit, ListView } from "std-widgets.slint";
+import { DropDown } from "../shared/dropdown.slint";
 import { Theme } from "../shared/tokens.slint";
 import { Action } from "../shared/controls.slint";
 import { ClipCard, Store } from "../shared/models.slint";
@@ -164,7 +165,7 @@ export component Library inherits Rectangle {
         HorizontalLayout {
             x: 0px; y: 9px; width: parent.width; height: 32px;
             padding-left: 16px; padding-right: 16px; spacing: 8px;
-            if Store.page != 1: ComboBox {
+            if Store.page != 1: DropDown {
                 width: 108px; height: 32px;
                 model: ["All types", "Replays", "Sessions"]; current-index <=> Store.kind-index;
                 accessible-label: "Filter clip type"; selected => { root.browse-current(); }
@@ -174,7 +175,7 @@ export component Library inherits Rectangle {
                 text: Store.clip-count; color: Theme.soft; font-size: 12px; font-weight: 550;
                 vertical-alignment: center;
             }
-            ComboBox {
+            DropDown {
                 width: 130px; height: 32px;
                 model: ["Newest first", "Oldest first"];
                 current-index <=> Store.sort-index;

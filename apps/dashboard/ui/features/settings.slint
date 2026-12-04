@@ -1,4 +1,5 @@
-import { ComboBox, LineEdit, ProgressIndicator, ScrollView, Switch } from "std-widgets.slint";
+import { LineEdit, ProgressIndicator, ScrollView, Switch } from "std-widgets.slint";
+import { DropDown } from "../shared/dropdown.slint";
 import { Theme } from "../shared/tokens.slint";
 import { Action } from "../shared/controls.slint";
 import { SettingsSection, Store, UpdateAction } from "../shared/models.slint";
@@ -49,18 +50,18 @@ export component Settings inherits ScrollView {
         alignment: start;
         if root.capture: GroupLabel { text: "Sources"; }
         if root.capture: SettingsGroup {
-            SettingRow { label: "Capture target"; ComboBox { model: Store.target-options; current-index <=> Store.target-index; accessible-label: "Capture target"; } }
-            SettingRow { label: "System audio"; ComboBox { model: Store.system-options; current-index <=> Store.system-index; accessible-label: "System audio"; } }
-            SettingRow { label: "Microphone"; last: true; ComboBox { model: Store.mic-options; current-index <=> Store.mic-index; accessible-label: "Microphone"; } }
+            SettingRow { label: "Capture target"; DropDown { model: Store.target-options; current-index <=> Store.target-index; accessible-label: "Capture target"; } }
+            SettingRow { label: "System audio"; DropDown { model: Store.system-options; current-index <=> Store.system-index; accessible-label: "System audio"; } }
+            SettingRow { label: "Microphone"; last: true; DropDown { model: Store.mic-options; current-index <=> Store.mic-index; accessible-label: "Microphone"; } }
         }
         if root.capture: Rectangle { height: 6px; }
         if root.capture: GroupLabel { text: "Video and replay"; }
         if root.capture: SettingsGroup {
-            SettingRow { label: "Resolution"; ComboBox { model: Store.size-options; current-index <=> Store.size-index; accessible-label: "Resolution"; } }
-            SettingRow { label: "Frame rate"; ComboBox { model: Store.fps-options; current-index <=> Store.fps-index; accessible-label: "Frame rate"; } }
-            SettingRow { label: "Encoder"; ComboBox { model: ["Automatic", "Software", "NVIDIA NVENC", "Intel Quick Sync", "AMD AMF"]; current-index <=> Store.encoder-index; accessible-label: "Encoder"; } }
-            SettingRow { label: "Video bitrate"; ComboBox { model: Store.quality-options; current-index <=> Store.quality-index; accessible-label: "Video bitrate"; } }
-            SettingRow { label: "Replay buffer"; last: true; ComboBox { model: Store.buffer-options; current-index <=> Store.buffer-index; accessible-label: "Replay buffer"; } }
+            SettingRow { label: "Resolution"; DropDown { model: Store.size-options; current-index <=> Store.size-index; accessible-label: "Resolution"; } }
+            SettingRow { label: "Frame rate"; DropDown { model: Store.fps-options; current-index <=> Store.fps-index; accessible-label: "Frame rate"; } }
+            SettingRow { label: "Encoder"; DropDown { model: ["Automatic", "Software", "NVIDIA NVENC", "Intel Quick Sync", "AMD AMF"]; current-index <=> Store.encoder-index; accessible-label: "Encoder"; } }
+            SettingRow { label: "Video bitrate"; DropDown { model: Store.quality-options; current-index <=> Store.quality-index; accessible-label: "Video bitrate"; } }
+            SettingRow { label: "Replay buffer"; last: true; DropDown { model: Store.buffer-options; current-index <=> Store.buffer-index; accessible-label: "Replay buffer"; } }
         }
         if root.shortcuts: GroupLabel { text: "Recording shortcuts"; }
         if root.shortcuts: SettingsGroup {

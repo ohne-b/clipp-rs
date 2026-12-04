@@ -2,6 +2,7 @@ import "../../../assets/fonts/Manrope.ttf";
 import { AboutSlint } from "std-widgets.slint";
 import { Theme } from "shared/tokens.slint";
 import { Action } from "shared/controls.slint";
+import { DropdownViewport } from "shared/dropdown.slint";
 import { SettingsSection, Store, UpdateAction } from "shared/models.slint";
 import { TitleBar } from "shell/titlebar.slint";
 import { Navigation, SectionHeader } from "shell/navigation.slint";
@@ -21,6 +22,10 @@ export component Dashboard inherits Window {
     background: Theme.surface;
     default-font-family: "Manrope";
     default-font-size: 13px;
+
+    init => { DropdownViewport.width = root.width; DropdownViewport.height = root.height; }
+    changed width => { DropdownViewport.width = root.width; }
+    changed height => { DropdownViewport.height = root.height; }
 
     // The Windows caption hit test and native player use these window coordinates.
     out property <length> caption-height: Theme.caption-height;

@@ -1,0 +1,112 @@
+import { Theme } from "tokens.slint";
+import { MenuPanel } from "menu.slint";
+
+export global DropdownViewport {
+    in-out property <length> width;
+    in-out property <length> height;
+}
+
+export component DropDown inherits Rectangle {
+    in property <[string]> model;
+    in-out property <int> current-index;
+    in property <length> menu-top: 4px;
+    in property <length> menu-bottom: DropdownViewport.height - 4px;
+    callback selected(int);
+
+    private property <bool> enabled: root.model.length > 0;
+    private property <string> value: root.current-index >= 0 && root.current-index < root.model.length ? root.model[root.current-index] : "";
+    private property <bool> pointer-focus;
+    private property <length> row-height: 32px;
+    private property <length> menu-width: min(max(root.width, 180px), DropdownViewport.width - 8px);
+    private property <int> menu-rows: min(min(8, root.model.length), max(0, floor((root.menu-bottom - root.menu-top - 8px) / root.row-height)));
+    private property <length> menu-height: root.menu-rows * root.row-height + 8px;
+    private property <length> viewport-width: DropdownViewport.width;
+    private property <length> viewport-height: DropdownViewport.height;
+
+    height: 32px; min-width: 0px; preferred-width: 150px; vertical-stretch: 0;
+    border-width: 1px;
+    border-radius: Theme.radius;
+    border-color: keys.has-focus && !root.pointer-focus ? Theme.accent : Theme.line;
+    background: mouse.has-hover || popup.is-open || (keys.has-focus && !root.pointer-focus) ? Theme.hover : Theme.field;
+    opacity: root.enabled ? 1 : 0.4;
+    accessible-role: combobox;
+    accessible-enabled: root.enabled;
+    accessible-expandable: root.enabled;
+    accessible-expanded: popup.is-open;
+    accessible-value: root.value;
+    accessible-action-expand => { if popup.is-open { popup.close(); } else { root.open(); } }
+    forward-focus: keys;
+
+    changed model => { if popup.is-open { popup.close(); } }
+    changed viewport-width => { if popup.is-open { popup.close(); } }
+    changed viewport-height => { if popup.is-open { popup.close(); } }
+
+    function open() {
+        if root.enabled && root.menu-rows > 0 && !popup.is-open {
+            keys.focus();
+            popup.show();
+        }
+    }
+
+    function choose(index: int) {
+        if index >= 0 && index < root.model.length && index != root.current-index {
+            root.current-index = index;
+            root.selected(index);
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px; padding-right: 10px; spacing: 8px;
+        Text {
+            text: root.value; color: Theme.ink; font-size: 12px;
+            vertical-alignment: center; overflow: elide; horizontal-stretch: 1;
+            accessible-role: none;
+        }
+        Image {
+            width: 12px; height: 12px;
+            source: @image-url("../../../../assets/icons/chevron-down.svg");
+            colorize: Theme.soft;
+            transform-rotation: popup.is-open ? 180deg : 0deg;
+            accessible-role: none;
+        }
+    }
+
+    mouse := TouchArea {
+        enabled: root.enabled; mouse-cursor: pointer;
+        clicked => { root.pointer-focus = true; root.open(); }
+    }
+    keys := FocusScope {
+        enabled: root.enabled; focus-on-click: false;
+        changed has-focus => { if !self.has-focus && !popup.is-open { root.pointer-focus = false; } }
+        key-pressed(event) => {
+            root.pointer-focus = false;
+            if event.text == Key.Return || event.text == Key.Space || event.text == Key.F4 {
+                if !event.repeat { root.open(); }
+                return accept;
+            }
+            if event.text == Key.DownArrow || event.text == Key.UpArrow {
+                root.choose(clamp(root.current-index + (event.text == Key.DownArrow ? 1 : -1), 0, root.model.length - 1));
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    popup := PopupWindow {
+        x: clamp(root.absolute-position.x, 4px, DropdownViewport.width - root.menu-width - 4px) - root.absolute-position.x;
+        y: root.absolute-position.y + root.height + 4px + root.menu-height <= root.menu-bottom
+            ? root.height + 4px
+            : max(root.menu-top, root.absolute-position.y - root.menu-height - 4px) - root.absolute-position.y;
+        width: root.menu-width; height: root.menu-height;
+        close-policy: close-on-click-outside;
+        forward-focus: menu;
+
+        menu := MenuPanel {
+            model: root.model;
+            current-index: root.current-index;
+            row-height: root.row-height;
+            chosen(index) => { popup.close(); root.choose(index); }
+            dismissed => { popup.close(); }
+        }
+    }
+}
