@@ -78,12 +78,12 @@ component Tile inherits Rectangle {
         }
     }
 
-    // The software renderer clips thumbnail images to rectangular bounds.
-    for right in [false, true]: Image {
-        x: right ? parent.width - self.width : 0px; y: 0px;
-        width: Theme.group-radius; height: Theme.group-radius;
-        source: right ? @image-url("../../../../assets/card-top-right.svg") : @image-url("../../../../assets/card-top-left.svg");
-        colorize: Theme.canvas; accessible-role: none;
+    // Software clipping is rectangular. Cover the thumbnail up to the inside of the rounded outline.
+    Rectangle {
+        x: -Theme.group-radius; y: -Theme.group-radius;
+        width: root.width + 2 * Theme.group-radius; height: root.height + 2 * Theme.group-radius;
+        border-width: Theme.group-radius + root.border-width;
+        border-radius: 2 * Theme.group-radius; border-color: Theme.canvas;
     }
     Rectangle {
         border-radius: Theme.group-radius; border-width: 1px; border-color: root.border-color;
