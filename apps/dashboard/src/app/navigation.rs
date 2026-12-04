@@ -102,6 +102,7 @@ impl App {
     }
 
     fn select_route(&mut self, ui: &Dashboard, route: Route, history_index: Option<usize>) {
+        self.stop_preview(ui);
         self.search_timer.stop();
         self.pending_clip = None;
         self.requested_clip = None;

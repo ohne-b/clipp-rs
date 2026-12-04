@@ -2,6 +2,7 @@ mod events;
 mod library;
 mod navigation;
 mod playback;
+mod previews;
 mod recorder;
 mod updates;
 
@@ -47,6 +48,8 @@ struct App {
     selected: Option<Clip>,
     player: Option<Player>,
     player_timer: Timer,
+    preview: Option<crate::platform::preview::Preview>,
+    preview_timer: Timer,
     search_timer: Timer,
 }
 
@@ -133,6 +136,8 @@ fn attach(ui: &Dashboard, pending_clip: Option<String>) -> Result<Rc<RefCell<App
         selected: None,
         player: None,
         player_timer: Timer::default(),
+        preview: None,
+        preview_timer: Timer::default(),
         search_timer: Timer::default(),
     }));
 

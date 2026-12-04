@@ -18,6 +18,9 @@ component Tile inherits Rectangle {
     accessible-label: card.title;
     accessible-action-default => { if root.card.id != "" { root.opened(root.card.id); } }
     forward-focus: focus;
+    private property <string> hovered-clip: mouse.has-hover && root.visible ? root.card.id : "";
+    changed hovered-clip => { Store.hover-clip(root.card.id, self.hovered-clip != ""); }
+    private property <bool> previewing: Store.preview-id == root.card.id && root.card.id != "" && Store.preview-frame.width > 0;
 
     VerticalLayout {
         padding: 1px; spacing: 0px;
@@ -26,17 +29,21 @@ component Tile inherits Rectangle {
             vertical-stretch: 1;
             background: #141414;
             clip: true;
-            if root.card.has-thumbnail: Image {
+            if root.card.has-thumbnail || root.previewing: Image {
                 x: 0px;
                 y: 0px;
                 width: parent.width;
                 height: parent.height;
-                source: root.card.thumbnail;
+                source: root.previewing ? Store.preview-frame : root.card.thumbnail;
                 image-fit: cover;
             }
-            if !root.card.has-thumbnail: Image {
+            if !root.card.has-thumbnail && !root.previewing: Image {
                 width: 28px; height: 28px;
                 source: @image-url("../../../../assets/icons/player-play.svg"); colorize: Theme.soft;
+            }
+            if root.previewing: Rectangle {
+                x: 0px; y: parent.height - self.height; width: parent.width; height: 2px; background: #00000066;
+                Rectangle { x: 0px; y: 0px; width: parent.width * Store.preview-progress; height: parent.height; background: Theme.accent; }
             }
             if root.card.duration != "": Rectangle {
                 x: parent.width - self.width - 9px;

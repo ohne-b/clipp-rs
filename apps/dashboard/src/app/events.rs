@@ -12,6 +12,7 @@ use slint::ComponentHandle;
 use std::{cell::RefCell, ffi::OsStr, rc::Rc};
 
 pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
+    super::previews::attach(ui, app);
     ui.global::<crate::Store>()
         .on_playback_time(|seconds| crate::features::library::timestamp(seconds as u64));
     let weak = ui.as_weak();
@@ -215,6 +216,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     ui.window().on_close_requested(move || {
         if let (Some(app), Some(ui)) = (close.upgrade(), weak.upgrade()) {
             let mut app = app.borrow_mut();
+            app.stop_preview(&ui);
             app.stop_player(&ui);
             let _ = app.jobs.try_send(Job::Stop);
         }

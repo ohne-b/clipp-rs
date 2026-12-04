@@ -34,6 +34,10 @@ export struct UpdateView {
 
 // View state persists when navigation recreates a feature component.
 export global Store {
+    callback hover-clip(string, bool);
+    in property <string> preview-id;
+    in property <image> preview-frame;
+    in property <float> preview-progress;
     in-out property <SettingsSection> settings-section;
     in-out property <int> page: 0;
     in-out property <bool> player-open;

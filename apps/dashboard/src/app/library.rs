@@ -26,6 +26,7 @@ impl App {
 
     pub(super) fn update_library(&mut self, ui: &Dashboard, browse: Browse, page: Page) {
         if self.browse == browse {
+            self.stop_preview(ui);
             self.browse.number = page.number;
             self.remember_browse();
             self.page = page;
