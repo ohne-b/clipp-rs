@@ -184,6 +184,18 @@ repeat the physical input checks. [Earlier physical test](../evidence/dashboard/
 py -3 scripts/verify-shell.py --bin dist/clipp-rs --fixtures C:\fixtures\videos --out target/shell-results
 ```
 
+## Screenshot capture
+
+The Windows screenshot test opens a non-activating 641 × 359 fixture window
+and verifies pixels in the original PNG, game attribution, export, and
+Trash/restore across an engine restart. It uses a fresh library and checks the
+hash of an existing fixture video before and after the screenshot workflow.
+Run it on a composed Windows desktop with a local synthetic video.
+
+```powershell
+py -3 scripts/verify-screenshots.py --bin dist/clipp-rs --video C:\fixtures\test-bars.mp4 --out target/screenshot-window-qa.png
+```
+
 ## Recording benchmark build
 
 The following measurements and fault tests exercised the earlier recording release on 2 December 2026. Its manifest also identifies the media adapter, portable ZIP and hardware. [Benchmark release and hardware](../evidence/release/build.json)

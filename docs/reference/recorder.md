@@ -37,3 +37,9 @@ The supplied native capture and game-integration components are accounted for in
 ## Interfaces for an original recorder
 
 Model rolling clips as a bounded buffer with a range check before export. Model a full session as its own output that owns stream setup, finalization, and bookmarks. Emit a completed file and its metadata only after the output can be probed. That contract lets the desktop library handle completed clips without depending on the capture backend.
+
+## Instant screenshots
+
+Medal's February 26, 2025 changelog names **F7** as the default instant screenshot
+shortcut and lists screenshots alongside clips and sessions in its library.
+[Medal changelog](https://medal.tv/blog/posts/medal-changelog-updates-2025)
