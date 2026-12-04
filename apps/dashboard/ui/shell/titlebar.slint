@@ -35,7 +35,7 @@ export component TitleBar inherits Rectangle {
     in property <bool> buffer-active;
     in property <bool> can-save;
     in property <string> clip-shortcut-display;
-    private property <bool> show-keycaps: save-keycaps.length + session-keycaps.length <= 6 || root.width >= 1040px;
+    private property <bool> compact: save-keycaps.length + session-keycaps.length > 6 && root.width < 1040px;
 
     out property <length> controls-x: recorder.x;
     out property <length> controls-right: recorder.x + recorder.width;
@@ -78,7 +78,7 @@ export component TitleBar inherits Rectangle {
             display-text: !Store.connected ? (Store.connecting ? "Connecting…" : "Recorder offline")
                 : root.capture-source == "Choose a window" ? root.capture-source
                 : (root.session-active ? "Recording" : root.can-save ? "Buffering" : root.buffer-active ? "Starting" : "Ready") + " · " + root.capture-source;
-            max-text-width: root.width >= 1120px ? 145px : 115px;
+            max-text-width: root.compact ? 60px : root.width >= 1120px ? 145px : 115px;
             symbol: root.source-is-window ? @image-url("../../../../assets/icons/app-window.svg") : @image-url("../../../../assets/icons/device-desktop.svg");
             icon-ink: root.session-active ? Theme.live : root.can-save ? Theme.accent : Theme.soft;
             hint: root.status-title + (Store.connected ? " · " + root.capture-source : "");
@@ -86,13 +86,14 @@ export component TitleBar inherits Rectangle {
             clicked => { if Store.connected { root.show-settings(); } else { root.reconnect(); } }
         }
         Action {
-            label: "Save clip"; display-text: "Clip " + root.replay-duration + "s"; quiet: true; inset: 7px;
-            keycaps: root.show-keycaps ? root.save-keycaps : []; hint: "Save clip" + (root.clip-shortcut-display != "" ? " · " + root.clip-shortcut-display : "");
+            label: "Save clip"; display-text: root.compact ? "Clip" : "Clip " + root.replay-duration + "s"; quiet: true; inset: 7px;
+            keycaps: root.save-keycaps; hint: "Save clip" + (root.clip-shortcut-display != "" ? " · " + root.clip-shortcut-display : "");
             enabled: Store.connected && root.can-save; clicked => { root.save-clip(); }
         }
         Action {
-            label: root.session-active ? "Stop recording" : "Record session"; display-text: root.session-active ? "Stop recording" : "Long recording";
-            keycaps: root.show-keycaps ? root.session-keycaps : []; quiet: true; inset: 7px;
+            label: root.session-active ? "Stop recording" : "Record session";
+            display-text: root.compact ? (root.session-active ? "Stop" : "Record") : root.session-active ? "Stop recording" : "Long recording";
+            keycaps: root.session-keycaps; quiet: true; inset: 7px;
             hint: self.label + (root.session-shortcut-display != "" ? " · " + root.session-shortcut-display : "");
             enabled: Store.connected; selected: root.session-active; clicked => { root.toggle-session(); }
         }

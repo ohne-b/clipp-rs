@@ -32,7 +32,7 @@ export component Action inherits Rectangle {
     border-color: Theme.accent;
     background: !root.enabled ? transparent : root.primary ? (mouse.has-hover ? #54e6a1 : Theme.accent)
         : mouse.has-hover ? Theme.hover : root.selected || !root.quiet ? Theme.raised : transparent;
-    opacity: root.enabled ? 1 : 0.46;
+    opacity: root.enabled ? 1 : root.keycaps.length > 0 ? 0.7 : 0.46;
     accessible-role: button;
     accessible-label: root.label;
     accessible-enabled: root.enabled;
