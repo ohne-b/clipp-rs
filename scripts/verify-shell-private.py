@@ -106,7 +106,7 @@ def write_png(path, width, height, bgra):
                      + chunk(b"IDAT", zlib.compress(data, 6)) + chunk(b"IEND", b""))
 
 
-def capture(hwnd, path):
+def capture(hwnd, path, *, dark_point=None):
     r = w.RECT()
     assert u.GetClientRect(hwnd, c.byref(r))
     width, height = r.right, r.bottom
@@ -128,6 +128,11 @@ def capture(hwnd, path):
                 colors = len({bgra[i:i + 3] for i in range(0, len(bgra), 116)})
                 if colors > 16:
                     write_png(path, width, height, bgra)
+                    if dark_point is not None:
+                        x, y = dark_point
+                        assert 0 <= x < width and 0 <= y < height
+                        start = (y * width + x) * 4
+                        assert max(bgra[start:start + 3]) < 100, f"Unpainted playback controls at {dark_point}"
                     return {"file": path.name, "width": width, "height": height, "print_flags": flags}
         raise RuntimeError("PrintWindow returned no usable private dashboard content")
     finally:
@@ -402,6 +407,50 @@ def hold_keys(desktop, hwnd, report):
         tests.append(dict(key=name, repeat_messages=7, toggles_during_hold=1, fresh_press_toggled_back=True))
 
 
+def test_player_transport(desktop, hwnd, clip, report, out):
+    rows = wait_names(desktop, hwnd, "Playback position", "Enter fullscreen", "Mute")
+    if any(row["name"] == "Pause" for row in rows):
+        inspect(desktop, hwnd, "Pause")
+    wait_names(desktop, hwnd, "Play")
+    notify_focus(hwnd)
+    posted_click(desktop, hwnd, "Playback position", ".Slider")
+    clock = lambda: u.GetPropW(hwnd, "ClippRS.PlaybackMilliseconds") or 0
+    duration = clip["duration_ms"]
+    wait(lambda: abs(clock() - duration / 2) < max(400, duration * .01))
+    for kind in ("press", "release"):
+        key_message(hwnd, 0x24, kind)  # Home
+    wait(lambda: any(row["name"].startswith("Playback time 0:00 /") for row in inspect(desktop, hwnd)))
+    for _ in range(2):
+        key_message(hwnd, 0x27, "press")
+        key_message(hwnd, 0x27, "release")
+    wait(lambda: abs(clock() - min(10000, duration)) < 400)
+    report["checks"].append("Pointer seek, Home and two consecutive five-second keyboard seeks")
+
+    original = w.RECT()
+    assert u.GetWindowRect(hwnd, c.byref(original))
+    scale = u.GetDpiForWindow(hwnd) / 96
+    sizes = [("player", original.right - original.left, original.bottom - original.top),
+             ("player-minimum", round(910 * scale), round(640 * scale))]
+    try:
+        for name, width, height in sizes:
+            assert u.SetWindowPos(hwnd, None, 0, 0, width, height, 0x16)
+            time.sleep(.35)
+            rows = wait_names(desktop, hwnd, "Playback position", "Enter fullscreen", "Mute", "Play")
+            video = w.RECT()
+            surface = u.FindWindowExW(hwnd, None, "Static", "Clip playback")
+            assert surface and u.GetWindowRect(surface, c.byref(video))
+            for label in ("Playback position", "Mute", "Enter fullscreen", "Play"):
+                bounds = next(row["bounds"] for row in rows if row["name"] == label)
+                assert video.bottom <= bounds[1] + 1 and bounds[3] > bounds[1], (label, bounds, video.bottom)
+            # The shrunken native video previously left a white rectangle over the transport.
+            point = w.POINT(round((video.left + video.right) / 2), round((bounds[1] + bounds[3]) / 2))
+            assert u.ScreenToClient(hwnd, c.byref(point))
+            report["images"].append(capture(hwnd, out / (name + ".png"), dark_point=(point.x, point.y)))
+    finally:
+        assert u.SetWindowPos(hwnd, None, 0, 0, sizes[0][1], sizes[0][2], 0x16)
+    report["checks"].append("Player transport clears the native video at normal and minimum sizes")
+
+
 def test_playback_recovery(lab, desktop, hwnd, clip, report):
     path = Path(clip["path"]).resolve()
     assert path.is_relative_to(lab.root.resolve()), path
@@ -575,6 +624,7 @@ def exercise(lab, launch_on, tray_receiver, report, out, fixtures):
             report["checks"].append("UI Automation invoked Mute and Unmute")
             hold_keys(launch_on, hwnd, report)
             report["checks"].append("Space and Enter each toggle the focused Mute action only once while held")
+            test_player_transport(launch_on, hwnd, play_clip, report, out)
         except Exception as error:
             report["keyboard_inconclusive"] = repr(error)
             raise
