@@ -128,18 +128,18 @@ export component Library inherits Rectangle {
     callback browse-current;
     callback change-page(bool);
     callback open-clip(string);
+    callback take-screenshot;
 
     toolbar := Rectangle {
-    callback take-screenshot;
         x: 0px; y: 0px; width: parent.width; height: 68px;
         HorizontalLayout {
             y: 18px; height: 32px;
             padding-left: Theme.edge; padding-right: Theme.edge; spacing: 12px;
             clip-search := SearchField {
                 value <=> Store.search;
+                hint: Store.page == 4 ? "Search screenshots" : "Search clips";
                 edited(query) => { root.search-changed(query); }
                 cleared => { root.browse-current(); }
-                hint: Store.page == 4 ? "Search screenshots" : "Search clips";
             }
             if Store.page != 1 && Store.page != 4: DropDown {
                 width: 108px; height: 32px;
@@ -160,8 +160,6 @@ export component Library inherits Rectangle {
                 accessible-label: "Clip sort order";
                 selected => { root.browse-current(); }
             }
-        }
-        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
             if Store.page == 4: Action {
                 label: "Take screenshot";
                 hint: Store.saved-shortcuts.screenshot == "" ? self.label : self.label + " (" + Store.saved-shortcuts.screenshot + ")";
@@ -169,6 +167,8 @@ export component Library inherits Rectangle {
                 enabled: Store.connected;
                 clicked => { root.take-screenshot(); }
             }
+        }
+        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
         Timer {
             interval: 1ms; running: Store.focus-search;
             triggered => { Store.focus-search = false; clip-search.focus(); }
@@ -188,8 +188,6 @@ export component Library inherits Rectangle {
                     @image-url("../../../../assets/icons/movie.svg");
                 clicked => { root.navigate(index); }
             }
-        }
-        Action {
             if Store.has-screenshot-support: Action {
                 height: 38px; horizontal-stretch: 1;
                 label: "Screenshots"; quiet: true; selected: Store.page == 4;
@@ -204,6 +202,8 @@ export component Library inherits Rectangle {
                 symbol: @image-url("../../../../assets/icons/trash.svg");
                 clicked => { root.navigate(2); }
             }
+        }
+        Action {
             x: parent.width - self.width - (Store.library-collapsed ? 12px : 10px); width: 32px;
             y: parent.height - self.height - 12px;
             label: Store.library-collapsed ? "Expand library sidebar" : "Collapse library sidebar";

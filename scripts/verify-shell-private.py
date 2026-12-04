@@ -602,9 +602,9 @@ def run(lab, desktop_name, report, out, fixtures):
     (lab.root / "settings.json").write_text(json.dumps({
         "save_hotkey": "Ctrl+Alt+F20", "session_hotkey": "Ctrl+Alt+F21",
         "bookmark_hotkey": "Ctrl+Alt+F22",
+        "screenshot_hotkey": "Ctrl+Alt+F23",
     }), encoding="utf-8")
     report["fixtures"] = [dict(title=path.stem, sha256=sha(path)) for path in fixtures]
-        "screenshot_hotkey": "Ctrl+Alt+F23",
     with private_desktop(desktop_name) as (desktop, tray):
         exercise(lab, desktop, tray, report, out, fixtures)
 

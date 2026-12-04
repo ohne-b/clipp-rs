@@ -117,6 +117,10 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     on!(on_save_clip, |app, ui| {
         app.borrow().save_clip(&ui);
     });
+    on!(on_take_screenshot, |app, ui| {
+        app.borrow()
+            .request(&ui, Command::Screenshot, "", "Taking screenshot…");
+    });
     on!(on_toggle_session, |app, ui| {
         app.borrow().toggle_session(&ui);
     });
@@ -126,10 +130,6 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     });
     on!(on_save_settings, |app, ui| {
         app.borrow().save_settings(&ui);
-    on!(on_take_screenshot, |app, ui| {
-        app.borrow()
-            .request(&ui, Command::Screenshot, "", "Taking screenshot…");
-    });
     });
     on!(on_check_for_updates, |app, ui| {
         app.borrow().request_update(&ui, Command::CheckForUpdates);
