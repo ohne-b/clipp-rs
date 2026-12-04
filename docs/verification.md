@@ -2,6 +2,41 @@
 
 ## Recording quality
 
+### Cursor, audio mix and recording sounds
+
+On an inactive Windows desktop, the release dashboard saved system audio at
+36%, mic at 75%, mono mic on, cursor off and sound on. A recorder restart
+restored all five choices. An older dashboard saved settings and played video
+against the new engine. The compatibility fixture also exercised the reverse
+pairing and verified that an older Configure request preserves the new choices.
+The recorder rejected a 101% level. The expanded replay picker saved both
+180 and 300 seconds through the same form.
+[Capture preferences](images/capture-preferences.png) · [Compatibility fixture](../scripts/verify-compatibility.py)
+
+A silent fixture supplied a 480 Hz system tone on the left and a 1,200 Hz
+microphone tone on the right. It substituted generated frames for WGC and
+timestamped PCM packets for device input. The recorder mixed the sources
+and wrote AAC in both replay and session MP4s. Measurements below are peak
+amplitudes from one decoded second. Both exports gave the same results.
+
+| Settings | System tone, L / R | Microphone tone, L / R |
+| --- | --- | --- |
+| Both sources at 100%, stereo mic | 0.3198 / 0.0000 | 0.0000 / 0.4798 |
+| System 50%, mic 25%, mono mic | 0.1600 / 0.0000 | 0.0599 / 0.0599 |
+
+With the Windows sound call replaced by a counter, one session start and two
+completed exports produced three cues. The disabled setting produced zero.
+Changing only the sound setting preserved the worker PID during recording.
+The fixture observed both cursor values in the requested capture graph.
+The production WGC source returned 0x80070057 when creating its frame pool
+on this inactive desktop, so visible cursor pixels and live WASAPI input
+were outside this check. The unmodified release independently recovered a
+one-second synthetic segment to a playable H.264 MP4. Release tests used
+source `d055665`; the duration check also included the two picker changes
+from `59cbeea`.
+
+### Frame timing
+
 A 120 Hz numbered window and a continuous test tone ran through Windows
 Graphics Capture, WASAPI loopback, the capture worker and the MP4 exporter.
 Each run saved a five-second replay during a one-minute session. The signal

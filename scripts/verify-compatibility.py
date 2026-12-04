@@ -103,6 +103,10 @@ def run(before, after, fixtures):
         for build, folder in (("before", before), ("after", after))
     }
     try:
+        lab.root.mkdir(parents=True)
+        (lab.root / "settings.json").write_text(json.dumps({
+            "save_hotkey": "", "session_hotkey": "", "bookmark_hotkey": "",
+        }), encoding="utf-8")
         with private_desktop(lab.scope) as (desktop, _tray):
             with engine(desktop, before, lab) as original:
                 settings = lab.cmd("status")["settings"]
@@ -125,7 +129,15 @@ def run(before, after, fixtures):
                 result["new_dashboard_played_from_previous_engine"] = True
 
             with engine(desktop, after, lab) as current:
-                assert settings == lab.cmd("status")["settings"]
+                status = lab.cmd("status")
+                assert settings == status["settings"]
+                if "recording_options" in status:
+                    options = dict(status["recording_options"], system_volume=36, mic_volume=75,
+                                   mono_mic=True, capture_cursor=False)
+                    lab.cmd("configure", settings=dict(settings, recording_options=options))
+                    lab.cmd("configure", settings=settings)
+                    assert lab.cmd("status")["recording_options"] == options
+                    result["legacy_configure_preserved_recording_options"] = True
                 assert previous == snapshot(lab, ids)
                 assert [clip["id"] for clip in lab.clips(trashed=True)] == [discarded]
                 result["preserved"] = {

@@ -36,6 +36,11 @@ per-request deadlines bound pending work. A media job acknowledges admission
 to the queue. Its result appears in recorder status.
 [Wire format](../crates/protocol/src/pipe/frame.rs) · [Pipe security](../crates/protocol/src/pipe/security.rs) · [Engine dispatch](../apps/engine/src/ipc.rs)
 
+New engines advertise cursor, mixer and sound preferences in the optional
+top-level `recording_options` field of Status. A client can send the block
+inside `settings` with Configure. Omitting it preserves the saved preferences.
+This keeps the strict `status.settings` schema readable by older dashboards.
+
 ## Capture and replay
 
 A worker invocation of `clipp-engine.exe` captures the selected display or window
