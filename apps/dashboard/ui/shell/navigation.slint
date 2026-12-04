@@ -31,11 +31,11 @@ export component SectionHeader inherits Rectangle {
         y: (parent.height - 32px) / 2; height: 32px;
         padding-left: Theme.edge; padding-right: Theme.edge; spacing: 8px;
         Text {
-            text: Store.player-open ? "Playback" : Store.page == 3 ? "Settings" : "Library";
+            text: Store.page == 3 ? "Settings" : "Library";
             color: Theme.ink; font-size: 14px; font-weight: 600; vertical-alignment: center;
         }
         Rectangle { horizontal-stretch: 1; }
-        if Store.page != 3 && !Store.player-open && Store.library-ready: Text {
+        if Store.page != 3 && Store.library-ready: Text {
             text: Store.clip-count; color: Theme.soft; font-size: 12px; vertical-alignment: center;
         }
         if root.capture: Action { label: "Refresh sources"; symbol: @image-url("../../../../assets/icons/refresh.svg"); quiet: true; enabled: Store.connected; clicked => { root.refresh-sources(); } }

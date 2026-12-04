@@ -12,7 +12,8 @@ duration. If the buffer is still filling, you get the footage recorded so far.
 Click **Long recording** or press **Alt+F7** to start. Press the shortcut again
 to finish. While recording, **F8** adds a bookmark and saves recent footage,
 even with the replay buffer switched off. To play from a bookmark, open the
-video under **Sessions**, select the bookmark and click **Jump to bookmark**.
+video under **Sessions**, open **Bookmarks** and select a timestamp. The list
+opens beside the video so you can keep watching while choosing a bookmark.
 
 You can close the dashboard while recording. Reopen it from the notification
 area. **Quit clipp-rs** in the tray menu finishes the session and stops the engine.
@@ -58,3 +59,11 @@ with previous versions remain available under **All clips**.
 
 **Move to trash** keeps the video and its bookmarks. Open **Trash** to restore
 it or choose **Delete permanently** to remove the library copy.
+
+## Playback
+
+Click the seek bar to jump, or drag and release it to go to a particular time.
+With the seek bar focused, Left and Right move five seconds, Home returns to
+the start and End jumps to the end. Use the speaker button to mute the clip.
+The fullscreen button is at the right of the player. Esc returns to the
+previous window size.

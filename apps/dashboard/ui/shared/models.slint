@@ -68,6 +68,9 @@ export global Store {
     in property <bool> playing;
     in property <bool> muted;
     in property <float> play-position;
+    in property <float> clip-duration;
+    in-out property <bool> bookmarks-open;
+    pure callback playback-time(float) -> string;
     in property <string> time-label: "0:00 / 0:00";
     in property <[string]> mark-options;
     in-out property <int> mark-index: 0;

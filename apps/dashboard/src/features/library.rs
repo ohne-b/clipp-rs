@@ -3,7 +3,7 @@ use crate::{
     platform::{client::Page, date},
 };
 use clipp_protocol::Clip;
-use slint::{Image, ModelExt, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Image, ModelExt, ModelRc, SharedString, VecModel};
 
 pub(crate) fn render_page(ui: &Dashboard, page: &Page) {
     let count = page.total;
@@ -47,11 +47,18 @@ pub(crate) fn render_details(ui: &Dashboard, clip: &Clip) {
         .iter()
         .enumerate()
         .map(|(index, milliseconds)| {
-            format!("{} · Mark {}", timestamp(milliseconds / 1000), index + 1).into()
+            format!(
+                "{} · Bookmark {}",
+                timestamp(milliseconds / 1000),
+                index + 1
+            )
+            .into()
         })
         .collect();
     ui.set_mark_options(ModelRc::new(VecModel::from(marks)));
-    ui.set_mark_index(0);
+    ui.set_mark_index(-1);
+    ui.set_clip_duration(clip.duration_ms as f32 / 1000.0);
+    ui.global::<crate::Store>().set_bookmarks_open(false);
     ui.set_player_open(true);
 }
 

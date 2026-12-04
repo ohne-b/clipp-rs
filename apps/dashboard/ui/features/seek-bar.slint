@@ -1,0 +1,63 @@
+import { Theme } from "../shared/tokens.slint";
+
+export component SeekBar inherits Rectangle {
+    in property <float> position;
+    in property <float> duration;
+    in property <bool> enabled;
+    callback seek(float);
+    out property <bool> scrubbing: mouse.pressed;
+    out property <float> display-position: mouse.pressed ? root.pointer-position : clamp(root.position, 0, 1);
+    private property <float> pointer-position: clamp((mouse.mouse-x - track.x) / max(1px, track.width), 0, 1);
+    forward-focus: keys;
+    accessible-role: slider;
+    accessible-label: "Playback position";
+    accessible-enabled: root.enabled;
+    accessible-value: self.display-position * self.duration;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: self.duration;
+    accessible-value-step: min(5, self.duration);
+    accessible-action-set-value(seconds) => { if seconds.is-float() { root.seek-seconds(seconds.to-float()); } }
+    accessible-action-increment => { root.skip(5); }
+    accessible-action-decrement => { root.skip(-5); }
+
+    function seek-seconds(seconds: float) {
+        if root.enabled && root.duration > 0 { root.seek(clamp(seconds / root.duration, 0, 1)); }
+    }
+    function skip(seconds: float) { root.seek-seconds(root.position * root.duration + seconds); }
+
+    track := Rectangle {
+        x: 6px; y: (parent.height - self.height) / 2;
+        width: parent.width - 12px; height: mouse.has-hover || keys.has-focus ? 5px : 3px;
+        border-radius: self.height / 2; background: #454549;
+        Rectangle {
+            x: 0px; y: 0px; width: root.display-position * parent.width; height: parent.height;
+            border-radius: self.height / 2; background: Theme.accent;
+        }
+    }
+    Rectangle {
+        x: track.x + root.display-position * track.width - self.width / 2;
+        y: (parent.height - self.height) / 2;
+        width: mouse.has-hover || keys.has-focus ? 12px : 8px; height: self.width;
+        border-radius: self.width / 2; background: keys.has-focus ? Theme.ink : Theme.accent;
+        visible: root.enabled;
+    }
+    mouse := TouchArea {
+        enabled: root.enabled; mouse-cursor: pointer;
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left {
+                if event.kind == PointerEventKind.down { keys.focus(); }
+                if event.kind == PointerEventKind.up { root.seek(root.pointer-position); }
+            }
+        }
+    }
+    keys := FocusScope {
+        width: 0px; height: 0px; enabled: root.enabled; focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == Key.LeftArrow { root.skip(-5); return accept; }
+            if event.text == Key.RightArrow { root.skip(5); return accept; }
+            if event.text == Key.Home { root.seek(0); return accept; }
+            if event.text == Key.End { root.seek(1); return accept; }
+            return reject;
+        }
+    }
+}

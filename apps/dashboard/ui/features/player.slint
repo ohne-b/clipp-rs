@@ -1,13 +1,15 @@
-import { Slider } from "std-widgets.slint";
+import { ListView } from "std-widgets.slint";
 import { Theme } from "../shared/tokens.slint";
 import { Action } from "../shared/controls.slint";
-import { DropDown } from "../shared/dropdown.slint";
 import { Store } from "../shared/models.slint";
+import { SeekBar } from "seek-bar.slint";
 
-export component Player inherits Rectangle {
+export component Player inherits FocusScope {
+    in property <length> inset;
     in property <length> video-top;
     in property <length> video-width;
     in property <length> video-height;
+    in property <length> bookmark-width;
     callback close-player;
     callback export-file;
     callback trash-clip;
@@ -18,79 +20,128 @@ export component Player inherits Rectangle {
     callback seek(float);
     callback jump-mark;
 
-    HorizontalLayout {
-        y: 12px;
-        height: 40px;
-        padding-left: Theme.edge;
-        padding-right: Theme.edge;
-        spacing: 8px;
-        Action { label: "Back"; icon-only: true; quiet: true; symbol: @image-url("../../../../assets/icons/arrow-left.svg"); clicked => { root.close-player(); } }
+    init => { root.focus(); }
+    key-pressed(event) => {
+        if event.text == Key.Space && Store.playback-ready {
+            if !event.repeat { root.play-toggle(); }
+            return accept;
+        }
+        return reject;
+    }
+
+    if !Store.player-fullscreen: HorizontalLayout {
+        x: root.inset; y: (root.video-top - self.height) / 2; width: root.width - 2 * root.inset; height: 36px;
+        spacing: 12px;
+        Action {
+            label: "Back"; hint: "Back to library"; quiet: true; icon-only: true;
+            symbol: @image-url("../../../../assets/icons/arrow-left.svg"); clicked => { root.close-player(); }
+        }
         VerticalLayout {
-            min-width: 0px; horizontal-stretch: 1; alignment: center; spacing: 2px;
-            Text { text: Store.selected-title; color: Theme.ink; font-weight: 600; font-size: 15px; overflow: elide; }
-            Text { text: Store.selected-subtitle; color: Theme.soft; font-size: 12px; overflow: elide; }
+            min-width: 0px; horizontal-stretch: 1; alignment: center; spacing: 1px;
+            Text { text: Store.selected-title; font-size: 19px; font-weight: 650; color: Theme.ink; overflow: elide; }
+            Text { text: Store.selected-subtitle; font-size: 12px; color: Theme.soft; overflow: elide; }
         }
-        if !Store.selected-trashed: Action { label: "Export"; primary: true; symbol: @image-url("../../../../assets/icons/file-export.svg"); enabled: Store.connected; clicked => { root.export-file(); } }
-        if !Store.selected-trashed: Action { label: "Move to trash"; symbol: @image-url("../../../../assets/icons/trash.svg"); enabled: Store.connected; clicked => { root.trash-clip(); } }
-        if Store.selected-trashed: Action { label: "Delete permanently"; enabled: Store.connected; clicked => { root.delete-clip(); } }
-        if Store.selected-trashed: Action { label: "Restore clip"; symbol: @image-url("../../../../assets/icons/restore.svg"); enabled: Store.connected; primary: true; clicked => { root.restore-clip(); } }
+        if !Store.selected-trashed: Action {
+            label: "Export"; symbol: @image-url("../../../../assets/icons/file-export.svg");
+            enabled: Store.connected; clicked => { root.export-file(); }
+        }
+        if !Store.selected-trashed: Action {
+            label: "Move to trash"; icon-only: true; quiet: true; symbol: @image-url("../../../../assets/icons/trash.svg");
+            enabled: Store.connected; clicked => { root.trash-clip(); }
+        }
+        if Store.selected-trashed: Action {
+            label: "Restore clip"; symbol: @image-url("../../../../assets/icons/restore.svg");
+            enabled: Store.connected; clicked => { root.restore-clip(); }
+        }
+        if Store.selected-trashed: Action {
+            label: "Delete permanently"; quiet: true; icon-only: true; symbol: @image-url("../../../../assets/icons/trash.svg");
+            enabled: Store.connected; clicked => { root.delete-clip(); }
+        }
     }
 
-    Rectangle {
-        x: Theme.edge;
-        y: root.video-top;
-        width: root.video-width;
-        height: root.video-height;
-        background: #101010;
-        if Store.selected-has-thumbnail: Image {
+    stage := Rectangle {
+        x: root.inset; y: root.video-top; width: root.video-width; height: root.video-height;
+        background: #0c0c0d;
+        if Store.selected-has-thumbnail && Store.playback-error == "" && !Store.playback-ready: Image {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
-            source: Store.selected-thumbnail;
-            image-fit: contain;
+            source: Store.selected-thumbnail; image-fit: contain; opacity: 0.4;
+        }
+        if !Store.playback-ready: VerticalLayout {
+            width: min(parent.width - 48px, 480px); alignment: center; spacing: 10px;
+            Text {
+                text: Store.playback-error == "" ? "Opening video…" : "Playback unavailable";
+                font-size: 17px; font-weight: 600; color: Theme.ink; horizontal-alignment: center;
+            }
+            if Store.playback-error != "": Text {
+                text: Store.playback-error; font-size: 13px; color: Theme.soft;
+                horizontal-alignment: center; wrap: word-wrap;
+            }
+            if Store.playback-error != "": HorizontalLayout {
+                alignment: center;
+                Action { label: "Retry playback"; symbol: @image-url("../../../../assets/icons/refresh.svg"); clicked => { Store.retry-playback(); } }
+            }
         }
     }
 
-    HorizontalLayout {
-        x: Theme.edge;
-        y: root.video-top + root.video-height + 10px;
-        width: root.video-width;
-        height: 39px;
-        spacing: 12px;
-        Action { label: Store.playing ? "Pause" : "Play"; symbol: Store.playing ? @image-url("../../../../assets/icons/player-pause.svg") : @image-url("../../../../assets/icons/player-play.svg"); primary: true; clicked => { root.play-toggle(); } }
-        Slider {
-            horizontal-stretch: 1;
-            minimum: 0;
-            maximum: 1;
-            step: 0.005;
-            value: Store.play-position;
-            accessible-label: "Playback position";
-            released(value) => { root.seek(value); }
+    if root.bookmark-width > 0px: Rectangle {
+        x: stage.x + stage.width; y: stage.y; width: root.bookmark-width; height: stage.height;
+        background: Theme.surface;
+        HorizontalLayout {
+            x: 14px; y: 0px; width: parent.width - 20px; height: 44px;
+            Text { text: "Bookmarks"; color: Theme.ink; font-size: 13px; font-weight: 650; vertical-alignment: center; horizontal-stretch: 1; }
+            Action { label: "Close bookmarks"; icon-only: true; quiet: true; icon-size: 14px; symbol: @image-url("../../../../assets/icons/x.svg"); clicked => { Store.bookmarks-open = false; bookmarks-button.focus(); } }
         }
-        Text {
-            text: Store.time-label;
-            accessible-role: text;
-            accessible-label: "Playback time " + Store.time-label;
-            color: Theme.soft;
-            font-size: 12px;
-            vertical-alignment: center;
+        ListView {
+            x: 6px; y: 44px; width: parent.width - 12px; height: parent.height - self.y;
+            horizontal-scrollbar-policy: always-off;
+            for mark[index] in Store.mark-options: Action {
+                width: parent.width; height: 36px; label: mark;
+                quiet: true; align-left: true; selected: index == Store.mark-index; enabled: Store.playback-ready;
+                clicked => { Store.mark-index = index; root.jump-mark(); }
+            }
         }
-        Action { label: Store.muted ? "Unmute" : "Mute"; symbol: Store.muted ? @image-url("../../../../assets/icons/volume-off.svg") : @image-url("../../../../assets/icons/volume.svg"); clicked => { root.mute-toggle(); } }
     }
 
-    if Store.mark-options.length > 0: HorizontalLayout {
-        x: Theme.edge;
-        y: root.video-top + root.video-height + 51px;
-        width: root.video-width;
-        height: 36px;
-        spacing: 12px;
-        Text { text: "Bookmarks"; color: Theme.soft; vertical-alignment: center; }
-        DropDown {
-            width: 168px; model: Store.mark-options; current-index <=> Store.mark-index;
-            accessible-label: "Session bookmarks";
-            // The native playback window covers Slint content in the video rectangle.
-            menu-top: root.absolute-position.y + root.video-top + root.video-height + 4px;
-            menu-bottom: root.absolute-position.y + root.height - 4px;
+    transport := Rectangle {
+        x: stage.x; y: stage.y + stage.height; width: root.width - 2 * root.inset; height: 68px;
+        background: Theme.surface;
+        border-bottom-left-radius: Store.player-fullscreen ? 0px : Theme.group-radius;
+        border-bottom-right-radius: self.border-bottom-left-radius;
+        scrub := SeekBar {
+            x: 8px; y: 0px; width: parent.width - 16px; height: 24px;
+            duration: Store.clip-duration; position: Store.play-position; enabled: Store.playback-ready;
+            seek(ratio) => { root.seek(ratio); }
         }
-        Action { label: "Jump to bookmark"; clicked => { root.jump-mark(); } }
-        Rectangle { horizontal-stretch: 1; }
+        HorizontalLayout {
+            x: 12px; y: 25px; width: parent.width - 24px; height: 34px; spacing: 9px;
+            Action {
+                label: Store.playing ? "Pause" : "Play"; hint: self.label + " (Space)";
+                symbol: Store.playing ? @image-url("../../../../assets/icons/player-pause.svg") : @image-url("../../../../assets/icons/player-play.svg");
+                icon-only: true; primary: true; icon-size: 17px; border-radius: self.height / 2;
+                enabled: Store.playback-ready; clicked => { root.play-toggle(); }
+            }
+            Text {
+                text: scrub.scrubbing ? Store.playback-time(scrub.display-position * Store.clip-duration) + " / " + Store.playback-time(Store.clip-duration) : Store.time-label;
+                accessible-role: text; accessible-label: "Playback time " + self.text;
+                color: Theme.ink; font-size: 12px; font-weight: 550; vertical-alignment: center;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            bookmarks-button := Action {
+                visible: Store.mark-options.length > 0; label: "Session bookmarks"; display-text: "Bookmarks";
+                suffix: Store.mark-options.length; quiet: true; selected: Store.bookmarks-open;
+                symbol: @image-url("../../../../assets/icons/bookmark.svg");
+                clicked => { Store.bookmarks-open = !Store.bookmarks-open; }
+            }
+            Action {
+                label: Store.muted ? "Unmute" : "Mute"; quiet: true; icon-only: true;
+                symbol: Store.muted ? @image-url("../../../../assets/icons/volume-off.svg") : @image-url("../../../../assets/icons/volume.svg");
+                enabled: Store.playback-ready; clicked => { root.mute-toggle(); }
+            }
+            Action {
+                label: Store.player-fullscreen ? "Exit fullscreen" : "Enter fullscreen"; quiet: true; icon-only: true;
+                symbol: Store.player-fullscreen ? @image-url("../../../../assets/icons/exit-fullscreen.svg") : @image-url("../../../../assets/icons/fullscreen.svg");
+                clicked => { Store.toggle-fullscreen(); }
+            }
+        }
     }
 }

@@ -12,6 +12,8 @@ use slint::ComponentHandle;
 use std::{cell::RefCell, ffi::OsStr, rc::Rc};
 
 pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
+    ui.global::<crate::Store>()
+        .on_playback_time(|seconds| crate::features::library::timestamp(seconds as u64));
     let weak = ui.as_weak();
     let shortcut_app = Rc::clone(app);
     ui.global::<crate::Store>().on_save_shortcuts(move || {

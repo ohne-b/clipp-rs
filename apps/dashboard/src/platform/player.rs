@@ -232,6 +232,7 @@ impl Player {
         let duration = unsafe { self.engine.GetDuration() };
         let position = unsafe { self.engine.GetCurrentTime() };
         if duration.is_finite() && duration > 0.0 && position.is_finite() {
+            ui.set_clip_duration(duration as f32);
             ui.set_play_position((position / duration).clamp(0.0, 1.0) as f32);
             ui.set_time_label(
                 format!(

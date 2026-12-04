@@ -38,15 +38,18 @@ export component Dashboard inherits Window {
     out property <length> caption-controls-bottom: titlebar.controls-bottom;
     out property <length> caption-search-x: titlebar.search-x;
     out property <length> caption-search-right: titlebar.search-right;
-    private property <length> content-x: Theme.rail-width + 1px;
+    private property <bool> immersive: root.player-open && Store.player-fullscreen;
+    private property <length> content-x: root.immersive ? 0px : Theme.rail-width + 1px;
+    private property <length> content-y: root.immersive ? 0px : root.caption-height + 1px;
     private property <bool> shortcuts-page: page == 3 && !player-open && settings-section == SettingsSection.shortcuts;
     private property <length> section-height: 48px;
-    private property <length> toolbar-height: caption-height + section-height + 1px;
     private property <length> footer-height: message == "" ? 0px : 35px;
-    out property <length> video-x: root.content-x + Theme.edge;
-    out property <length> video-y: toolbar-height + 64px;
-    out property <length> video-width: root.width - root.content-x - 2 * Theme.edge;
-    out property <length> video-height: max(1px, root.height - root.video-y - footer-height - 54px - (mark-options.length > 0 ? 46px : 0px));
+    private property <length> player-inset: root.immersive ? 0px : Theme.edge;
+    private property <length> bookmark-width: Store.bookmarks-open && mark-options.length > 0 ? clamp(root.width * 0.19, 186px, 250px) : 0px;
+    out property <length> video-x: root.content-x + root.player-inset;
+    out property <length> video-y: root.content-y + (root.immersive ? 0px : 64px);
+    out property <length> video-width: root.width - root.content-x - 2 * root.player-inset - root.bookmark-width;
+    out property <length> video-height: max(1px, root.height - root.video-y - root.footer-height - 68px - (root.immersive ? 0px : 12px));
 
     // Window and recorder controls
     in property window-is-maximized <=> titlebar.window-is-maximized;
@@ -114,6 +117,7 @@ export component Dashboard inherits Window {
     in property playing <=> Store.playing;
     in property muted <=> Store.muted;
     in property play-position <=> Store.play-position;
+    in property clip-duration <=> Store.clip-duration;
     in property time-label <=> Store.time-label;
     in property mark-options <=> Store.mark-options;
     in-out property mark-index <=> Store.mark-index;
@@ -167,6 +171,7 @@ export component Dashboard inherits Window {
     }
 
     titlebar := TitleBar {
+        visible: !root.immersive;
         x: 0px; y: 0px; width: root.width; height: root.caption-height;
         show-settings => { root.visit-settings(SettingsSection.capture); }
         search-library => {
@@ -175,21 +180,22 @@ export component Dashboard inherits Window {
         }
     }
     rail := Navigation {
+        visible: !root.immersive;
         x: 0px; y: root.caption-height; width: Theme.rail-width; height: root.height - root.caption-height;
         navigate(view) => { root.navigate(view); }
         visit-settings(section) => { root.visit-settings(section); }
     }
 
     Rectangle {
-        x: Theme.rail-width; y: root.caption-height;
+        x: root.immersive ? 0px : Theme.rail-width; y: root.immersive ? 0px : root.caption-height;
         width: root.width - self.x; height: root.height - self.y - root.footer-height;
         background: Theme.line; border-top-left-radius: Theme.workspace-radius + 1px; clip: true;
         Rectangle {
-            x: 1px; y: 1px; width: parent.width - 1px; height: parent.height - 1px;
-            background: Theme.canvas; border-top-left-radius: Theme.workspace-radius; clip: true;
+            x: root.immersive ? 0px : 1px; y: self.x; width: parent.width - self.x; height: parent.height - self.y;
+            background: Theme.canvas; border-top-left-radius: root.immersive ? 0px : Theme.workspace-radius; clip: true;
             VerticalLayout {
                 spacing: 0px;
-                if !root.shortcuts-page: SectionHeader {
+                if !root.shortcuts-page && !root.player-open: SectionHeader {
                     height: root.section-height;
                     refresh-sources => { root.refresh-sources(); }
                     save-settings => { root.save-settings(); }
@@ -202,7 +208,9 @@ export component Dashboard inherits Window {
                     open-clip(id) => { root.open-clip(id); }
                 }
                 if root.player-open: Player {
-                    video-top: root.video-y - root.toolbar-height;
+                    video-top: root.video-y - root.content-y;
+                    inset: root.player-inset;
+                    bookmark-width: root.bookmark-width;
                     video-width: root.video-width;
                     video-height: root.video-height;
                     close-player => { root.close-player(); }
