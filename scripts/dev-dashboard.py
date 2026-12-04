@@ -34,9 +34,6 @@ def main():
             msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
         except OSError:
             raise SystemExit("The development dashboard watcher is already running.")
-        if not (ROOT / "tools/media/clipp-media.dll").is_file():
-            subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                            ROOT / "tools/fetch-media.ps1"], cwd=ROOT, check=True, creationflags=NO_WINDOW)
         env = dict(os.environ, CLIPP_SCOPE=SCOPE)
         metadata = subprocess.check_output(
             ["cargo", "metadata", "--locked", "--format-version=1", "--no-deps"], cwd=ROOT,
@@ -58,11 +55,14 @@ def main():
             if subprocess.run(build, cwd=ROOT, creationflags=NO_WINDOW).returncode:
                 continue
             if dashboard is None:
-                try:
-                    shutil.copy2(debug / "clipp-engine.exe", STAGE / "clipp-engine.exe")
-                except PermissionError:
-                    if not u.FindWindowW("ClippRS.Tray." + SCOPE, None):
-                        raise
+                if not u.FindWindowW("ClippRS.Tray." + SCOPE, None):
+                    subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                                    ROOT / "tools/fetch-media.ps1"], cwd=ROOT, check=True, creationflags=NO_WINDOW)
+                    try:
+                        shutil.copy2(debug / "clipp-engine.exe", STAGE / "clipp-engine.exe")
+                    except PermissionError:
+                        if not u.FindWindowW("ClippRS.Tray." + SCOPE, None):
+                            raise
             else:
                 if dashboard.poll() is not None:
                     break

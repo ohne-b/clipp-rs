@@ -1,5 +1,34 @@
 # Windows verification
 
+## Recording quality
+
+A 120 Hz numbered window and a continuous test tone ran through Windows
+Graphics Capture, WASAPI loopback, the capture worker and the MP4 exporter.
+Each run saved a five-second replay during a one-minute session. The signal
+used the monitor's HDMI audio endpoint on a Windows 11 PC with an RTX 3070
+and a 239 Hz display. The source window measured 320 × 180 pixels.
+
+| 1080p60 NVENC | Repeated video frames, session | Repeated video frames, replay | Audio minus video, session | Missing 10 ms tone intervals |
+| --- | ---: | ---: | ---: | ---: |
+| Previous release | 9.99% | 8.00% | −38 to +5 ms | 0 |
+| Corrected release | 0.83% | 0.39% | −15 to +2 ms | 0 |
+
+The test decodes the captured counter to identify repeated images, checks each
+video packet timestamp and measures the continuous tone in 10 ms intervals.
+The sync measurement includes the fixture's audio output latency. The same
+check passed for software H.264 at 640 × 360 and 30 fps, and for NVENC with
+audio disabled. The corrected NVENC worker used a median 64.1 MiB of private
+working set across eleven samples. [Measurements and build hashes](../evidence/recording-quality.json)
+
+To reproduce, select a spare playback endpoint by a unique part of its name.
+The test plays a quiet tone on that endpoint and records its loopback. Omitting
+the endpoint runs video only. Use a new output directory for each run.
+
+```powershell
+python scripts/verify-recording-quality.py --bin dist/clipp-rs --encoder nvenc --endpoint "25G3ZM" --seconds 60 --out target/recording-quality-nvenc
+python scripts/verify-recording-quality.py --bin dist/clipp-rs --encoder software --endpoint "25G3ZM" --out target/recording-quality-software
+```
+
 ## Installer and updates
 
 Version 0.1.0 passed all 34 workspace tests, formatting and Clippy on Windows 11

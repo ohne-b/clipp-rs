@@ -787,6 +787,7 @@ dependencies = [
  "cpal",
  "embed-resource",
  "http",
+ "memmap2",
  "minisign-verify",
  "reqwest",
  "rusqlite",

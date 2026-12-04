@@ -61,6 +61,13 @@ API int media_next(Source *src, AVFrame **out) {
   *out = frame;
   return result == AVERROR(EAGAIN) ? 1 : result;
 }
+API int media_next_timed(Source *src, AVFrame **out, int64_t *time_us) {
+  int result = media_next(src, out);
+  if (result == 0)
+    *time_us = av_rescale_q((*out)->pts, av_buffersink_get_time_base(src->sink),
+                            AV_TIME_BASE_Q);
+  return result;
+}
 API void media_release(AVFrame *frame) { av_frame_free(&frame); }
 
 static int stream_for(Writer *w, AVCodecContext *encoder, AVStream **stream) {

@@ -39,15 +39,18 @@ to the queue. Its result appears in recorder status.
 ## Capture and replay
 
 A worker invocation of `clipp-engine.exe` captures the selected display or window
-through Windows Graphics Capture. It holds the latest D3D11 texture for the next
-encoder tick. Faster sources can supersede an unread frame. A still window
-repeats its last frame so the recording keeps time.
+through Windows Graphics Capture. It keeps up to five incoming D3D11 surfaces
+and selects by presentation time for each output frame. A still window repeats
+its last frame so the recording keeps time.
 
 The capture worker loads FFmpeg through a small C adapter. NVENC uses the GPU
 texture directly on the tested RTX 3070. WASAPI supplies system and microphone
 audio. The mixer aligns both inputs to the recording clock, resamples to 48 kHz
 and fills gaps with silence. Capture writes H.264 video with an optional stereo
 AAC track. Windows job objects tie child media processes to the engine.
+On stop, the controller publishes a cutoff in an eight-byte mapping in the run
+directory. The worker finishes video at that deadline while the mixer delivers
+the remaining audio.
 [Capture](../apps/engine/src/capture/mod.rs) · [Media formats, backpressure and disk limits](media-tools.md)
 
 Replay keeps encoded segments on disk. Each segment starts at a keyframe and

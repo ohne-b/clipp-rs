@@ -1,15 +1,12 @@
 use anyhow::{Context, Result, bail, ensure};
 use std::{
+    collections::VecDeque,
     ffi::{CStr, CString, OsString, c_char, c_void},
     io::Read,
     os::windows::ffi::OsStrExt,
     path::Path,
     ptr,
-    sync::{
-        Arc, Mutex, OnceLock,
-        atomic::{AtomicBool, Ordering},
-        mpsc,
-    },
+    sync::{Arc, Mutex, OnceLock, mpsc},
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -19,7 +16,7 @@ use windows_sys::Win32::System::LibraryLoader::{
 
 type Handle = *mut c_void;
 type Source = unsafe extern "C" fn(*const c_char, *mut Handle) -> i32;
-type Next = unsafe extern "C" fn(Handle, *mut Handle) -> i32;
+type Next = unsafe extern "C" fn(Handle, *mut Handle, *mut i64) -> i32;
 type Release = unsafe extern "C" fn(Handle);
 type Writer = unsafe extern "C" fn(Handle, *const c_char, i32, i32, i32, *mut Handle) -> i32;
 type Video = unsafe extern "C" fn(Handle, Handle, i64) -> i32;
@@ -66,7 +63,7 @@ impl Api {
             }
             Ok(Self {
                 source: function!("media_source", Source),
-                next: function!("media_next", Next),
+                next: function!("media_next_timed", Next),
                 release: function!("media_release", Release),
                 writer: function!("media_writer", Writer),
                 video: function!("media_video", Video),
@@ -98,7 +95,6 @@ impl Api {
 // AVFrame holds a reference to an immutable capture texture. Only the reader can replace it.
 struct Frame(Handle);
 unsafe impl Send for Frame {}
-unsafe impl Sync for Frame {}
 impl Drop for Frame {
     fn drop(&mut self) {
         unsafe {
@@ -107,20 +103,81 @@ impl Drop for Frame {
     }
 }
 
-type Latest = Arc<Mutex<Option<(u64, Arc<Frame>)>>>;
-fn receive_frames(api: &Api, graph: &CString, latest: &Latest) -> Result<()> {
+struct TimedFrame<T> {
+    at: Instant,
+    sequence: u64,
+    frame: T,
+}
+
+fn sample_frame<T>(
+    frames: &mut VecDeque<TimedFrame<T>>,
+    current: &mut TimedFrame<T>,
+    at: Instant,
+    max_early: Duration,
+) {
+    while let Some(next) = frames.pop_front_if(|next| next.at <= at) {
+        *current = next;
+    }
+    if let Some(next) = frames.pop_front_if(|next| {
+        let early = next.at.duration_since(at);
+        early <= max_early && early < at.saturating_duration_since(current.at)
+    }) {
+        *current = next;
+    }
+}
+
+type Frames = Arc<Mutex<VecDeque<TimedFrame<Frame>>>>;
+fn receive_frames(api: &Api, graph: &CString, frames: &Frames) -> Result<()> {
     let mut source = ptr::null_mut();
     api.check(unsafe { (api.source)(graph.as_ptr(), &mut source) })?;
     let mut seq = 0;
+    let mut first = None;
     loop {
         let mut frame = ptr::null_mut();
-        let result = unsafe { (api.next)(source, &mut frame) };
+        let mut pts_us = 0;
+        let result = unsafe { (api.next)(source, &mut frame, &mut pts_us) };
         api.check(result)?;
         if result == 0 {
             seq += 1;
-            *latest.lock().unwrap() = Some((seq, Arc::new(Frame(frame))));
+            // gfxcapture returns the WGC presentation timestamp relative to its first surface.
+            let (origin, first_pts) = *first.get_or_insert_with(|| (Instant::now(), pts_us));
+            let at = origin + Duration::from_micros(pts_us.saturating_sub(first_pts).max(0) as u64);
+            let mut queue = frames.lock().unwrap();
+            if queue.len() == 5 {
+                queue.pop_front();
+            }
+            queue.push_back(TimedFrame {
+                at,
+                sequence: seq,
+                frame: Frame(frame),
+            });
         } else {
             thread::sleep(Duration::from_millis(1));
+        }
+    }
+}
+
+fn forward_audio(
+    mut input: impl Read,
+    skip_frames: u64,
+    tx: mpsc::SyncSender<[u8; 4096]>,
+) -> std::io::Result<()> {
+    std::io::copy(
+        &mut input.by_ref().take(skip_frames * 4),
+        &mut std::io::sink(),
+    )?;
+    loop {
+        let mut pcm = [0; 4096];
+        let mut filled = 0;
+        while filled < pcm.len() {
+            let read = input.read(&mut pcm[filled..])?;
+            if read == 0 {
+                break;
+            }
+            filled += read;
+        }
+        if filled == 0 || tx.send(pcm).is_err() || filled < 4096 {
+            return Ok(());
         }
     }
 }
@@ -166,8 +223,10 @@ pub fn worker(args: &[OsString]) -> Result<()> {
         _ => bail!("Invalid audio mode"),
     };
     let epoch = a[7].parse::<u128>()?;
+    // A hard WGC interval at the output rate can miss the next display refresh.
+    let capture_fps = fps * 2;
     let graph = format!(
-        "gfxcapture={}:max_framerate={fps}:width={width}:height={height}:resize_mode=scale_aspect{}",
+        "gfxcapture={}:max_framerate={capture_fps}:width={width}:height={height}:resize_mode=scale_aspect{}",
         a[0],
         if matches!(a[1], "qsv" | "software") {
             ",hwdownload,format=bgra,format=nv12"
@@ -185,37 +244,21 @@ pub fn worker(args: &[OsString]) -> Result<()> {
         .saturating_sub(epoch);
     ensure!(elapsed < 8_000_000, "Expired capture worker start");
     let origin = Instant::now() - Duration::from_micros(elapsed as u64);
-    let latest: Latest = Arc::new(Mutex::new(None));
+    let cutoff = super::process::StopClock::open(Path::new("."), false)?;
+    let frames: Frames = Arc::new(Mutex::new(VecDeque::with_capacity(5)));
     let (finish_tx, finish_rx) = mpsc::sync_channel(1);
-    let read_latest = latest.clone();
+    let incoming = frames.clone();
     let description = CString::new(graph)?;
     thread::spawn(move || {
-        let _ = finish_tx.send(receive_frames(api, &description, &read_latest));
+        let _ = finish_tx.send(receive_frames(api, &description, &incoming));
     });
-    let stop = Arc::new(AtomicBool::new(false));
-    let done = stop.clone();
-    let (audio_tx, audio_rx) = mpsc::sync_channel(8);
-    thread::spawn(move || {
-        let mut input = std::io::stdin().lock();
-        if sound {
-            loop {
-                let mut pcm = [0u8; 4096];
-                if input.read_exact(&mut pcm).is_err() || audio_tx.send(pcm).is_err() {
-                    break;
-                }
-            }
-        } else {
-            let _ = input.read(&mut [0u8; 1]);
-        }
-        done.store(true, Ordering::Release);
-    });
-    let first = loop {
+    let mut current = loop {
         if let Ok(result) = finish_rx.try_recv() {
             result?;
             bail!("Capture source ended");
         }
-        if let Some((_, frame)) = latest.lock().unwrap().as_ref() {
-            break frame.clone();
+        if let Some(first) = frames.lock().unwrap().pop_front() {
+            break first;
         }
         ensure!(
             origin.elapsed() < Duration::from_secs(5),
@@ -227,7 +270,7 @@ pub fn worker(args: &[OsString]) -> Result<()> {
     let mut writer = ptr::null_mut();
     api.check(unsafe {
         (api.writer)(
-            first.0,
+            current.frame.0,
             codec.as_ptr(),
             fps,
             bitrate,
@@ -235,26 +278,43 @@ pub fn worker(args: &[OsString]) -> Result<()> {
             &mut writer,
         )
     })?;
-    drop(first);
+    let start = Instant::now();
+    let skip_frames = (start.duration_since(origin).as_secs_f64() * 48_000.0).round() as u64;
+    let (audio_tx, audio_rx) = mpsc::sync_channel(8);
+    let input_thread = thread::spawn(move || {
+        let mut input = std::io::stdin().lock();
+        if sound {
+            forward_audio(input, skip_frames, audio_tx)
+        } else {
+            let result = input.read(&mut [0u8; 1]).map(|_| ());
+            drop(audio_tx);
+            result
+        }
+    });
+    let period = Duration::from_secs_f64(1.0 / fps as f64);
+    let lookahead = (period + period / 2).min(Duration::from_millis(40));
     let mut count = 0i64;
     let mut samples = 0i64;
     let (mut previous, mut duplicates, mut drops) = (0u64, 0u64, 0u64);
     let mut report = Instant::now() - Duration::from_secs(1);
     let mut source_error = None;
     let mut overdue_since: Option<Instant> = None;
-    while !stop.load(Ordering::Acquire) {
-        let due = origin + Duration::from_secs_f64(count as f64 / fps as f64);
+    'encode: loop {
+        let presentation = start + Duration::from_secs_f64(count as f64 / fps as f64);
+        let due = presentation + lookahead;
         let wait = due.saturating_duration_since(Instant::now());
-        if sound && !wait.is_zero() {
-            if let Ok(block) = audio_rx.recv_timeout(wait) {
-                api.write_audio(writer, block, &mut samples)?;
-                continue;
+        if !wait.is_zero() {
+            match audio_rx.recv_timeout(wait) {
+                Ok(block) => {
+                    api.write_audio(writer, block, &mut samples)?;
+                    continue;
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                Err(mpsc::RecvTimeoutError::Timeout) => (),
             }
-        } else {
-            thread::sleep(wait);
         }
         let behind = due.elapsed() > Duration::from_secs(2)
-            || (sound && count / fps as i64 - samples / 48_000 > 2);
+            || (sound && count * 48_000 > (samples + 96_000) * i64::from(fps));
         if behind {
             if overdue_since.get_or_insert_with(Instant::now).elapsed()
                 >= Duration::from_millis(500)
@@ -271,24 +331,42 @@ pub fn worker(args: &[OsString]) -> Result<()> {
             source_error = err.err();
             break;
         }
-        let (seq, frame) = latest.lock().unwrap().as_ref().unwrap().clone();
+        let deadline = cutoff.deadline();
+        let frame_us = presentation.duration_since(origin).as_micros() as u64;
+        if frame_us >= deadline {
+            for block in &audio_rx {
+                api.write_audio(writer, block, &mut samples)?;
+            }
+            break;
+        }
+        sample_frame(
+            &mut frames.lock().unwrap(),
+            &mut current,
+            presentation,
+            (period / 2)
+                .min(lookahead)
+                .min(Duration::from_micros(deadline - frame_us)),
+        );
+        let seq = current.sequence;
         if seq == previous {
             duplicates += 1;
         } else if previous > 0 {
             drops += seq.saturating_sub(previous + 1);
         }
         previous = seq;
-        api.check(unsafe { (api.video)(writer, frame.0, count) })?;
+        api.check(unsafe { (api.video)(writer, current.frame.0, count) })?;
         count += 1;
-        if sound {
-            for block in audio_rx.try_iter().take(8) {
-                api.write_audio(writer, block, &mut samples)?;
+        for _ in 0..8 {
+            match audio_rx.try_recv() {
+                Ok(block) => api.write_audio(writer, block, &mut samples)?,
+                Err(mpsc::TryRecvError::Disconnected) => break 'encode,
+                Err(mpsc::TryRecvError::Empty) => break,
             }
         }
         if report.elapsed() >= Duration::from_millis(250) {
             eprintln!(
                 "frame={count}\nout_time_us={}\ndup_frames={duplicates}\ndrop_frames={drops}",
-                count * 1_000_000 / i64::from(fps)
+                (start.elapsed().as_micros() as i64).min(count * 1_000_000 / i64::from(fps))
             );
             report = Instant::now();
         }
@@ -301,5 +379,47 @@ pub fn worker(args: &[OsString]) -> Result<()> {
     if let Some(e) = source_error {
         return Err(e);
     }
+    input_thread
+        .join()
+        .map_err(|_| anyhow::anyhow!("Capture input stopped unexpectedly"))??;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn late_wakeups_sample_each_deadline_and_hold_still_frames() {
+        let start = Instant::now();
+        let mut frames = VecDeque::from([0, 17, 33, 50, 150].map(|ms| TimedFrame {
+            at: start + Duration::from_millis(ms),
+            sequence: ms,
+            frame: (),
+        }));
+        let mut current = frames.pop_front().unwrap();
+        for (tick, expected) in [(7, 0), (20, 17), (31, 33), (45, 50), (100, 50), (150, 150)] {
+            sample_frame(
+                &mut frames,
+                &mut current,
+                start + Duration::from_millis(tick),
+                Duration::from_millis(8),
+            );
+            assert_eq!(current.sequence, expected);
+        }
+    }
+
+    #[test]
+    fn audio_starts_at_video_origin_and_keeps_the_final_partial_block() {
+        let (tx, rx) = mpsc::sync_channel(3);
+        let mut data = vec![1; 12];
+        data.extend(vec![2; 4096]);
+        data.extend([3; 4]);
+        forward_audio(&data[..], 3, tx).unwrap();
+        assert_eq!(rx.recv().unwrap(), [2; 4096]);
+        let last = rx.recv().unwrap();
+        assert_eq!(&last[..4], &[3; 4]);
+        assert!(last[4..].iter().all(|v| *v == 0));
+        assert!(rx.recv().is_err());
+    }
 }

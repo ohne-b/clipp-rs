@@ -256,6 +256,8 @@ impl Capture {
         let Some(mut run) = self.run.take() else {
             return Ok(());
         };
+        run.scan();
+        let requested_end = run.position();
         let stop = run.encoder.finish();
         run.scan();
         let mut protect = false;
@@ -267,7 +269,7 @@ impl Capture {
             let end = job
                 .intent
                 .end
-                .unwrap_or(run.encoder.position())
+                .unwrap_or(requested_end)
                 .min(run.closed as f64);
             let result = (|| -> Result<()> {
                 ensure!(

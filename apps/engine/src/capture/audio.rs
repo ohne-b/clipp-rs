@@ -9,8 +9,7 @@ use std::{
     io::Write,
     process::ChildStdin,
     sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        Arc, Mutex, OnceLock,
         mpsc::{self, Receiver, SyncSender},
     },
     thread,
@@ -67,12 +66,13 @@ struct Packet {
 
 fn mix_packets(queue: &mut VecDeque<Packet>, start: u64, dst: &mut [Stereo]) {
     let end = start + dst.len() as u64;
+    let mut cursor = start;
     while let Some(p) = queue.front() {
         let packet_end = p.start + p.samples.len() as u64;
         if p.start >= end {
             break;
         }
-        let from = p.start.max(start);
+        let from = p.start.max(cursor);
         let until = end.min(packet_end);
         for i in from..until {
             let frame = &mut dst[(i - start) as usize];
@@ -80,10 +80,61 @@ fn mix_packets(queue: &mut VecDeque<Packet>, start: u64, dst: &mut [Stereo]) {
             frame[0] += sample[0];
             frame[1] += sample[1];
         }
+        cursor = cursor.max(until);
         if packet_end > end {
             break;
         }
         queue.pop_front();
+    }
+}
+
+#[derive(Default)]
+struct Resampler {
+    end: Option<u64>,
+    phase: f64,
+    previous: Stereo,
+}
+
+impl Resampler {
+    fn packet<T>(&mut self, data: &[T], channels: usize, rate: u32, measured: u64) -> Packet
+    where
+        T: Sample,
+        f32: FromSample<T>,
+    {
+        let contiguous = self
+            .end
+            .filter(|end| measured.abs_diff(*end) <= u64::from(RATE / 200));
+        let start = contiguous.unwrap_or(measured);
+        // Correct small device-clock errors gradually. Inserting a gap at each callback clicks.
+        let drift = (measured as f64 - start as f64).clamp(-96.0, 96.0);
+        let output_rate = f64::from(RATE) + drift;
+        if contiguous.is_none() {
+            self.phase = 0.0;
+        }
+        let mut samples =
+            Vec::with_capacity(data.len() / channels * RATE as usize / rate as usize + 2);
+        for (index, frame) in data.chunks_exact(channels).enumerate() {
+            let left = f32::from_sample(frame[0]);
+            let current = [
+                left,
+                frame.get(1).map(|&r| f32::from_sample(r)).unwrap_or(left),
+            ];
+            if contiguous.is_none() && index == 0 {
+                self.previous = current;
+            }
+            self.phase += output_rate;
+            while self.phase >= f64::from(rate) {
+                self.phase -= f64::from(rate);
+                let f = (1.0 - self.phase / output_rate) as f32;
+                samples.push([
+                    self.previous[0] + f * (current[0] - self.previous[0]),
+                    self.previous[1] + f * (current[1] - self.previous[1]),
+                ]);
+            }
+            self.previous = current;
+        }
+        self.end = Some(start + samples.len() as u64);
+        Packet { start, samples }
     }
 }
 
@@ -100,10 +151,8 @@ where
 {
     let channels = cfg.channels as usize;
     let rate = cfg.sample_rate.0;
-    let mut phase = 0u32;
-    let mut prior = [0.0; 2];
     let mut anchor: Option<(cpal::StreamInstant, u64)> = None;
-    let mut previous_end = 0;
+    let mut resampler = Resampler::default();
     Ok(device.build_input_stream(
         cfg,
         move |data: &[T], info| {
@@ -119,35 +168,7 @@ where
             });
             let elapsed = t.capture.duration_since(&stamp).unwrap_or_default();
             let measured = base + (elapsed.as_secs_f64() * RATE as f64).round() as u64;
-            let start = if measured.abs_diff(previous_end) <= 2 {
-                previous_end
-            } else {
-                measured
-            };
-            let mut block =
-                Vec::with_capacity(data.len() / channels * RATE as usize / rate as usize + 1);
-            for frame in data.chunks_exact(channels) {
-                let left = f32::from_sample(frame[0]);
-                let current = [
-                    left,
-                    frame.get(1).map(|&r| f32::from_sample(r)).unwrap_or(left),
-                ];
-                phase += RATE;
-                while phase >= rate {
-                    phase -= rate;
-                    let f = 1.0 - phase as f32 / RATE as f32;
-                    block.push([
-                        prior[0] + f * (current[0] - prior[0]),
-                        prior[1] + f * (current[1] - prior[1]),
-                    ]);
-                }
-                prior = current;
-            }
-            previous_end = start + block.len() as u64;
-            let _ = sender.try_send(Packet {
-                start,
-                samples: block,
-            });
+            let _ = sender.try_send(resampler.packet(data, channels, rate, measured));
         },
         move |e| *failure.lock().unwrap() = Some(format!("Audio endpoint stopped: {e}")),
         None,
@@ -180,7 +201,7 @@ impl Input {
             device.default_input_config()?
         };
         let cfg = native.config();
-        let (tx, receiver) = mpsc::sync_channel(12);
+        let (tx, receiver) = mpsc::sync_channel(64);
         let stream = match native.sample_format() {
             SampleFormat::F32 => stream::<f32>(&device, &cfg, tx, origin, failure),
             SampleFormat::I16 => stream::<i16>(&device, &cfg, tx, origin, failure),
@@ -198,7 +219,7 @@ impl Input {
 }
 
 pub(super) struct Audio {
-    stop: Arc<AtomicBool>,
+    stop: Arc<OnceLock<Instant>>,
     pub failure: Arc<Mutex<Option<String>>>,
     worker: Option<thread::JoinHandle<()>>,
 }
@@ -210,7 +231,7 @@ impl Audio {
         mic: String,
         origin: Instant,
     ) -> Result<Self> {
-        let stop = Arc::new(AtomicBool::new(false));
+        let stop = Arc::new(OnceLock::<Instant>::new());
         let failure = Arc::new(Mutex::new(None));
         let (ready, init) = mpsc::sync_channel(1);
         let done = stop.clone();
@@ -233,15 +254,23 @@ impl Audio {
                     return;
                 }
             };
-            let mut next = origin + Duration::from_millis(40);
+            let mut next = origin + Duration::from_millis(80);
             let mut sample_index = 0;
             let mut bytes = [0u8; BLOCK * 4];
-            while !done.load(Ordering::Acquire) {
+            loop {
                 thread::sleep(next.saturating_duration_since(Instant::now()));
+                let count = done.get().map_or(BLOCK, |end| {
+                    let frames =
+                        (end.duration_since(origin).as_secs_f64() * f64::from(RATE)).round() as u64;
+                    frames.saturating_sub(sample_index).min(BLOCK as u64) as usize
+                });
+                if count == 0 {
+                    break;
+                }
                 let mut mix = [[0.0, 0.0]; BLOCK];
                 for input in &mut inputs {
                     input.queue.extend(input.receiver.try_iter());
-                    while input.queue.len() > 20 {
+                    while input.queue.len() > 128 {
                         input.queue.pop_front();
                     }
                     mix_packets(&mut input.queue, sample_index, &mut mix);
@@ -253,10 +282,10 @@ impl Audio {
                         );
                     }
                 }
-                if pipe.write_all(&bytes).is_err() {
+                if pipe.write_all(&bytes[..count * 4]).is_err() {
                     break;
                 }
-                sample_index += BLOCK as u64;
+                sample_index += count as u64;
                 next += Duration::from_millis(10);
             }
         });
@@ -268,14 +297,14 @@ impl Audio {
             worker: Some(worker),
         })
     }
-    pub fn signal(&self) {
-        self.stop.store(true, Ordering::Release);
+    pub fn signal(&self, end: Instant) {
+        let _ = self.stop.set(end);
     }
 }
 
 impl Drop for Audio {
     fn drop(&mut self) {
-        self.signal();
+        self.signal(Instant::now());
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
         }
@@ -285,6 +314,41 @@ impl Drop for Audio {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn jitter_and_device_drift_keep_pcm_contiguous_but_silence_stays_silent() {
+        let mut resampler = Resampler::default();
+        let mut end = 0;
+        for i in 0..1000 {
+            let measured = (i * 480 + i / 8) + if i % 2 == 0 { 0 } else { 12 };
+            let packet = resampler.packet(&[0.5f32; 441], 1, 44_100, measured);
+            assert_eq!(packet.start, end);
+            assert!(packet.samples.iter().all(|s| *s == [0.5, 0.5]));
+            end += packet.samples.len() as u64;
+        }
+        assert!(end.abs_diff(480_125) < 20);
+        let resumed = resampler.packet(&[-0.5f32; 441], 1, 44_100, end + 4800);
+        assert_eq!(resumed.start, end + 4800);
+        assert_eq!(resumed.samples[0], [-0.5, -0.5]);
+    }
+    #[test]
+    fn overlapping_packets_from_one_endpoint_are_mixed_once() {
+        let mut q = VecDeque::from([
+            Packet {
+                start: 0,
+                samples: vec![[0.5; 2]; 5],
+            },
+            Packet {
+                start: 2,
+                samples: vec![[0.25; 2]; 5],
+            },
+        ]);
+        let mut a = [[0.; 2]; 3];
+        let mut b = [[0.; 2]; 4];
+        mix_packets(&mut q, 0, &mut a);
+        mix_packets(&mut q, 3, &mut b);
+        assert_eq!(a, [[0.5; 2]; 3]);
+        assert_eq!(b, [[0.5; 2], [0.5; 2], [0.25; 2], [0.25; 2]]);
+    }
     #[test]
     fn mixing_keeps_timestamped_silence_and_spans_blocks() {
         let mut q = VecDeque::from([
