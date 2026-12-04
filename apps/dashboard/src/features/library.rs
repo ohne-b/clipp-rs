@@ -30,7 +30,6 @@ pub(crate) fn render_page(ui: &Dashboard, page: &Page) {
         }
     })));
     ui.set_clip_count(format!("{count} {}", if count == 1 { "clip" } else { "clips" }).into());
-    ui.set_clip_total(count.to_string().into());
     ui.set_previous_page(page.number != 0);
     ui.set_next_page(page.has_next);
     ui.set_page_label(format!("Page {}", page.number + 1).into());

@@ -1,18 +1,18 @@
-import { ProgressIndicator, ScrollView, Switch } from "std-widgets.slint";
-import { DropDown } from "../shared/dropdown.slint";
+import { ProgressIndicator, ScrollView } from "std-widgets.slint";
 import { Theme } from "../shared/tokens.slint";
 import { Action } from "../shared/controls.slint";
+import { DropDown } from "../shared/dropdown.slint";
 import { SettingsSection, Store, UpdateAction } from "../shared/models.slint";
 
 component SettingRow inherits Rectangle {
     in property <string> label;
     in property <bool> last;
     in property <length> control-width: min(390px, root.width * 0.53);
-    height: 50px;
+    height: 54px;
     vertical-stretch: 0;
     HorizontalLayout {
         y: (parent.height - 32px) / 2; height: 32px; spacing: 16px;
-        Text { text: root.label; color: Theme.ink; font-size: 13px; horizontal-stretch: 1; vertical-alignment: center; }
+        Text { text: root.label; color: Theme.ink; font-size: 12px; horizontal-stretch: 1; vertical-alignment: center; }
         Rectangle { width: root.control-width; @children }
     }
     if !root.last: Rectangle { x: 0px; y: parent.height - 1px; height: 1px; background: Theme.line; }
@@ -21,16 +21,32 @@ component SettingRow inherits Rectangle {
 component SettingsGroup inherits Rectangle {
     height: rows.preferred-height;
     vertical-stretch: 0;
-    border-radius: 10px; border-width: 1px; border-color: Theme.line; background: Theme.surface;
+    border-radius: Theme.group-radius; border-width: 1px; border-color: Theme.line; background: Theme.surface;
     rows := VerticalLayout { padding-left: 16px; padding-right: 16px; @children }
 }
 
 component GroupLabel inherits Text {
-    color: Theme.soft; font-size: 12px; font-weight: 650;
-    height: 20px; vertical-alignment: center;
+    color: Theme.soft; font-size: 11px; font-weight: 600;
+    height: 36px; vertical-alignment: center;
 }
 
-export component Settings inherits ScrollView {
+component SettingSwitch inherits Action {
+    in property <bool> checked;
+    width: 34px; display-text: ""; background: transparent;
+    accessible-role: switch; accessible-checked: root.checked;
+    Rectangle {
+        y: (parent.height - self.height) / 2; width: 34px; height: 20px; border-radius: 10px;
+        background: root.checked ? Theme.accent : root.hovered ? Theme.hover : Theme.line;
+        Rectangle {
+            x: root.checked ? 17px : 3px; y: 3px; width: 14px; height: 14px; border-radius: 7px;
+            background: root.checked ? Theme.canvas : Theme.soft;
+        }
+    }
+}
+
+export component Settings inherits Rectangle {
+    callback visit-settings(SettingsSection);
+    callback show-about;
     callback check-for-updates;
     callback set-auto-check(bool);
     callback set-prereleases(bool);
@@ -41,117 +57,141 @@ export component Settings inherits ScrollView {
     private property <bool> updates: Store.settings-section == SettingsSection.updates;
     private property <bool> update-enabled: Store.connected && Store.update.enabled && !Store.update-pending;
 
-    content-width: self.visible-width;
-    horizontal-scrollbar-policy: always-off;
-    VerticalLayout {
-        padding: Theme.edge;
-        spacing: 8px;
-        alignment: start;
-        if root.capture: GroupLabel { text: "Sources"; }
-        if root.capture: SettingsGroup {
-            SettingRow { label: "Capture target"; DropDown { model: Store.target-options; current-index <=> Store.target-index; accessible-label: "Capture target"; } }
-            SettingRow { label: "System audio"; DropDown { model: Store.system-options; current-index <=> Store.system-index; accessible-label: "System audio"; } }
-            SettingRow { label: "Microphone"; last: true; DropDown { model: Store.mic-options; current-index <=> Store.mic-index; accessible-label: "Microphone"; } }
-        }
-        if root.capture: Rectangle { height: 6px; }
-        if root.capture: GroupLabel { text: "Video and replay"; }
-        if root.capture: SettingsGroup {
-            SettingRow { label: "Resolution"; DropDown { model: Store.size-options; current-index <=> Store.size-index; accessible-label: "Resolution"; } }
-            SettingRow { label: "Frame rate"; DropDown { model: Store.fps-options; current-index <=> Store.fps-index; accessible-label: "Frame rate"; } }
-            SettingRow { label: "Encoder"; DropDown { model: ["Automatic", "Software", "NVIDIA NVENC", "Intel Quick Sync", "AMD AMF"]; current-index <=> Store.encoder-index; accessible-label: "Encoder"; } }
-            SettingRow { label: "Video bitrate"; DropDown { model: Store.quality-options; current-index <=> Store.quality-index; accessible-label: "Video bitrate"; } }
-            SettingRow { label: "Replay buffer"; last: true; DropDown { model: Store.buffer-options; current-index <=> Store.buffer-index; accessible-label: "Replay buffer"; } }
-        }
-        if root.updates: GroupLabel { text: "Updates"; }
-        if root.updates: SettingsGroup {
-            SettingRow {
-                label: "Check for updates on launch"; control-width: 40px;
-                Switch {
-                    accessible-label: "Check for updates on launch";
-                    checked <=> Store.auto-check-updates;
-                    enabled: root.update-enabled && !Store.update.busy;
-                    toggled => { root.set-auto-check(self.checked); }
-                }
+    sidebar := Rectangle {
+        x: 0px; y: 0px; width: Theme.sidebar-width; height: parent.height; background: Theme.surface;
+        Rectangle { x: parent.width - 1px; width: 1px; height: parent.height; background: Theme.line; }
+        VerticalLayout {
+            padding: 12px; spacing: 4px; alignment: start;
+            Action {
+                label: "Capture settings"; display-text: "Capture"; height: 38px; horizontal-stretch: 1; align-left: true;
+                quiet: true; selected: root.capture; symbol: @image-url("../../../../assets/icons/device-desktop.svg");
+                clicked => { root.visit-settings(SettingsSection.capture); }
             }
-            SettingRow {
-                label: "Include prereleases"; control-width: 40px; last: true;
-                Switch {
-                    accessible-label: "Include prereleases";
-                    checked <=> Store.include-prereleases;
-                    enabled: root.update-enabled && !Store.update.busy;
-                    toggled => { root.set-prereleases(self.checked); }
-                }
+            if Store.update.installed: Action {
+                label: "Updates & installation"; display-text: "Updates"; height: 38px; horizontal-stretch: 1; align-left: true;
+                quiet: true; selected: root.updates; symbol: @image-url("../../../../assets/icons/download.svg");
+                clicked => { root.visit-settings(SettingsSection.updates); }
+            }
+            Action {
+                label: "About clipp-rs"; display-text: "About"; height: 38px; horizontal-stretch: 1; align-left: true;
+                quiet: true; symbol: @image-url("../../../../assets/icons/info-circle.svg"); clicked => { root.show-about(); }
             }
         }
-        if root.updates: SettingsGroup {
-            VerticalLayout {
-                padding-top: 12px; padding-bottom: 12px; spacing: 8px;
-                HorizontalLayout {
-                    spacing: 12px;
-                    VerticalLayout {
-                        horizontal-stretch: 0; alignment: center;
-                        Rectangle {
-                            width: current-version.preferred-width + 16px;
-                            height: 26px; border-radius: 6px; background: #30a46c24;
-                            current-version := Text {
-                                text: "v" + Store.app-version; color: Theme.accent; font-size: 12px; font-weight: 650;
-                                vertical-alignment: center; horizontal-alignment: center;
+    }
+    settings-scroll := ScrollView {
+        x: sidebar.width; width: parent.width - self.x; height: parent.height;
+        content-width: self.visible-width;
+        horizontal-scrollbar-policy: always-off;
+        VerticalLayout {
+            x: 0px; width: min(800px, settings-scroll.visible-width); padding: 24px;
+            spacing: 12px;
+            alignment: start;
+            if root.capture: GroupLabel { text: "SOURCES"; }
+            if root.capture: SettingsGroup {
+                SettingRow { label: "Capture target"; DropDown { model: Store.target-options; current-index <=> Store.target-index; accessible-label: "Capture target"; } }
+                SettingRow { label: "System audio"; DropDown { model: Store.system-options; current-index <=> Store.system-index; accessible-label: "System audio"; } }
+                SettingRow { label: "Microphone"; last: true; DropDown { model: Store.mic-options; current-index <=> Store.mic-index; accessible-label: "Microphone"; } }
+            }
+            if root.capture: Rectangle { height: 6px; }
+            if root.capture: GroupLabel { text: "VIDEO AND REPLAY"; }
+            if root.capture: SettingsGroup {
+                SettingRow { label: "Resolution"; DropDown { model: Store.size-options; current-index <=> Store.size-index; accessible-label: "Resolution"; } }
+                SettingRow { label: "Frame rate"; DropDown { model: Store.fps-options; current-index <=> Store.fps-index; accessible-label: "Frame rate"; } }
+                SettingRow { label: "Encoder"; DropDown { model: ["Automatic", "Software", "NVIDIA NVENC", "Intel Quick Sync", "AMD AMF"]; current-index <=> Store.encoder-index; accessible-label: "Encoder"; } }
+                SettingRow { label: "Video bitrate"; DropDown { model: Store.quality-options; current-index <=> Store.quality-index; accessible-label: "Video bitrate"; } }
+                SettingRow { label: "Replay buffer"; last: true; DropDown { model: Store.buffer-options; current-index <=> Store.buffer-index; accessible-label: "Replay buffer"; } }
+            }
+            if root.updates: GroupLabel { text: "Updates"; }
+            if root.updates: SettingsGroup {
+                SettingRow {
+                    label: "Check for updates on launch"; control-width: 40px;
+                    SettingSwitch {
+                        label: "Check for updates on launch";
+                        checked: Store.auto-check-updates;
+                        enabled: root.update-enabled && !Store.update.busy;
+                        clicked => { root.set-auto-check(!self.checked); }
+                    }
+                }
+                SettingRow {
+                    label: "Include prereleases"; control-width: 40px; last: true;
+                    SettingSwitch {
+                        label: "Include prereleases";
+                        checked: Store.include-prereleases;
+                        enabled: root.update-enabled && !Store.update.busy;
+                        clicked => { root.set-prereleases(!self.checked); }
+                    }
+                }
+            }
+            if root.updates: SettingsGroup {
+                VerticalLayout {
+                    padding-top: 12px; padding-bottom: 12px; spacing: 8px;
+                    HorizontalLayout {
+                        spacing: 12px;
+                        VerticalLayout {
+                            horizontal-stretch: 0; alignment: center;
+                            Rectangle {
+                                width: current-version.preferred-width + 16px;
+                                height: 26px; border-radius: 6px; background: #30a46c24;
+                                current-version := Text {
+                                    text: "v" + Store.app-version; color: Theme.accent; font-size: 12px; font-weight: 650;
+                                    vertical-alignment: center; horizontal-alignment: center;
+                                }
                             }
                         }
-                    }
-                    Text {
-                        text: Store.connected ? Store.update.status : "Recorder offline";
-                        color: Store.connected && Store.update.failed ? Theme.live : Theme.soft;
-                        font-size: 13px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1;
-                    }
-                    Action {
-                        label: Store.update.check-label;
-                        symbol: @image-url("../../../../assets/icons/refresh.svg");
-                        enabled: root.update-enabled && !Store.update.busy && Store.update.action != UpdateAction.install;
-                        clicked => { root.check-for-updates(); }
-                    }
-                }
-                if Store.connected && Store.update.details != "": Text {
-                    text: Store.update.details; color: Store.update.failed ? Theme.live : Theme.soft;
-                    font-size: 12px; wrap: word-wrap;
-                }
-                if Store.update-error != "": Text {
-                    text: Store.update-error; color: Theme.live; font-size: 12px; wrap: word-wrap;
-                }
-                if Store.connected && Store.update.action != UpdateAction.none: HorizontalLayout {
-                    spacing: 12px;
-                    Action {
-                        label: Store.update.action-label; primary: Store.update.action != UpdateAction.cancel;
-                        enabled: root.update-enabled;
-                        clicked => { root.update-action(Store.update.action); }
-                    }
-                    if Store.update.action == UpdateAction.cancel: VerticalLayout {
-                        alignment: center; horizontal-stretch: 1;
-                        ProgressIndicator {
-                            height: 6px; progress: Store.update.progress; indeterminate: Store.update.progress < 0;
+                        Text {
+                            text: Store.connected ? Store.update.status : "Recorder offline";
+                            color: Store.connected && Store.update.failed ? Theme.live : Theme.soft;
+                            font-size: 13px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1;
+                        }
+                        Action {
+                            label: Store.update.check-label;
+                            symbol: @image-url("../../../../assets/icons/refresh.svg");
+                            enabled: root.update-enabled && !Store.update.busy && Store.update.action != UpdateAction.install;
+                            clicked => { root.check-for-updates(); }
                         }
                     }
-                    if Store.update.action == UpdateAction.cancel: Text {
-                        text: Store.update.progress-text; color: Theme.soft; font-size: 12px; vertical-alignment: center;
+                    if Store.connected && Store.update.details != "": Text {
+                        text: Store.update.details; color: Store.update.failed ? Theme.live : Theme.soft;
+                        font-size: 12px; wrap: word-wrap;
                     }
-                    if Store.update.action != UpdateAction.cancel: Rectangle { horizontal-stretch: 1; }
+                    if Store.update-error != "": Text {
+                        text: Store.update-error; color: Theme.live; font-size: 12px; wrap: word-wrap;
+                    }
+                    if Store.connected && Store.update.action != UpdateAction.none: HorizontalLayout {
+                        spacing: 12px;
+                        Action {
+                            label: Store.update.action-label; primary: Store.update.action != UpdateAction.cancel;
+                            enabled: root.update-enabled;
+                            clicked => { root.update-action(Store.update.action); }
+                        }
+                        if Store.update.action == UpdateAction.cancel: VerticalLayout {
+                            alignment: center; horizontal-stretch: 1;
+                            ProgressIndicator {
+                                height: 6px; progress: Store.update.progress; indeterminate: Store.update.progress < 0;
+                            }
+                        }
+                        if Store.update.action == UpdateAction.cancel: Text {
+                            text: Store.update.progress-text; color: Theme.soft; font-size: 12px; vertical-alignment: center;
+                        }
+                        if Store.update.action != UpdateAction.cancel: Rectangle { horizontal-stretch: 1; }
+                    }
                 }
             }
-        }
-        if root.updates: Rectangle { height: 6px; }
-        if root.updates && Store.update.installed: GroupLabel { text: "Installation"; }
-        if root.updates && Store.update.installed: SettingsGroup {
-            HorizontalLayout {
-                padding-top: 9px; padding-bottom: 9px; spacing: 12px;
-                Text {
-                    text: "Remove clipp-rs from this PC"; color: Theme.ink; font-size: 13px;
-                    vertical-alignment: center; horizontal-stretch: 1;
-                }
-                Action {
-                    label: "Uninstall…";
-                    symbol: @image-url("../../../../assets/icons/trash.svg"); icon-ink: Theme.live;
-                    enabled: !Store.update-pending && !Store.update.busy;
-                    clicked => { root.uninstall(); }
+            if root.updates: Rectangle { height: 6px; }
+            if root.updates && Store.update.installed: GroupLabel { text: "Installation"; }
+            if root.updates && Store.update.installed: SettingsGroup {
+                HorizontalLayout {
+                    padding-top: 9px; padding-bottom: 9px; spacing: 12px;
+                    Text {
+                        text: "Remove clipp-rs from this PC"; color: Theme.ink; font-size: 13px;
+                        vertical-alignment: center; horizontal-stretch: 1;
+                    }
+                    Action {
+                        label: "Uninstall…";
+                        symbol: @image-url("../../../../assets/icons/trash.svg"); icon-ink: Theme.live;
+                        enabled: !Store.update-pending && !Store.update.busy;
+                        clicked => { root.uninstall(); }
+                    }
                 }
             }
         }

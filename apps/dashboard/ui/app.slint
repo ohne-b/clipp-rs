@@ -43,7 +43,7 @@ export component Dashboard inherits Window {
     private property <length> toolbar-height: caption-height + section-height + 1px;
     private property <length> footer-height: message == "" ? 0px : 35px;
     out property <length> video-x: root.content-x + Theme.edge;
-    out property <length> video-y: toolbar-height + 109px;
+    out property <length> video-y: toolbar-height + 64px;
     out property <length> video-width: root.width - root.content-x - 2 * Theme.edge;
     out property <length> video-height: max(1px, root.height - root.video-y - footer-height - 54px - (mark-options.length > 0 ? 46px : 0px));
 
@@ -89,7 +89,6 @@ export component Dashboard inherits Window {
     // Library
     in property rows <=> Store.rows;
     in property clip-count <=> Store.clip-count;
-    in property clip-total <=> Store.clip-total;
     in property library-ready <=> Store.library-ready;
     in property previous-page <=> Store.previous-page;
     in property next-page <=> Store.next-page;
@@ -177,67 +176,53 @@ export component Dashboard inherits Window {
         visit-settings(section) => { root.visit-settings(section); }
     }
 
-    // One continuous rounded workspace edge joins the caption and the icon rail.
     Rectangle {
-        x: Theme.rail-width; y: root.caption-height; width: root.width - self.x; height: root.height - self.y;
-        border-top-left-radius: 13px; background: Theme.line;
+        x: Theme.rail-width; y: root.caption-height;
+        width: root.width - self.x; height: root.height - self.y - root.footer-height;
+        background: Theme.line; border-top-left-radius: Theme.workspace-radius + 1px; clip: true;
         Rectangle {
             x: 1px; y: 1px; width: parent.width - 1px; height: parent.height - 1px;
-            background: Theme.canvas; border-top-left-radius: 12px;
+            background: Theme.canvas; border-top-left-radius: Theme.workspace-radius; clip: true;
+            VerticalLayout {
+                spacing: 0px;
+                if !root.shortcuts-page: SectionHeader {
+                    height: root.section-height;
+                    refresh-sources => { root.refresh-sources(); }
+                    save-settings => { root.save-settings(); }
+                }
+                if !root.player-open && root.page != 3: Library {
+                    navigate(view) => { root.navigate(view); }
+                    search-changed(text) => { root.search-changed(text); }
+                    browse-current => { root.browse-current(); }
+                    change-page(forward) => { root.change-page(forward); }
+                    open-clip(id) => { root.open-clip(id); }
+                }
+                if root.player-open: Player {
+                    video-top: root.video-y - root.toolbar-height;
+                    video-width: root.video-width;
+                    video-height: root.video-height;
+                    close-player => { root.close-player(); }
+                    export-file => { root.export-file(); }
+                    trash-clip => { root.trash-clip(); }
+                    restore-clip => { root.restore-clip(); }
+                    delete-clip => { root.delete-clip(); }
+                    play-toggle => { root.play-toggle(); }
+                    mute-toggle => { root.mute-toggle(); }
+                    seek(position) => { root.seek(position); }
+                    jump-mark => { root.jump-mark(); }
+                }
+                if root.shortcuts-page: Keybinds {}
+                if root.page == 3 && !root.shortcuts-page && !root.player-open: Settings {
+                    visit-settings(section) => { root.visit-settings(section); }
+                    show-about => { about.show(); }
+                    check-for-updates => { root.check-for-updates(); }
+                    set-auto-check(enabled) => { root.set-auto-check(enabled); }
+                    set-prereleases(enabled) => { root.set-prereleases(enabled); }
+                    update-action(action) => { root.update-action(action); }
+                    uninstall => { root.uninstall(); }
+                }
+            }
         }
-    }
-    if (root.page == 3 || root.player-open) && !root.shortcuts-page: SectionHeader {
-        x: root.content-x; y: root.caption-height + 1px; width: root.width - self.x; height: root.section-height;
-        show-about => { about.show(); }
-        navigate(view) => { root.navigate(view); }
-        refresh-sources => { root.refresh-sources(); }
-        save-settings => { root.save-settings(); }
-        visit-settings(section) => { root.visit-settings(section); }
-    }
-    if !player-open && page != 3: Library {
-        x: root.content-x;
-        y: root.caption-height + 1px;
-        width: root.width - root.content-x;
-        height: root.height - self.y - root.footer-height;
-        window-width: root.width;
-        navigate(view) => { root.navigate(view); }
-        search-changed(text) => { root.search-changed(text); }
-        browse-current => { root.browse-current(); }
-        change-page(forward) => { root.change-page(forward); }
-        open-clip(id) => { root.open-clip(id); }
-    }
-    if player-open: Player {
-        x: root.content-x;
-        y: root.toolbar-height;
-        width: root.width - root.content-x;
-        height: root.height - root.toolbar-height - root.footer-height;
-        video-top: root.video-y - root.toolbar-height;
-        video-width: root.video-width;
-        video-height: root.video-height;
-        close-player => { root.close-player(); }
-        export-file => { root.export-file(); }
-        trash-clip => { root.trash-clip(); }
-        restore-clip => { root.restore-clip(); }
-        delete-clip => { root.delete-clip(); }
-        play-toggle => { root.play-toggle(); }
-        mute-toggle => { root.mute-toggle(); }
-        seek(position) => { root.seek(position); }
-        jump-mark => { root.jump-mark(); }
-    }
-    if root.shortcuts-page: Keybinds {
-        x: root.content-x; y: root.caption-height + 1px;
-        width: root.width - self.x; height: root.height - self.y - root.footer-height;
-    }
-    if page == 3 && !player-open && !root.shortcuts-page: Settings {
-        x: root.content-x;
-        y: root.toolbar-height;
-        width: root.width - root.content-x;
-        height: root.height - root.toolbar-height - root.footer-height;
-        check-for-updates => { root.check-for-updates(); }
-        set-auto-check(enabled) => { root.set-auto-check(enabled); }
-        set-prereleases(enabled) => { root.set-prereleases(enabled); }
-        update-action(action) => { root.update-action(action); }
-        uninstall => { root.uninstall(); }
     }
 
     if root.message != "": Rectangle {
@@ -262,7 +247,7 @@ export component Dashboard inherits Window {
             background: Theme.surface;
             border-color: Theme.line;
             border-width: 1px;
-            border-radius: 9px;
+            border-radius: Theme.group-radius;
             VerticalLayout {
                 padding: 16px;
                 spacing: 8px;

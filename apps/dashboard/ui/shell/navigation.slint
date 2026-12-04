@@ -21,37 +21,24 @@ export component Navigation inherits Rectangle {
 }
 
 export component SectionHeader inherits Rectangle {
-    callback show-about;
-    callback navigate(int);
     callback refresh-sources;
     callback save-settings;
-    callback visit-settings(SettingsSection);
-    private property <bool> capture: Store.settings-section == SettingsSection.capture;
-    private property <bool> updates: Store.settings-section == SettingsSection.updates;
-
-    border-top-left-radius: 12px; background: Theme.surface;
+    private property <bool> capture: Store.page == 3 && Store.settings-section == SettingsSection.capture;
+    vertical-stretch: 0;
+    background: Theme.surface; border-top-left-radius: Theme.workspace-radius;
     Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
     HorizontalLayout {
         y: (parent.height - 32px) / 2; height: 32px;
         padding-left: Theme.edge; padding-right: Theme.edge; spacing: 8px;
         Text {
-            text: Store.page != 3 ? "Library" : root.updates ? "Updates & installation" : root.capture ? "Capture settings" : "Keyboard shortcuts";
-            color: Theme.ink; font-size: 15px; font-weight: 650; vertical-alignment: center;
-        }
-        if Store.page != 3: HorizontalLayout {
-            horizontal-stretch: 0; padding-left: 8px; spacing: 4px;
-            Action { label: "All clips"; symbol: @image-url("../../../../assets/icons/photo-video.svg"); quiet: true; selected: Store.page == 0; clicked => { root.navigate(0); } }
-            Action { label: "Sessions"; symbol: @image-url("../../../../assets/icons/movie.svg"); quiet: true; selected: Store.page == 1; clicked => { root.navigate(1); } }
-            Action { label: "Trash"; symbol: @image-url("../../../../assets/icons/trash.svg"); quiet: true; selected: Store.page == 2; clicked => { root.navigate(2); } }
+            text: Store.player-open ? "Playback" : Store.page == 3 ? "Settings" : "Library";
+            color: Theme.ink; font-size: 14px; font-weight: 600; vertical-alignment: center;
         }
         Rectangle { horizontal-stretch: 1; }
-        if Store.page == 3 && Store.update.installed && (root.capture || root.updates): Action {
-            label: root.updates ? "Capture settings" : "Updates & installation";
-            symbol: root.updates ? @image-url("../../../../assets/icons/settings.svg") : @image-url("../../../../assets/icons/download.svg");
-            clicked => { root.visit-settings(root.updates ? SettingsSection.capture : SettingsSection.updates); }
+        if Store.page != 3 && !Store.player-open && Store.library-ready: Text {
+            text: Store.clip-count; color: Theme.soft; font-size: 12px; vertical-alignment: center;
         }
-        if Store.page == 3: Action { label: "About clipp-rs"; symbol: @image-url("../../../../assets/icons/info-circle.svg"); quiet: true; icon-only: true; clicked => { root.show-about(); } }
-        if Store.page == 3 && root.capture: Action { label: "Refresh sources"; symbol: @image-url("../../../../assets/icons/refresh.svg"); enabled: Store.connected; clicked => { root.refresh-sources(); } }
-        if Store.page == 3 && !root.updates: Action { label: "Save settings"; symbol: @image-url("../../../../assets/icons/device-floppy.svg"); primary: true; enabled: Store.connected; clicked => { root.save-settings(); } }
+        if root.capture: Action { label: "Refresh sources"; symbol: @image-url("../../../../assets/icons/refresh.svg"); quiet: true; enabled: Store.connected; clicked => { root.refresh-sources(); } }
+        if root.capture: Action { label: "Save settings"; symbol: @image-url("../../../../assets/icons/device-floppy.svg"); primary: true; enabled: Store.connected; clicked => { root.save-settings(); } }
     }
 }

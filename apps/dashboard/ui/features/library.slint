@@ -1,14 +1,14 @@
-import { LineEdit, ListView } from "std-widgets.slint";
-import { DropDown } from "../shared/dropdown.slint";
+import { ListView } from "std-widgets.slint";
 import { Theme } from "../shared/tokens.slint";
-import { Action } from "../shared/controls.slint";
+import { Action, SearchField } from "../shared/controls.slint";
+import { DropDown } from "../shared/dropdown.slint";
 import { ClipCard, Store } from "../shared/models.slint";
 
 component Tile inherits Rectangle {
     in property <ClipCard> card;
     private property <bool> pointer-focus;
     callback opened(string);
-    border-radius: 12px;
+    border-radius: Theme.group-radius;
     border-width: 1px;
     border-color: mouse.has-hover || (focus.has-focus && !root.pointer-focus) ? Theme.accent : Theme.line;
     background: Theme.surface;
@@ -19,7 +19,9 @@ component Tile inherits Rectangle {
     forward-focus: focus;
 
     VerticalLayout {
+        padding: 1px; spacing: 0px;
         Rectangle {
+            border-top-left-radius: Theme.group-radius - 1px; border-top-right-radius: Theme.group-radius - 1px;
             vertical-stretch: 1;
             background: #141414;
             clip: true;
@@ -53,7 +55,6 @@ component Tile inherits Rectangle {
         }
         Rectangle {
             height: 53px;
-            background: Theme.surface;
             VerticalLayout {
                 padding-left: 12px;
                 padding-right: 12px;
@@ -76,6 +77,16 @@ component Tile inherits Rectangle {
         }
     }
 
+    // The software renderer clips thumbnail images to rectangular bounds.
+    for angle in [0deg, 90deg]: Image {
+        x: angle == 0deg ? 0px : parent.width - self.width; y: 0px;
+        width: Theme.group-radius; height: Theme.group-radius;
+        source: @image-url("../../../../assets/card-corner-mask.svg");
+        colorize: Theme.canvas; transform-rotation: angle; accessible-role: none;
+    }
+    Rectangle {
+        border-radius: Theme.group-radius; border-width: 1px; border-color: root.border-color;
+    }
     mouse := TouchArea { mouse-cursor: pointer; clicked => { root.pointer-focus = true; focus.focus(); root.opened(root.card.id); } }
     focus := FocusScope {
         x: 0px;
@@ -96,84 +107,25 @@ component Tile inherits Rectangle {
 }
 
 export component Library inherits Rectangle {
-    in property <length> window-width;
     callback navigate(int);
     callback search-changed(string);
     callback browse-current;
     callback change-page(bool);
     callback open-clip(string);
 
-    sidebar := Rectangle {
-        x: 0px; y: 0px; width: Store.library-collapsed ? 56px : 212px; height: parent.height;
-        border-top-left-radius: 12px; background: Theme.surface;
-        Rectangle { x: parent.width - 1px; y: 0px; width: 1px; height: parent.height; background: Theme.line; }
-
-        if !Store.library-collapsed: Text {
-            x: 16px; y: 0px; width: parent.width - 60px; height: 51px;
-            text: "Library"; color: Theme.ink; font-size: 15px; font-weight: 700;
-            vertical-alignment: center; overflow: elide;
-        }
-        Action {
-            x: parent.width - 44px; y: 10px; width: 32px; height: 32px;
-            label: Store.library-collapsed ? "Expand library sidebar" : "Collapse library sidebar";
-            symbol: @image-url("../../../../assets/icons/layout-sidebar.svg");
-            icon-only: true; quiet: true;
-            clicked => { Store.library-collapsed = !Store.library-collapsed; }
-        }
-        Rectangle { x: 0px; y: 50px; width: parent.width - 1px; height: 1px; background: Theme.line; }
-
-        VerticalLayout {
-            x: 8px; y: 58px; width: parent.width - 17px; height: 116px;
-            spacing: 4px;
-            for section[index] in ["All clips", "Sessions", "Trash"]: Rectangle {
-                height: 36px;
-                property <bool> current: Store.page == index;
-                property <bool> show-count: self.current && Store.library-ready && Store.search == "" && Store.kind-index == 0;
-                Action {
-                    x: 0px; y: 0px; width: parent.width; height: parent.height;
-                    label: section; selected: parent.current;
-                    icon-only: true; quiet: true; client-tooltip: Store.library-collapsed;
-                    clicked => { root.navigate(index); }
-                }
-                Image {
-                    x: Store.library-collapsed ? (parent.width - self.width) / 2 : 11px;
-                    y: (parent.height - self.height) / 2; width: 17px; height: 17px;
-                    colorize: parent.current ? Theme.accent : Theme.soft;
-                    source: index == 0 ? @image-url("../../../../assets/icons/layout-grid.svg") :
-                        index == 1 ? @image-url("../../../../assets/icons/movie.svg") : @image-url("../../../../assets/icons/trash.svg");
-                }
-                if !Store.library-collapsed: Text {
-                    x: 38px; y: 0px; width: parent.width - self.x - (parent.show-count ? 79px : 10px);
-                    height: parent.height; text: section; color: parent.current ? Theme.ink : Theme.soft;
-                    font-size: 13px; font-weight: parent.current ? 700 : 550;
-                    vertical-alignment: center; overflow: elide;
-                }
-                if !Store.library-collapsed && Store.page == index && Store.library-ready && Store.search == "" && Store.kind-index == 0: Text {
-                    x: parent.width - 76px; y: 0px; width: 65px; height: parent.height;
-                    text: Store.clip-total; color: Theme.soft; font-size: 12px;
-                    horizontal-alignment: right; vertical-alignment: center; overflow: elide;
-                }
-            }
-        }
-    }
-
-    Rectangle {
-        x: sidebar.width; y: 0px; width: parent.width - self.x; height: parent.height;
-        Rectangle {
-            x: 0px; y: 50px; width: parent.width; height: 1px; background: Theme.line;
-        }
+    toolbar := Rectangle {
+        x: 0px; y: 0px; width: parent.width; height: 68px;
         HorizontalLayout {
-            x: 0px; y: 9px; width: parent.width; height: 32px;
-            padding-left: 16px; padding-right: 16px; spacing: 8px;
+            y: 18px; height: 32px;
+            padding-left: Theme.edge; padding-right: Theme.edge; spacing: 12px;
+            clip-search := SearchField {
+                value <=> Store.search;
+                edited(query) => { root.search-changed(query); }
+            }
             if Store.page != 1: DropDown {
                 width: 108px; height: 32px;
                 model: ["All types", "Replays", "Sessions"]; current-index <=> Store.kind-index;
                 accessible-label: "Filter clip type"; selected => { root.browse-current(); }
-            }
-            Rectangle { horizontal-stretch: 1; }
-            if Store.library-ready: Text {
-                text: Store.clip-count; color: Theme.soft; font-size: 12px; font-weight: 550;
-                vertical-alignment: center;
             }
             DropDown {
                 width: 130px; height: 32px;
@@ -182,22 +134,43 @@ export component Library inherits Rectangle {
                 accessible-label: "Clip sort order";
                 selected => { root.browse-current(); }
             }
-            clip-search := LineEdit {
-                width: root.window-width < 1020px ? 126px : 166px; height: 32px;
-                text <=> Store.search;
-                placeholder-text: "Search clips";
-                accessible-label: "Search clips";
-                edited => { root.search-changed(self.text); }
-            }
         }
+        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
         Timer {
             interval: 1ms; running: Store.focus-search;
             triggered => { Store.focus-search = false; clip-search.focus(); }
         }
-
+    }
+    sidebar := Rectangle {
+        x: 0px; y: toolbar.height; width: Store.library-collapsed ? 56px : Theme.sidebar-width;
+        height: parent.height - self.y; background: Theme.surface;
+        Rectangle { x: parent.width - 1px; width: 1px; height: parent.height; background: Theme.line; }
         VerticalLayout {
-            y: 51px; width: parent.width; height: parent.height - self.y;
-            padding-left: 16px; padding-right: 16px; padding-top: 12px; padding-bottom: 4px;
+            padding: Store.library-collapsed ? 8px : 12px; spacing: 4px; alignment: start;
+            for section[index] in ["All clips", "Sessions", "Trash"]: Action {
+                height: 38px; horizontal-stretch: 1;
+                label: section; quiet: true; selected: Store.page == index;
+                icon-only: Store.library-collapsed; align-left: !Store.library-collapsed;
+                symbol: index == 0 ? @image-url("../../../../assets/icons/layout-grid.svg") :
+                    index == 1 ? @image-url("../../../../assets/icons/movie.svg") : @image-url("../../../../assets/icons/trash.svg");
+                clicked => { root.navigate(index); }
+            }
+        }
+        Action {
+            x: parent.width - self.width - (Store.library-collapsed ? 12px : 10px); width: 32px;
+            y: parent.height - self.height - 12px;
+            label: Store.library-collapsed ? "Expand library sidebar" : "Collapse library sidebar";
+            symbol: @image-url("../../../../assets/icons/layout-sidebar.svg");
+            icon-only: true; quiet: true;
+            clicked => { Store.library-collapsed = !Store.library-collapsed; }
+        }
+    }
+
+    Rectangle {
+        x: sidebar.width; y: toolbar.height; width: parent.width - self.x; height: parent.height - self.y;
+        VerticalLayout {
+            width: parent.width; height: parent.height;
+            padding-left: 20px; padding-right: 20px; padding-top: 16px; padding-bottom: 4px;
             spacing: 8px;
 
             if Store.rows.length == 0: Rectangle {

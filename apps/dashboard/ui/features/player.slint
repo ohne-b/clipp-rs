@@ -1,7 +1,7 @@
 import { Slider } from "std-widgets.slint";
-import { DropDown } from "../shared/dropdown.slint";
 import { Theme } from "../shared/tokens.slint";
 import { Action } from "../shared/controls.slint";
+import { DropDown } from "../shared/dropdown.slint";
 import { Store } from "../shared/models.slint";
 
 export component Player inherits Rectangle {
@@ -19,27 +19,21 @@ export component Player inherits Rectangle {
     callback jump-mark;
 
     HorizontalLayout {
-        y: 18px;
-        height: 38px;
+        y: 12px;
+        height: 40px;
         padding-left: Theme.edge;
         padding-right: Theme.edge;
         spacing: 8px;
-        Action { label: "Back"; symbol: @image-url("../../../../assets/icons/arrow-left.svg"); clicked => { root.close-player(); } }
-        Rectangle { horizontal-stretch: 1; }
-        if !Store.selected-trashed: Action { label: "Export"; symbol: @image-url("../../../../assets/icons/file-export.svg"); enabled: Store.connected; clicked => { root.export-file(); } }
+        Action { label: "Back"; icon-only: true; quiet: true; symbol: @image-url("../../../../assets/icons/arrow-left.svg"); clicked => { root.close-player(); } }
+        VerticalLayout {
+            min-width: 0px; horizontal-stretch: 1; alignment: center; spacing: 2px;
+            Text { text: Store.selected-title; color: Theme.ink; font-weight: 600; font-size: 15px; overflow: elide; }
+            Text { text: Store.selected-subtitle; color: Theme.soft; font-size: 12px; overflow: elide; }
+        }
+        if !Store.selected-trashed: Action { label: "Export"; primary: true; symbol: @image-url("../../../../assets/icons/file-export.svg"); enabled: Store.connected; clicked => { root.export-file(); } }
         if !Store.selected-trashed: Action { label: "Move to trash"; symbol: @image-url("../../../../assets/icons/trash.svg"); enabled: Store.connected; clicked => { root.trash-clip(); } }
         if Store.selected-trashed: Action { label: "Delete permanently"; enabled: Store.connected; clicked => { root.delete-clip(); } }
         if Store.selected-trashed: Action { label: "Restore clip"; symbol: @image-url("../../../../assets/icons/restore.svg"); enabled: Store.connected; primary: true; clicked => { root.restore-clip(); } }
-    }
-
-    VerticalLayout {
-        x: Theme.edge;
-        y: 62px;
-        width: parent.width - 2 * Theme.edge;
-        height: 38px;
-        spacing: 2px;
-        Text { text: Store.selected-title; color: Theme.ink; font-weight: 700; font-size: 18px; overflow: elide; }
-        Text { text: Store.selected-subtitle; color: Theme.soft; font-size: 12px; overflow: elide; }
     }
 
     Rectangle {
