@@ -60,6 +60,9 @@ export global Store {
     in property <string> selected-subtitle;
     in property <image> selected-thumbnail;
     in property <bool> selected-has-thumbnail;
+    in property <bool> playback-ready;
+    in property <string> playback-error;
+    callback retry-playback;
     in property <bool> playing;
     in property <bool> muted;
     in property <float> play-position;

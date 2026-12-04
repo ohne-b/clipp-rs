@@ -179,20 +179,30 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
             }
         }
     });
+    let weak = ui.as_weak();
+    let playback_app = Rc::clone(app);
+    ui.global::<crate::Store>().on_retry_playback(move || {
+        if let Some(ui) = weak.upgrade()
+            && !ui.get_playback_error().is_empty()
+        {
+            playback_app.borrow_mut().start_player(&ui);
+        }
+    });
     on!(on_play_toggle, |app, ui| {
-        app.borrow().with_player(&ui, |player| player.toggle());
+        app.borrow_mut().with_player(&ui, |player| player.toggle());
     });
     on!(on_mute_toggle, |app, ui| {
-        app.borrow().with_player(&ui, |player| {
+        app.borrow_mut().with_player(&ui, |player| {
             ui.set_muted(player.mute()?);
             Ok(())
         });
     });
     on!(on_seek, |app, ui, value| {
-        app.borrow().with_player(&ui, |player| player.seek(value));
+        app.borrow_mut()
+            .with_player(&ui, |player| player.seek(value));
     });
     on!(on_jump_mark, |app, ui| {
-        app.borrow().jump_mark(&ui);
+        app.borrow_mut().jump_mark(&ui);
     });
 
     let close = Rc::downgrade(app);

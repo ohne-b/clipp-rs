@@ -10,7 +10,7 @@ use std::sync::{
 use windows::Win32::{
     Foundation::{HANDLE, HWND, RECT},
     Media::MediaFoundation::{
-        CLSID_MFMediaEngineClassFactory, IMFAttributes, IMFMediaEngine, IMFMediaEngineClassFactory,
+        CLSID_MFMediaEngineClassFactory, IMFAttributes, IMFMediaEngineClassFactory,
         IMFMediaEngineEx, IMFMediaEngineNotify, IMFMediaEngineNotify_Impl,
         MF_MEDIA_ENGINE_CALLBACK, MF_MEDIA_ENGINE_EVENT_CANPLAY, MF_MEDIA_ENGINE_EVENT_ERROR,
         MF_MEDIA_ENGINE_EVENT_FIRSTFRAMEREADY, MF_MEDIA_ENGINE_EVENT_STREAMRENDERINGERROR,
@@ -79,8 +79,7 @@ impl Drop for MediaFoundation {
 }
 
 pub struct Player {
-    engine: IMFMediaEngine,
-    extra: IMFMediaEngineEx,
+    engine: IMFMediaEngineEx,
     events: Arc<Events>,
     surface: Surface,
     _media: MediaFoundation,
@@ -92,8 +91,9 @@ pub struct Player {
 
 impl Player {
     pub fn open(ui: &Dashboard, path: &Path) -> Result<Self> {
-        ensure!(path.is_file(), "The clip file is no longer available");
+        ensure!(path.is_file(), "The clip file is missing or inaccessible.");
         let parent = hwnd(ui)?;
+        let probe = (clipp_protocol::scope()? != "app").then_some(parent);
         let media = MediaFoundation::start().context("Start Windows Media Foundation")?;
         unsafe {
             let parent_style = GetWindowLongPtrW(parent, GWL_STYLE);
@@ -120,7 +120,7 @@ impl Player {
         let path = wide(path.as_os_str());
         let mut url = vec![0u16; path.len() * 12 + 32];
         let mut len = url.len() as u32;
-        let (engine, extra) = unsafe {
+        let engine = unsafe {
             UrlCreateFromPathW(PCWSTR(path.as_ptr()), PWSTR(url.as_mut_ptr()), &mut len, 0)?;
             let mut attributes: Option<IMFAttributes> = None;
             MFCreateAttributes(&mut attributes, 2)?;
@@ -130,22 +130,27 @@ impl Player {
             let factory: IMFMediaEngineClassFactory =
                 CoCreateInstance(&CLSID_MFMediaEngineClassFactory, None, CLSCTX_INPROC_SERVER)?;
             let engine = factory.CreateInstance(0, &attributes)?;
-            let extra = engine.cast::<IMFMediaEngineEx>()?;
-            engine.SetAutoPlay(true)?;
-            engine.SetSource(&BSTR::from_wide(&url[..len as usize]))?;
-            (engine, extra)
+            engine.cast::<IMFMediaEngineEx>().inspect_err(|_| {
+                let _ = engine.Shutdown();
+            })?
         };
-        Ok(Self {
+        let player = Self {
             engine,
-            extra,
             events,
             surface,
             _media: media,
             bounds: [0; 4],
             aspect: None,
             visible: false,
-            probe: (clipp_protocol::scope()?.as_str() != "app").then_some(parent),
-        })
+            probe,
+        };
+        unsafe {
+            player.engine.SetAutoPlay(true)?;
+            player
+                .engine
+                .SetSource(&BSTR::from_wide(&url[..len as usize]))?;
+        }
+        Ok(player)
     }
 
     fn resize(&mut self, ui: &Dashboard) -> Result<()> {
@@ -189,21 +194,24 @@ impl Player {
                 right: width,
                 bottom: height,
             };
-            unsafe { self.extra.UpdateVideoStream(None, Some(&rect), None)? };
+            unsafe { self.engine.UpdateVideoStream(None, Some(&rect), None)? };
         }
         Ok(())
     }
 
     pub fn tick(&mut self, ui: &Dashboard) -> Result<()> {
-        let failure = self.events.error.swap(0, Ordering::AcqRel);
-        if failure != 0 {
-            let code = failure - 1;
+        if let Some(code) = self.events.error.load(Ordering::Acquire).checked_sub(1) {
+            ensure!(code != 0, "Windows could not play this clip.");
             anyhow::bail!("Windows could not play this clip (0x{code:08X})");
         }
-        if self.events.ready.swap(false, Ordering::AcqRel)
-            && !self.visible
-            && unsafe { self.engine.HasVideo().as_bool() }
-        {
+        if !self.visible {
+            if !self.events.ready.load(Ordering::Acquire) {
+                return Ok(());
+            }
+            ensure!(
+                unsafe { self.engine.HasVideo().as_bool() },
+                "Windows could not decode a video stream in this clip."
+            );
             let (mut width, mut height) = (0, 0);
             let _ = unsafe {
                 self.engine
@@ -217,7 +225,8 @@ impl Player {
             unsafe {
                 let _ = ShowWindow(self.surface.0, SW_SHOWNA);
             }
-        } else if self.visible {
+            ui.set_playback_ready(true);
+        } else {
             self.resize(ui)?;
         }
         let duration = unsafe { self.engine.GetDuration() };
@@ -232,8 +241,7 @@ impl Player {
                 )
                 .into(),
             );
-            if self.visible
-                && position > 0.0
+            if position > 0.0
                 && let Some(hwnd) = self.probe
             {
                 let milliseconds = (position * 1000.0) as usize;

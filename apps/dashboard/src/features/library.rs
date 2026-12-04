@@ -53,7 +53,6 @@ pub(crate) fn render_details(ui: &Dashboard, clip: &Clip) {
     ui.set_mark_options(ModelRc::new(VecModel::from(marks)));
     ui.set_mark_index(0);
     ui.set_player_open(true);
-    ui.set_time_label(format!("0:00 / {}", preview.duration).into());
 }
 
 fn card(clip: &Clip) -> ClipCard {

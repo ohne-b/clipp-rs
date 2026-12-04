@@ -257,10 +257,8 @@ impl App {
         if !self.load_browse(ui, browse.clone()) {
             return;
         }
-        self.stop_player(ui);
         self.show_browse(ui);
         library::render_details(ui, &clip);
-        self.selected = Some(clip.clone());
         self.commit_route(
             ui,
             Route::Clip {
@@ -269,7 +267,8 @@ impl App {
             },
             history_index,
         );
-        self.start_player(ui, &clip);
+        self.selected = Some(clip);
+        self.start_player(ui);
     }
 
     pub(super) fn close_clip(&mut self, ui: &Dashboard) {
