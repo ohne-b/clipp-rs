@@ -7,6 +7,8 @@ The installer and portable ZIP both use `%LOCALAPPDATA%\clipp-rs`.
 | --- | --- |
 | `media\` | Saved videos, screenshots and session bookmark files |
 | `thumbnails\` | Library previews |
+| `game-icons\` | Small icon images extracted from recognized executables |
+| `custom-games.json` | Executable paths and names for games you added |
 | `library.sqlite3` | Clip titles, dates, file references and Trash state |
 | `settings.json` | Capture target, audio devices, encoding settings and shortcuts |
 | `update-settings.json` | Launch checks and prerelease preference |

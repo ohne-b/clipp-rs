@@ -316,6 +316,25 @@ mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "requires local game and desktop-application executables"]
+    fn installed_game_metadata_and_icon() {
+        let exe = PathBuf::from(std::env::var_os("CLIPP_TEST_GAME_EXE").unwrap());
+        let application = PathBuf::from(std::env::var_os("CLIPP_TEST_APPLICATION_EXE").unwrap());
+        let expected = std::env::var("CLIPP_TEST_GAME_NAME").unwrap();
+        let root = tempfile::tempdir().unwrap();
+        assert_eq!(
+            recognize(root.path(), &exe).as_deref(),
+            Some(expected.as_str())
+        );
+        assert_eq!(recognize(root.path(), &application), None);
+        let file =
+            std::io::BufReader::new(fs::File::open(icon_path(root.path(), &expected)).unwrap());
+        let reader = png::Decoder::new(file).read_info().unwrap();
+        assert_eq!(reader.info().size(), (48, 48));
+        assert_eq!(reader.info().color_type, png::ColorType::Rgba);
+    }
+
+    #[test]
     fn only_a_registered_executable_or_game_install_gets_a_title() {
         let scope = tempfile::tempdir().unwrap();
         let root = scope.path();

@@ -193,7 +193,7 @@ mod tests {
 
     #[test]
     fn steam_uses_app_type_and_the_registered_launch_path() {
-        let blob = b"\0appinfo\0\0common\0\x01type\0Game\0\x08\0config\0\0launch\0\00\0\x01executable\0bin/Play.exe\0\x08\x08\x08\x08\x08";
+        let blob = b"\0appinfo\0\0common\0\x01type\0Game\0\x08\0config\0\0launch\0\x000\0\x01executable\0bin/Play.exe\0\x08\x08\x08\x08\x08";
         assert_eq!(
             classify(blob, None, Path::new(r"BIN\play.exe")),
             Some((true, true))
