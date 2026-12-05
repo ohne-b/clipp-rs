@@ -8,12 +8,30 @@ change that crosses both, start with the [architecture](architecture.md).
 Use Windows 11 x64, Rust 1.97.1 for MSVC, Visual Studio C++ Build Tools, and the
 Windows SDK. Run commands from the repository root.
 
-For dashboard development, run `python scripts/dev-dashboard.py`. It builds the
-native debug app and watches the dashboard, shared protocol and assets. After a
-successful edit it closes and reopens the dashboard on the same recorder. A
-compile error leaves the last working window open. Close the window to stop
-watching. Its library lives in `%LOCALAPPDATA%\clipp-rs-tests\dev-dashboard`.
-Use tray Quit to stop the development recorder before rebuilding it.
+Run `py -3 scripts/dev-dashboard.py` from a checkout with the current launcher.
+It builds the native debug app from committed local `main`, including merges
+you have yet to push. You can switch the working checkout while it runs.
+Dashboard-only changes reopen the window on the same recorder and keep any
+recording active. A build failure leaves the last working window open. Close
+the window to stop watching.
+
+To start the current launcher while the original checkout is on another branch,
+create a dedicated launcher worktree from the original repository root.
+
+```powershell
+git worktree add --detach target/dev-main-launcher refs/heads/main
+py -3 target/dev-main-launcher/scripts/dev-dashboard.py
+```
+
+For an existing launcher worktree, use
+`git -C target/dev-main-launcher switch --detach refs/heads/main` before launch.
+
+The recorder uses `%LOCALAPPDATA%\clipp-rs-tests\dev-dashboard`. Recorder,
+shared protocol, and media changes wait for a recorder restart. Finish the
+session and wait for saves to complete, then choose **Quit clipp-rs** from the
+development recorder's tray icon and rerun the launcher. The same library
+reopens and display replay refills. Select any window capture source again.
+Use the same handoff when switching from the previous launcher.
 
 Build and launch the packaged release with PowerShell.
 
