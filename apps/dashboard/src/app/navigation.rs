@@ -119,7 +119,9 @@ impl App {
                 let section = *section;
                 ui.set_settings_section(section);
                 ui.set_page(SETTINGS);
-                if ui.get_connected() && matches!(section, SettingsSection::Capture | SettingsSection::Audio) {
+                if ui.get_connected()
+                    && matches!(section, SettingsSection::Capture | SettingsSection::Audio)
+                {
                     self.send(ui, Job::Sources);
                 }
             }

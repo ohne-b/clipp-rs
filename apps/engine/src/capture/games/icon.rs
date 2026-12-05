@@ -14,13 +14,25 @@ use windows_sys::Win32::{
     UI::WindowsAndMessaging::{DI_NORMAL, DestroyIcon, DrawIconEx, PrivateExtractIconsW},
 };
 
+const SIZE: i32 = 128;
+
+fn artwork_path(root: &Path, name: &str) -> PathBuf {
+    root.join("game-icons")
+        .join(format!("{:x}-128.png", Sha256::digest(name.as_bytes())))
+}
+
 pub(crate) fn icon_path(root: &Path, name: &str) -> PathBuf {
+    let artwork = artwork_path(root, name);
+    if artwork.is_file() {
+        return artwork;
+    }
+
     root.join("game-icons")
         .join(format!("{:x}.png", Sha256::digest(name.as_bytes())))
 }
 
 pub(super) fn cache(root: &Path, name: &str, exe: &Path) -> anyhow::Result<()> {
-    let target = icon_path(root, name);
+    let target = artwork_path(root, name);
     if target.is_file() {
         return Ok(());
     }
@@ -28,7 +40,7 @@ pub(super) fn cache(root: &Path, name: &str, exe: &Path) -> anyhow::Result<()> {
     let dir = target.parent().unwrap();
     fs::create_dir_all(dir)?;
     let mut staging = tempfile::NamedTempFile::new_in(dir)?;
-    let mut png = png::Encoder::new(staging.as_file_mut(), 48, 48);
+    let mut png = png::Encoder::new(staging.as_file_mut(), SIZE as u32, SIZE as u32);
     png.set_color(png::ColorType::Rgba);
     png.set_depth(png::BitDepth::Eight);
     let mut writer = png.write_header()?;
@@ -43,8 +55,8 @@ fn pixels(exe: &Path) -> Option<Vec<u8>> {
     let info = BITMAPINFO {
         bmiHeader: BITMAPINFOHEADER {
             biSize: size_of::<BITMAPINFOHEADER>() as u32,
-            biWidth: 48,
-            biHeight: -48,
+            biWidth: SIZE,
+            biHeight: -SIZE,
             biPlanes: 1,
             biBitCount: 32,
             ..Default::default()
@@ -53,7 +65,16 @@ fn pixels(exe: &Path) -> Option<Vec<u8>> {
     };
     unsafe {
         let mut icon = ptr::null_mut();
-        if PrivateExtractIconsW(wide.as_ptr(), 0, 48, 48, &mut icon, ptr::null_mut(), 1, 0) != 1
+        if PrivateExtractIconsW(
+            wide.as_ptr(),
+            0,
+            SIZE,
+            SIZE,
+            &mut icon,
+            ptr::null_mut(),
+            1,
+            0,
+        ) != 1
             || icon.is_null()
         {
             return None;
@@ -66,10 +87,12 @@ fn pixels(exe: &Path) -> Option<Vec<u8>> {
         } else {
             let old = SelectObject(dc, bitmap);
             let render = |bg: u8| {
-                ptr::write_bytes(bits.cast::<u8>(), bg, 48 * 48 * 4);
-                let ok = DrawIconEx(dc, 0, 0, icon, 48, 48, 0, ptr::null_mut(), DI_NORMAL) != 0;
+                ptr::write_bytes(bits.cast::<u8>(), bg, (SIZE * SIZE * 4) as usize);
+                let ok = DrawIconEx(dc, 0, 0, icon, SIZE, SIZE, 0, ptr::null_mut(), DI_NORMAL) != 0;
                 GdiFlush();
-                ok.then(|| slice::from_raw_parts(bits.cast::<u8>(), 48 * 48 * 4).to_vec())
+                ok.then(|| {
+                    slice::from_raw_parts(bits.cast::<u8>(), (SIZE * SIZE * 4) as usize).to_vec()
+                })
             };
             // Compositing over black and white recovers alpha for both ARGB and older masked icons.
             let result = render(0).zip(render(255)).map(|(mut black, white)| {

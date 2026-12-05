@@ -124,7 +124,7 @@ export component Settings inherits Rectangle {
             x: 0px; width: min(800px, settings-scroll.visible-width); padding: 24px;
             spacing: 12px;
             alignment: start;
-            if root.capture: GroupLabel { text: "SOURCES"; }
+            if root.capture: GroupLabel { text: "GAME, WINDOW OR DISPLAY"; }
             if root.capture: SettingsGroup {
                 SettingRow { label: "Capture target"; DropDown { model: Store.target-options; current-index <=> Store.target-index; accessible-label: "Capture target"; } }
                 if Store.supports-games: SettingRow {

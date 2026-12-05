@@ -84,7 +84,11 @@ pub struct Capture {
 impl Capture {
     pub fn sources(&self, offers: &WindowOffers, selected: Option<&Binding>) -> Result<Sources> {
         Ok(Sources {
-            targets: windows::targets(offers, selected)?,
+            targets: windows::targets(
+                offers,
+                selected,
+                self.media.parent().context("Missing library root")?,
+            )?,
             desktop_audio: audio::choices(true),
             microphones: audio::choices(false),
         })

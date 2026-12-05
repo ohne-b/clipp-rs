@@ -65,7 +65,11 @@ unsafe extern "system" fn window_cb(window: HWND, data: LPARAM) -> i32 {
     1
 }
 
-pub(super) fn targets(offers: &WindowOffers, selected: Option<&Binding>) -> Result<Vec<Choice>> {
+pub(super) fn targets(
+    offers: &WindowOffers,
+    selected: Option<&Binding>,
+    library: &Path,
+) -> Result<Vec<Choice>> {
     let mut result: Vec<_> = monitors()
         .iter()
         .enumerate()
@@ -95,11 +99,25 @@ pub(super) fn targets(offers: &WindowOffers, selected: Option<&Binding>) -> Resu
             // A window changed during enumeration. Read its replacement's title and offer together.
             continue;
         }
-        windows.2.sort_by_key(|(_, title)| title.to_lowercase());
-        result.extend(windows.2.into_iter().map(|(id, label)| Choice {
-            id: format!("window:{}", id.0),
-            label,
-        }));
+        let mut choices: Vec<_> = windows
+            .2
+            .into_iter()
+            .map(|(id, title)| {
+                let game = super::games::executable(&format!("hwnd={}", id.hwnd()))
+                    .and_then(|exe| super::games::recognize(library, &exe));
+                let recognized = game.is_some();
+                let label = game.map_or(title, |name| format!("Game · {name}"));
+                (
+                    recognized,
+                    Choice {
+                        id: format!("window:{}", id.0),
+                        label,
+                    },
+                )
+            })
+            .collect();
+        choices.sort_by_key(|(game, choice)| (!*game, choice.label.to_lowercase()));
+        result.extend(choices.into_iter().map(|(_, choice)| choice));
         break;
     }
     Ok(result)

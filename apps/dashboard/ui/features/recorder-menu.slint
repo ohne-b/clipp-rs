@@ -14,6 +14,7 @@ component LinkRow inherits Action {
 
 export component RecorderMenu inherits Rectangle {
     in property <string> source-name;
+    in property <bool> window-source;
     in property <bool> replay-enabled;
     in property <bool> recording;
     callback toggle-replay;
@@ -42,14 +43,18 @@ export component RecorderMenu inherits Rectangle {
             height: 74px; border-radius: Theme.radius; background: Theme.field;
             HorizontalLayout {
                 padding-left: 12px; padding-right: 8px; spacing: 10px;
-                Image {
-                    width: 32px; image-fit: contain;
-                    source: Store.detected-game-icon.width > 0 ? Store.detected-game-icon : @image-url("../../../../assets/icons/device-gamepad.svg");
+                Rectangle {
+                    width: 42px; height: 42px; y: (parent.height - self.height) / 2;
+                    border-radius: Theme.radius; background: Theme.surface;
+                    Image {
+                        width: 28px; height: 28px; x: 7px; y: 7px; image-fit: contain;
+                        source: root.window-source ? (Store.detected-game-icon.width > 0 ? Store.detected-game-icon : @image-url("../../../../assets/icons/app-window.svg")) : @image-url("../../../../assets/icons/device-desktop.svg");
+                    }
                 }
                 VerticalLayout {
                     alignment: center; spacing: 3px; horizontal-stretch: 1;
-                    Text { text: !Store.supports-games ? "Capture source" : Store.detected-game == "" ? "Waiting for a game" : Store.detected-game; color: Theme.ink; font-size: 14px; font-weight: 600; overflow: elide; }
-                    Text { text: root.source-name; color: Theme.soft; font-size: 12px; overflow: elide; }
+                    Text { text: root.window-source && Store.detected-game != "" ? Store.detected-game : root.source-name; color: Theme.ink; font-size: 14px; font-weight: 600; overflow: elide; }
+                    Text { text: root.window-source ? (Store.detected-game == "" ? "Window capture" : "Game capture") : "Desktop capture"; color: Theme.soft; font-size: 12px; }
                 }
                 if Store.supports-games: Rectangle {
                     width: 32px;

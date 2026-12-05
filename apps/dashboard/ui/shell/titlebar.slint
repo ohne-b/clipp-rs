@@ -96,14 +96,10 @@ export component TitleBar inherits Rectangle {
         source := Action {
             label: Store.connected ? "Capture source" : "Connect recorder"; quiet: true; inset: 7px;
             display-text: !Store.connected ? (Store.connecting ? "Connecting…" : "Recorder offline")
-                : Store.detected-game != "" ? Store.detected-game
-                : root.capture-source == "Choose a window" ? root.capture-source
-                : Store.supports-games && !root.session-active ? (root.compact ? "No game" : "Waiting for a game")
-                : (root.session-active ? "Recording" : root.can-save ? "Buffering" : root.buffer-active ? "Starting" : "Ready") + " · " + root.capture-source;
+                : root.source-is-window && Store.detected-game != "" ? Store.detected-game : root.capture-source;
             max-text-width: root.compact ? 60px : root.width >= 1120px ? 145px : 115px;
-            preserve-icon-colors: Store.detected-game-icon.width > 0;
+            preserve-icon-colors: root.source-is-window && Store.detected-game-icon.width > 0;
             symbol: self.preserve-icon-colors ? Store.detected-game-icon
-                : Store.supports-games ? @image-url("../../../../assets/icons/device-gamepad.svg")
                 : root.source-is-window ? @image-url("../../../../assets/icons/app-window.svg") : @image-url("../../../../assets/icons/device-desktop.svg");
             icon-ink: root.session-active ? Theme.live : root.can-save ? Theme.accent : Theme.soft;
             hint: root.status-title + (Store.connected ? " · " + root.capture-source : "");
