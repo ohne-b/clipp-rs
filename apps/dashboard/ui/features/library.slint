@@ -1,7 +1,7 @@
 import { ListView } from "std-widgets.slint";
 import { Theme } from "../shared/tokens.slint";
 import { Action, SearchField } from "../shared/controls.slint";
-import { DropDown } from "../shared/dropdown.slint";
+import { DropDown, DropdownViewport } from "../shared/dropdown.slint";
 import { ClipCard, Store } from "../shared/models.slint";
 
 component GameFilter inherits Action {
@@ -17,7 +17,10 @@ component GameFilter inherits Action {
     preserve-icon-colors:true;
     clicked=>{root.query="";popup.show();}
     popup := PopupWindow {
-        y:root.height+4px;width:232px;height:53px+min(5,max(1,root.matches.length))*34px;
+        x: clamp(root.absolute-position.x, 4px, DropdownViewport.width - self.width - 4px) - root.absolute-position.x;
+        y: root.height + 4px;
+        width: 232px;
+        height: 53px + min(5, max(1, root.matches.length)) * 34px;
         close-policy:close-on-click-outside;
         forward-focus:search;
         Rectangle {
