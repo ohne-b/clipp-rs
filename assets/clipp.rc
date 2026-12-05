@@ -12,7 +12,11 @@ BEGIN
         BEGIN
             VALUE "ProductName", "clipp-rs"
             VALUE "ProductVersion", "0.1.0"
-            VALUE "FileDescription", "clipp-rs local recorder"
+#ifdef CLIPP_DASHBOARD
+            VALUE "FileDescription", "clipp-dashboard"
+#else
+            VALUE "FileDescription", "clipp-engine"
+#endif
             VALUE "FileVersion", "0.1.0"
         END
     END
