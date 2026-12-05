@@ -43,6 +43,7 @@ pub(crate) fn serve(reader: Library, events: SyncSender<Event>) -> Result<()> {
             if matches!(
                 cmd,
                 Command::List { .. }
+                    | Command::Games { .. }
                     | Command::Browse { .. }
                     | Command::Detail { .. }
                     | Command::GameNames { .. }

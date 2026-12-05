@@ -89,10 +89,22 @@ impl App {
             Route::Browse(Browse {
                 view,
                 oldest_first: ui.get_sort_index() == 1,
+                largest_first: ui.get_sort_index() == 2,
                 ..Browse::default()
             })
         };
         self.select_route(ui, route, None);
+    }
+
+    pub(super) fn open_game(&mut self, ui: &Dashboard, game: String) {
+        self.select_route(
+            ui,
+            Route::Browse(Browse {
+                game,
+                ..Default::default()
+            }),
+            None,
+        );
     }
 
     pub(super) fn history_step(&mut self, ui: &Dashboard, forward: bool) {
@@ -252,6 +264,7 @@ impl App {
             browse = Browse {
                 view: page,
                 oldest_first: browse.oldest_first,
+                largest_first: browse.largest_first,
                 ..Browse::default()
             };
         }
@@ -301,6 +314,7 @@ mod tests {
             query: "test".into(),
             game: "Example".into(),
             oldest_first: true,
+            largest_first: false,
         };
         let sessions = Route::Browse(browse.clone());
         let clip = Route::Clip {

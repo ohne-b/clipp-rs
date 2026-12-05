@@ -39,7 +39,49 @@ pub(crate) fn render_page(ui: &Dashboard, page: &Page, view: i32) {
             third: row.get(2).map(tile).unwrap_or_default(),
         }
     })));
+    if view == crate::app::GAMES {
+        let tiles: Vec<_> = page
+            .catalog
+            .iter()
+            .map(|g| {
+                let thumb = g
+                    .thumbnail
+                    .as_deref()
+                    .and_then(|p| Image::load_from_path(p).ok());
+                ClipCard {
+                    id: g.name.as_str().into(),
+                    title: g.name.as_str().into(),
+                    game: g.name.as_str().into(),
+                    file_size: format!(
+                        "{} {}",
+                        g.count,
+                        if g.count == 1 { "item" } else { "items" }
+                    )
+                    .into(),
+                    game_icon: g
+                        .icon
+                        .as_deref()
+                        .and_then(|p| Image::load_from_path(p).ok())
+                        .unwrap_or_default(),
+                    has_thumbnail: thumb.is_some(),
+                    thumbnail: thumb.unwrap_or_default(),
+                    ..Default::default()
+                }
+            })
+            .collect();
+        let rows: Vec<_> = tiles
+            .chunks(3)
+            .map(|row| ClipRow {
+                first: row[0].clone(),
+                second: row.get(1).cloned().unwrap_or_default(),
+                third: row.get(2).cloned().unwrap_or_default(),
+                ..Default::default()
+            })
+            .collect();
+        ui.set_rows(ModelRc::new(VecModel::from(rows)));
+    }
     let noun = match view {
+        crate::app::GAMES => "game",
         SCREENSHOTS => "screenshot",
         TRASH => "item",
         _ => "clip",
@@ -112,6 +154,7 @@ fn card(clip: &Clip, include_date: bool) -> ClipCard {
         subtitle = format!("{game} · {subtitle}");
     }
     ClipCard {
+        favorite: clip.favorite,
         game: clip.game.as_deref().unwrap_or_default().into(),
         game_icon: clip
             .game_icon

@@ -56,6 +56,7 @@ impl Library {
         checked(file.sync_all())?;
         drop(file);
         let clip = Clip {
+            favorite: false,
             id: id.into(),
             title: "Screenshot".into(),
             path: staging.with_extension("png"),
@@ -168,7 +169,7 @@ mod tests {
             .unwrap();
         let browse = |library: &Library, trashed, kind, game| {
             library
-                .browse(trashed, 0, 24, "", (kind, game), false)
+                .browse(trashed, 0, 24, "", (kind, game), false, false)
                 .unwrap()
         };
         assert_eq!(browse(&library, false, "", "").clips[0].id, "Clip-a");

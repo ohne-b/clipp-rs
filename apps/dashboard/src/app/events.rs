@@ -37,6 +37,29 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
             Err(error) => message(&ui, error.to_string()),
         }
     });
+    let weak = ui.as_weak();
+    let state = app.clone();
+    ui.global::<crate::Store>().on_open_game(move |game| {
+        if let Some(ui) = weak.upgrade() {
+            state.borrow_mut().open_game(&ui, game.to_string());
+        }
+    });
+    let weak = ui.as_weak();
+    let state = app.clone();
+    ui.global::<crate::Store>()
+        .on_favorite_clip(move |id, enabled| {
+            if let Some(ui) = weak.upgrade() {
+                state.borrow().request(
+                    &ui,
+                    Command::Favorite {
+                        id: id.to_string(),
+                        enabled,
+                    },
+                    "Favorites updated",
+                    "Saving favorite…",
+                );
+            }
+        });
     super::previews::attach(ui, app);
     let quick = Rc::clone(app);
     let quick_ui = ui.as_weak();

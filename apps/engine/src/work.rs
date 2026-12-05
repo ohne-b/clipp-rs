@@ -83,6 +83,9 @@ impl Media {
                         MediaJob::Command(Command::Export { id, path }) => library
                             .export(&id, &path)
                             .map(|_| "Original file exported".into()),
+                        MediaJob::Command(Command::Favorite { id, enabled }) => library
+                            .favorite(&id, enabled)
+                            .map(|_| "Favorites updated".to_owned()),
                         MediaJob::Command(Command::Trash { id }) => {
                             library.trash(&id).map(|_| "Moved to Trash".into())
                         }
@@ -219,6 +222,11 @@ pub(crate) fn library_reader(reader: Library) -> Result<SyncSender<(Command, Rep
                         } if (1..=64).contains(&limit) => {
                             serde_json::to_value(reader.list(trashed, offset, limit)?)
                         }
+                        Command::Games {
+                            query,
+                            offset,
+                            limit,
+                        } => serde_json::to_value(reader.games(&query, offset, limit)?),
                         Command::GameNames { trashed, after } => {
                             serde_json::to_value(reader.game_names(trashed, &after)?)
                         }
@@ -230,6 +238,7 @@ pub(crate) fn library_reader(reader: Library) -> Result<SyncSender<(Command, Rep
                             kind,
                             game,
                             oldest_first,
+                            largest_first,
                         } => serde_json::to_value(reader.browse(
                             trashed,
                             offset,
@@ -237,6 +246,7 @@ pub(crate) fn library_reader(reader: Library) -> Result<SyncSender<(Command, Rep
                             &query,
                             (&kind, &game),
                             oldest_first,
+                            largest_first,
                         )?),
                         _ => return Err("Invalid library query".into()),
                     }

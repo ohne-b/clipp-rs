@@ -70,6 +70,7 @@ impl Library {
                 return Err("Imported video duration does not match the source".into());
             }
             let clip = Clip {
+                favorite: false,
                 id,
                 title: title.into_owned(),
                 path: target,
@@ -134,6 +135,7 @@ impl Library {
             "Replay clip"
         };
         let clip = Clip {
+            favorite: false,
             id: id.into(),
             title: title.into(),
             path,

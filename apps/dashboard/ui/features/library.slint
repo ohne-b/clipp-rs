@@ -9,6 +9,7 @@ component Tile inherits Rectangle {
     private property <bool> pointer-focus;
     private property <bool> focus-visible: focus.has-focus && !root.pointer-focus;
     callback opened(string);
+    function activate() { if Store.page == 5 { Store.open-game(root.card.game); } else { root.opened(root.card.id); } }
     border-radius: Theme.group-radius;
     border-width: 1px;
     border-color: Theme.line;
@@ -16,9 +17,9 @@ component Tile inherits Rectangle {
     clip: true;
     accessible-role: button;
     accessible-label: card.title + (card.game == "" ? "" : " · " + card.game);
-    accessible-action-default => { if root.card.id != "" { root.opened(root.card.id); } }
+    accessible-action-default => { if root.card.id != "" { root.activate(); } }
     forward-focus: focus;
-    private property <string> hovered-clip: mouse.has-hover && root.visible ? root.card.id : "";
+    private property <string> hovered-clip: Store.page != 5 && mouse.has-hover && root.visible ? root.card.id : "";
     changed hovered-clip => { Store.hover-clip(root.card.id, self.hovered-clip != ""); }
     private property <bool> previewing: Store.preview-id == root.card.id && root.card.id != "" && Store.preview-frame.width > 0;
 
@@ -81,15 +82,10 @@ component Tile inherits Rectangle {
                 }
                 HorizontalLayout {
                     spacing: 5px;
-                    if root.card.game != "": Image {
-                        width: 16px; height: 16px; image-fit: contain;
-                        source: root.card.game-icon.width > 0 ? root.card.game-icon : Store.fallback-game-icon;
+                    if root.card.game == "" || Store.page == 5: Text {
+                        text: root.card.subtitle; color: Theme.soft; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1;
                     }
-                    Text {
-                        text: (root.card.game == "" ? "" : root.card.game + " · ") + root.card.subtitle;
-                        color: root.focus-visible ? Theme.ink : Theme.soft;
-                        font-size: 12px; vertical-alignment: center; overflow: elide; min-width: 0px; horizontal-stretch: 1;
-                    }
+                    if root.card.game != "" && Store.page != 5: Rectangle { horizontal-stretch: 1; }
                     if root.width >= 220px && root.card.file-size != "": Text {
                         text: root.card.file-size; color: Theme.soft; font-size: 11px; vertical-alignment: center;
                     }
@@ -108,7 +104,19 @@ component Tile inherits Rectangle {
     Rectangle {
         border-radius: Theme.group-radius; border-width: 1px; border-color: root.border-color;
     }
-    mouse := TouchArea { mouse-cursor: pointer; clicked => { root.pointer-focus = true; focus.focus(); root.opened(root.card.id); } }
+    mouse := TouchArea { mouse-cursor: pointer; clicked => { root.pointer-focus = true; focus.focus(); root.activate(); } }
+    if Store.page != 5 && root.card.game != "": Action {
+        x: 8px; y: parent.height - 27px; height: 23px; width: min(parent.width - 80px, self.preferred-width);
+        inset: 4px; quiet: true; align-left: true; label: root.card.game; hint: "Show clips from " + root.card.game;
+        symbol: root.card.game-icon.width > 0 ? root.card.game-icon : Store.fallback-game-icon; preserve-icon-colors: true;
+        clicked => { Store.open-game(root.card.game); }
+    }
+    if Store.page != 5 && Store.page != 2: Action {
+        x: parent.width - 34px; y: 6px; width: 28px; height: 28px; icon-only: true;
+        label: root.card.favorite ? "Remove from favorites" : "Add to favorites";
+        symbol: @image-url("../../../../assets/icons/star.svg"); icon-ink: root.card.favorite ? Theme.accent : Theme.ink;
+        clicked => { Store.favorite-clip(root.card.id,!root.card.favorite); }
+    }
     focus := FocusScope {
         x: 0px;
         y: 0px;
@@ -119,7 +127,7 @@ component Tile inherits Rectangle {
         key-pressed(event) => {
             root.pointer-focus = false;
             if event.text == " " || event.text == Key.Return {
-                if !event.repeat { root.opened(root.card.id); }
+                if !event.repeat { root.activate(); }
                 return accept;
             }
             return reject;
@@ -146,21 +154,27 @@ export component Library inherits Rectangle {
                 edited(query) => { root.search-changed(query); }
                 cleared => { root.browse-current(); }
             }
-            if Store.page != 1 && Store.page != 4: DropDown {
+            if Store.page == 1: DropDown {
+                width: 146px; height: 32px; model: ["All sessions","No bookmarks"]; current-index <=> Store.kind-index;
+                accessible-label: "Filter sessions"; selected => { root.browse-current(); }
+            }
+            if Store.page == 0 || Store.page == 2: DropDown {
                 width: 108px; height: 32px;
                 model: Store.page == 2 && Store.has-screenshot-support
                     ? ["All types", "Replays", "Sessions", "Screenshots"] : ["All types", "Replays", "Sessions"];
                 current-index <=> Store.kind-index;
                 accessible-label: "Filter clip type"; selected => { root.browse-current(); }
             }
-            if Store.game-options.length > 1: DropDown {
-                width: 140px; height: 32px;
-                model: Store.game-options; current-index <=> Store.game-index;
-                accessible-label: "Filter by game"; selected => { root.browse-current(); }
+            if Store.page != 5 && (Store.game-options.length > 1 || Store.game-index > 0): Action {
+                label: Store.game-index > 0 ? Store.game-options[Store.game-index] : "Filter by game";
+                selected: Store.game-index > 0; max-text-width: 115px;
+                symbol: Store.filtered-game-icon.width > 0 ? Store.filtered-game-icon : Store.fallback-game-icon;
+                preserve-icon-colors: true; clicked => { root.navigate(5); }
             }
-            DropDown {
+            if Store.game-index > 0: Action { label: "Clear game filter"; icon-only: true; quiet: true; symbol: @image-url("../../../../assets/icons/x.svg"); clicked => { Store.game-index=0; root.browse-current(); } }
+            if Store.page != 5: DropDown {
                 width: 130px; height: 32px;
-                model: ["Newest first", "Oldest first"];
+                model: ["Newest first", "Oldest first", "Largest first"];
                 current-index <=> Store.sort-index;
                 accessible-label: "Clip sort order";
                 selected => { root.browse-current(); }
@@ -192,6 +206,12 @@ export component Library inherits Rectangle {
                 symbol: index == 0 ? @image-url("../../../../assets/icons/layout-grid.svg") :
                     @image-url("../../../../assets/icons/movie.svg");
                 clicked => { root.navigate(index); }
+            }
+            for section[index] in ["Games","Favorites"]: Action {
+                height: 38px; horizontal-stretch: 1; quiet: true; label: section;
+                selected: Store.page == index + 5; icon-only: Store.library-collapsed; align-left: !Store.library-collapsed;
+                symbol: index == 0 ? Store.fallback-game-icon : @image-url("../../../../assets/icons/star.svg");
+                clicked => { root.navigate(index+5); }
             }
             if Store.has-screenshot-support: Action {
                 height: 38px; horizontal-stretch: 1;

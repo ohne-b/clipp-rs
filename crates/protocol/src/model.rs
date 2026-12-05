@@ -5,6 +5,8 @@ use std::path::PathBuf;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Clip {
+    #[serde(default)]
+    pub favorite: bool,
     pub id: String,
     pub title: String,
     pub path: PathBuf,
@@ -28,6 +30,14 @@ pub struct Page {
     pub total: u64,
     #[serde(default)]
     pub games: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct GameSummary {
+    pub name: String,
+    pub count: u64,
+    pub icon: Option<PathBuf>,
+    pub thumbnail: Option<PathBuf>,
 }
 
 pub const GAME_PAGE_SIZE: usize = 128;
@@ -98,6 +108,17 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "String::is_empty")]
         game: String,
         oldest_first: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        largest_first: bool,
+    },
+    Games {
+        query: String,
+        offset: u32,
+        limit: u32,
+    },
+    Favorite {
+        id: String,
+        enabled: bool,
     },
     GameNames {
         trashed: bool,

@@ -47,6 +47,10 @@ impl Library {
                  kind TEXT NOT NULL, duration_ms INTEGER NOT NULL, created_ms INTEGER NOT NULL,
                  bytes INTEGER NOT NULL, ready INTEGER NOT NULL, trashed INTEGER NOT NULL DEFAULT 0
              );
+             CREATE TABLE IF NOT EXISTS favorites (clip_id TEXT PRIMARY KEY);
+             CREATE TRIGGER IF NOT EXISTS forget_favorite AFTER DELETE ON clips BEGIN
+                DELETE FROM favorites WHERE clip_id=old.id;
+             END;
              CREATE INDEX IF NOT EXISTS clips_listing
              ON clips (trashed, ready, created_ms DESC, id DESC);",
         ))?;
@@ -78,6 +82,7 @@ impl Library {
         if let Err(error) = library.recover_screenshot_staging() {
             eprintln!("Could not check unfinished screenshots: {error}");
         }
+        library.register_bookmark_filter()?;
         Ok(library)
     }
 
@@ -88,12 +93,25 @@ impl Library {
             OpenFlags::SQLITE_OPEN_READ_ONLY,
         ))?;
         checked(db.busy_timeout(Duration::from_secs(3)))?;
-        Ok(Self {
+        let library = Self {
             root,
             db,
             ffmpeg: PathBuf::new(),
             ffprobe: PathBuf::new(),
-        })
+        };
+        library.register_bookmark_filter()?;
+        Ok(library)
+    }
+
+    pub fn favorite(&self, id: &str, enabled: bool) -> Result<(), String> {
+        self.detail(id)?;
+        let sql = if enabled {
+            "INSERT OR IGNORE INTO favorites(clip_id) VALUES (?1)"
+        } else {
+            "DELETE FROM favorites WHERE clip_id=?1"
+        };
+        checked(self.db.execute(sql, [id]))?;
+        Ok(())
     }
 
     pub fn trash(&self, id: &str) -> Result<(), String> {

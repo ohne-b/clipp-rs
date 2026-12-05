@@ -66,6 +66,7 @@ impl App {
                 String::new()
             },
             oldest_first: ui.get_sort_index() == 1,
+            largest_first: ui.get_sort_index() == 2,
         };
         if self.browse != browse {
             self.requested_clip = None;
@@ -95,7 +96,11 @@ impl App {
     pub(super) fn show_browse(&self, ui: &Dashboard) {
         ui.set_page(self.browse.view);
         ui.set_search(self.browse.query.as_str().into());
-        ui.set_sort_index(i32::from(self.browse.oldest_first));
+        ui.set_sort_index(if self.browse.largest_first {
+            2
+        } else {
+            i32::from(self.browse.oldest_first)
+        });
         ui.set_kind_index(self.browse.kind_index);
         self.show_game_filter(ui);
     }
@@ -119,6 +124,15 @@ impl App {
         let store = ui.global::<crate::Store>();
         store.set_game_options(ModelRc::new(VecModel::from(options)));
         store.set_game_index(index as i32);
+        store.set_filtered_game_icon(
+            self.page
+                .clips
+                .iter()
+                .find(|c| c.game.as_deref() == Some(&self.browse.game))
+                .and_then(|c| c.game_icon.as_deref())
+                .and_then(|p| slint::Image::load_from_path(p).ok())
+                .unwrap_or_default(),
+        );
     }
 
     pub(super) fn change_page(&mut self, ui: &Dashboard, next: bool) {
