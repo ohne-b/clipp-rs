@@ -272,7 +272,10 @@ def test_caption(lab, desktop, hwnd, title, report, out):
         time.sleep(.25)
 
     notify_focus(hwnd)
-    posted_click(desktop, hwnd, "Capture source")
+    inspect(desktop, hwnd, "Capture source")
+    quick = wait_names(desktop, hwnd, "Recorder settings", "Recording quality", "Recorder microphone")
+    report["images"].append(capture(hwnd, out / "quick-recorder.png"))
+    click_bounds(hwnd, next(row["bounds"] for row in quick if row["name"] == "Recorder settings" and row["kind"].endswith(".Button")))
     wait_names(desktop, hwnd, "Capture settings", "Capture target")
     posted_click(desktop, hwnd, "Go back")
     wait_names(desktop, hwnd, title, "Collapse library sidebar")
@@ -357,7 +360,7 @@ def test_search(lab, desktop, hwnd, titles, clip, report, out):
                      for row in rows if row["name"] in titles and row["kind"].endswith(".Button")}
         return sorted(titles, key=positions.__getitem__)
 
-    posted_click(desktop, hwnd, "Capture source")
+    inspect(desktop, hwnd, "Settings")
     wait_names(desktop, hwnd, "Capture settings")
     caption_search()
     posted_click(desktop, hwnd, "Clear search")
@@ -677,6 +680,15 @@ def exercise(lab, launch_on, tray_receiver, report, out, fixtures):
         dismiss_notice(launch_on, hwnd)
         report["images"].append(capture(hwnd, out / "settings.png"))
         report["checks"].append("Compact Settings groups with all eight accessible capture controls")
+        inspect(launch_on, hwnd, "About clipp-rs")
+        about = wait_names(launch_on, hwnd, "ABOUT", "Source", "Credits", "Third-party notices")
+        assert not any(row["name"] == "Check for updates" for row in about)
+        report["images"].append(capture(hwnd, out / "about.png"))
+        inspect(launch_on, hwnd, "Updates & installation")
+        updates = wait_names(launch_on, hwnd, "UPDATES", "Release notes", "Check for updates")
+        assert not next(row["enabled"] for row in updates if row["name"] == "Check for updates")
+        report["images"].append(capture(hwnd, out / "updates.png"))
+        report["checks"].append("About and Updates are distinct settings pages in the portable dashboard")
 
         inspect(launch_on, hwnd, "Keyboard shortcuts")
         wait_names(launch_on, hwnd, "Recording shortcuts", "Save a replay shortcut", "Toggle session shortcut",
