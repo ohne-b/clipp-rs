@@ -128,6 +128,10 @@ impl Engine {
                 )?);
             }
             Command::Configure { settings } => self.configure(settings)?,
+            Command::RegisterGame { path, name } => {
+                crate::capture::games::register(&self.root, &path, &name)?;
+                return Ok(json!({"registered":true}));
+            }
             Command::Save { seconds } => {
                 ensure!(
                     seconds > 0 && seconds <= self.settings.replay_seconds,
