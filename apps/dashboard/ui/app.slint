@@ -285,6 +285,8 @@ export component Dashboard inherits Window {
             x: titlebar.source-x; y: root.caption-height - 3px;
             width: 332px; height: self.menu-height;
             source-name: root.capture-source; replay-enabled: root.buffer-active; recording: root.session-active;
+            quality => { root.recorder-menu-open = false; root.visit-settings(SettingsSection.quality); }
+            audio => { root.recorder-menu-open = false; root.visit-settings(SettingsSection.audio); }
             settings => { root.recorder-menu-open = false; root.visit-settings(SettingsSection.capture); }
             add-game => { root.recorder-menu-open = false; root.visit-settings(SettingsSection.capture); Store.add-custom-game(); }
             toggle-replay => { root.recorder-menu-open = false; root.toggle-buffer(); }

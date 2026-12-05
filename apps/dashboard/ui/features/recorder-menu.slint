@@ -18,6 +18,8 @@ export component RecorderMenu inherits Rectangle {
     in property <bool> recording;
     callback toggle-replay;
     callback settings;
+    callback quality;
+    callback audio;
     callback add-game;
     callback screenshot;
     callback pick-mic(int);
@@ -56,7 +58,7 @@ export component RecorderMenu inherits Rectangle {
             }
         }
         LinkRow { label: "Video capture source"; value: root.source-name; symbol: @image-url("../../../../assets/icons/device-desktop.svg"); clicked => { root.settings(); } }
-        LinkRow { label: "Recording quality"; value: Store.recording-quality; symbol: @image-url("../../../../assets/icons/movie.svg"); clicked => { root.settings(); } }
+        LinkRow { label: "Recording quality"; value: Store.recording-quality; symbol: @image-url("../../../../assets/icons/movie.svg"); clicked => { root.quality(); } }
         HorizontalLayout {
             padding-left: 10px; padding-right: 6px; height: 38px; spacing: 10px;
             Text { text: "Microphone"; color: Theme.ink; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
