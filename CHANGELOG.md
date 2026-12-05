@@ -18,6 +18,7 @@
 - feat: Assign a second replay length and shortcut, choose a library folder and set an optional storage limit.
 
 - feat: Install clipp-rs for the current Windows account, choose its folder and configure launch at sign-in.
+- feat: Control recording from a native dark tray menu with a session checkmark and a Capture submenu.
 - feat: Check for signed Windows updates under **Settings → Updates** and opt into prereleases.
 - feat: Press **F8** to save recent footage, **Alt+F7** to record a session or **F7** to save a PNG in the Screenshots tab.
 - feat: Browse recordings by game, preview a clip on hover and export the original video or screenshot.

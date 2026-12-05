@@ -19,7 +19,7 @@ Remove-Item Env:CLIPP_SCOPE
 ```
 
 This scope stores its library in %LOCALAPPDATA%/clipp-rs-tests/source. The
-dashboard starts its sibling recorder. Choose **Quit clipp-rs** from its tray
+dashboard starts its sibling recorder. Choose **Quit** from its tray
 menu when you finish.
 
 Build and launch the packaged release with PowerShell.

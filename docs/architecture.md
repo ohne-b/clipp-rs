@@ -15,7 +15,7 @@ needed. The engine takes a file lock before opening the library. A second dashbo
 launch forwards to the existing window using a session mutex and window marker.
 
 Closing the dashboard destroys its player and exits the process. The engine’s
-Win32 message loop continues to receive hotkeys. **Quit clipp-rs** from the tray
+Win32 message loop continues to receive hotkeys. **Quit** from the tray
 stops capture, finishes pending recording exports, drains the library worker
 and closes any open dashboard. With capture off and no exports pending, the
 controller blocks on its event receiver. During capture it checks the spool on

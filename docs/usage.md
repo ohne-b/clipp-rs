@@ -33,8 +33,13 @@ video under **Sessions**, open **Bookmarks** and select a timestamp. The list
 opens beside the video so you can keep watching while choosing a bookmark.
 [Session with the bookmark list open](images/playback-bookmarks.png)
 
-You can close the dashboard while recording. Reopen it from the notification
-area. **Quit clipp-rs** in the tray menu finishes the session and stops the engine.
+You can close the dashboard while recording. Click the tray icon to reopen it.
+Right-click the icon and choose **Record session** to start or stop recording.
+A checkmark means a session is running. **Capture** contains **Save replay**,
+**Bookmark session**, and **Take screenshot**. **Quit** finishes the session
+and stops the recorder.
+
+![Recorder tray menu with Record session and the Capture submenu](images/tray-menu.png)
 
 ## Sound and video
 
