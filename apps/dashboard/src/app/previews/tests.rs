@@ -54,7 +54,12 @@ fn hover_two_cards_and_leave() -> anyhow::Result<()> {
                 });
                 ui.window().dispatch_event(point(310.));
             }
-            1 if store.get_preview_progress() > 0. => {
+            1 if !store.get_preview_id().is_empty() => {
+                click(282., 349.);
+                assert!(!ui.get_player_open());
+                assert!(!store.get_preview_muted());
+            }
+            2 if store.get_preview_progress() > 0. => {
                 first_id = store.get_preview_id();
                 first_pixels = store
                     .get_preview_frame()
@@ -63,34 +68,33 @@ fn hover_two_cards_and_leave() -> anyhow::Result<()> {
                     .as_bytes()
                     .to_vec();
             }
-            2 if store.get_preview_progress() > 0.10
+            3 if store.get_preview_progress() > 0.10
                 && store
                     .get_preview_frame()
                     .to_rgba8()
                     .is_some_and(|p| p.as_bytes() != first_pixels) =>
             {
-                if store.get_preview_has_audio() {
-                    click(282., 349.);
-                    assert!(!store.get_preview_muted());
-                }
+                click(282., 349.);
+                assert!(!ui.get_player_open());
+                assert_eq!(store.get_preview_muted(), store.get_preview_has_audio());
                 click(678., 349.);
             }
-            3 if ui.get_playback_ready() && store.get_player_fullscreen() => {
+            4 if ui.get_playback_ready() && store.get_player_fullscreen() => {
                 assert!(app.borrow().preview.is_none());
                 store.invoke_toggle_fullscreen();
                 click(72., 24.);
                 assert!(!ui.get_player_open());
                 ui.window().dispatch_event(point(870.));
             }
-            4 if store.get_preview_progress() > 0. && store.get_preview_id() != first_id => {
+            5 if store.get_preview_progress() > 0. && store.get_preview_id() != first_id => {
                 assert!(store.get_preview_muted());
                 ui.window().dispatch_event(WindowEvent::PointerExited);
             }
-            5 if store.get_preview_id().is_empty() && app.borrow().preview.is_none() => {
+            6 if store.get_preview_id().is_empty() && app.borrow().preview.is_none() => {
                 assert_eq!(store.get_preview_frame().size().width, 0);
                 click(870., 245.);
             }
-            6 if ui.get_playback_ready() && !store.get_player_fullscreen() => {
+            7 if ui.get_playback_ready() && !store.get_player_fullscreen() => {
                 click(72., 24.);
                 result.set(!ui.get_player_open() && app.borrow().player.is_none());
                 ui.hide().unwrap();
