@@ -24,9 +24,49 @@ impl App {
         );
     }
 
-    pub(super) fn update_library(&mut self, ui: &Dashboard, browse: Browse, page: Page) {
+    pub(super) fn favorite(&mut self, ui: &Dashboard, id: String, enabled: bool) {
+        if !self.send(ui, Job::Favorite(id.clone(), enabled)) {
+            return;
+        }
+        let pending = self.pending_favorites.entry(id.clone()).or_default();
+        pending.0 += 1;
+        pending.1 = enabled;
+        if let Some(clip) = self.page.clips.iter_mut().find(|c| c.id == id) {
+            clip.favorite = enabled;
+        }
+        if self.browse.view == super::FAVORITES && !enabled {
+            self.page.clips.retain(|c| c.id != id);
+            library::render_page(ui, &self.page, self.browse.view);
+        } else {
+            for group in ui.get_clip_groups().iter() {
+                if let Some((index, mut card)) =
+                    group.cards.iter().enumerate().find(|(_, c)| c.id == id)
+                {
+                    card.favorite = enabled;
+                    group.cards.set_row_data(index, card);
+                    break;
+                }
+            }
+        }
+    }
+
+    pub(super) fn update_library(&mut self, ui: &Dashboard, browse: Browse, mut page: Page) {
         if self.browse == browse {
-            self.stop_preview(ui);
+            for clip in &mut page.clips {
+                if let Some((_, enabled)) = self.pending_favorites.get(&clip.id) {
+                    clip.favorite = *enabled;
+                }
+            }
+            if browse.view == super::FAVORITES {
+                page.clips.retain(|clip| clip.favorite);
+            }
+            let changed = self.page.clips != page.clips
+                || self.page.catalog != page.catalog
+                || self.page.number != page.number
+                || self.page.has_next != page.has_next;
+            if changed {
+                self.stop_preview(ui);
+            }
             self.browse.number = page.number;
             self.remember_browse();
             self.page = page;
@@ -37,7 +77,9 @@ impl App {
             );
             self.show_game_filter(ui);
             ui.set_library_ready(true);
-            library::render_page(ui, &self.page, self.browse.view);
+            if changed {
+                library::render_page(ui, &self.page, self.browse.view);
+            }
         }
     }
 
@@ -82,9 +124,7 @@ impl App {
             return false;
         }
         self.browse = browse;
-        self.page = Page::default();
         ui.set_library_ready(false);
-        library::render_page(ui, &self.page, self.browse.view);
         true
     }
 
@@ -147,6 +187,6 @@ impl App {
         } else {
             Command::Restore { id }
         };
-        self.request(ui, command, "", "Updating library…");
+        self.request(ui, command);
     }
 }

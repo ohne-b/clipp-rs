@@ -35,14 +35,19 @@ pub(crate) fn client(args: &[OsString]) -> Result<()> {
     result.map(|_| ())
 }
 
-pub(crate) fn serve(reader: Library, events: SyncSender<Event>) -> Result<()> {
-    let queries = library_reader(reader)?;
+pub(crate) fn serve(
+    reader: Library,
+    revision: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    events: SyncSender<Event>,
+) -> Result<()> {
+    let queries = library_reader(reader, revision)?;
     let pipe_events = events.clone();
     thread::Builder::new().name("pipe".into()).spawn(move || {
         if let Err(e) = clipp_protocol::serve(move |cmd, reply| {
             if matches!(
                 cmd,
-                Command::List { .. }
+                Command::Favorite { .. }
+                    | Command::List { .. }
                     | Command::Games { .. }
                     | Command::Browse { .. }
                     | Command::Detail { .. }

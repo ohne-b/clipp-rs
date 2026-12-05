@@ -74,9 +74,14 @@ fn hover_two_cards_and_leave() -> anyhow::Result<()> {
                     .to_rgba8()
                     .is_some_and(|p| p.as_bytes() != first_pixels) =>
             {
+                ui.window().dispatch_event(WindowEvent::PointerExited);
+                ui.window().dispatch_event(point(310.));
+                assert_eq!(store.get_preview_id(), first_id);
+                assert!(app.borrow().preview.is_some());
                 click(282., 349.);
                 assert!(!ui.get_player_open());
                 assert_eq!(store.get_preview_muted(), store.get_preview_has_audio());
+                assert!(app.borrow().requested_clip.is_none());
                 click(678., 349.);
             }
             4 if ui.get_playback_ready() && store.get_player_fullscreen() => {
@@ -88,7 +93,11 @@ fn hover_two_cards_and_leave() -> anyhow::Result<()> {
             }
             5 if store.get_preview_progress() > 0. && store.get_preview_id() != first_id => {
                 assert!(store.get_preview_muted());
+                let audio = store.get_preview_has_audio();
                 click(742., 349.);
+                assert_eq!(store.get_preview_muted(), !audio);
+                assert_eq!(app.borrow().preview.as_ref().unwrap().muted(), !audio);
+                assert!(app.borrow().requested_clip.is_none());
                 assert!(!ui.get_player_open());
                 ui.window().dispatch_event(WindowEvent::PointerExited);
             }

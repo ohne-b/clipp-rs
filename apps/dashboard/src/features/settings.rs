@@ -120,11 +120,7 @@ pub(crate) fn populate(ui: &Dashboard, settings: &Settings, sources: &mut Source
         store.set_mono_mic(options.mono_mic);
         store.set_recording_sounds(options.recording_sounds);
     }
-    ui.set_capture_source(capture_source(&settings.target, &sources.targets).into());
-    ui.set_source_is_window(settings.target.starts_with("window:") || settings.target == AUTO_GAME);
-    store.set_automatic_game(settings.target == AUTO_GAME);
-    ui.set_replay_duration(settings.replay_seconds as i32);
-    store.set_recording_quality(format!("{}p · {} FPS", settings.height, settings.fps).into());
+    capture_caption(ui, settings, sources);
     populate_sources(
         ui,
         sources,
@@ -132,7 +128,6 @@ pub(crate) fn populate(ui: &Dashboard, settings: &Settings, sources: &mut Source
         &settings.desktop_audio,
         &settings.microphone,
     );
-    active_sources(ui, settings, sources);
     let (index, labels) = options(&SIZES, (settings.width, settings.height), |(w, h)| {
         format!("{w} × {h}")
     });
@@ -157,6 +152,16 @@ pub(crate) fn populate(ui: &Dashboard, settings: &Settings, sources: &mut Source
             .position(|encoder| *encoder == settings.encoder)
             .unwrap_or_default() as i32,
     );
+}
+
+pub(crate) fn capture_caption(ui: &Dashboard, settings: &Settings, sources: &Sources) {
+    let store = ui.global::<Store>();
+    ui.set_capture_source(capture_source(&settings.target, &sources.targets).into());
+    ui.set_source_is_window(settings.target.starts_with("window:") || settings.target == AUTO_GAME);
+    store.set_automatic_game(settings.target == AUTO_GAME);
+    ui.set_replay_duration(settings.replay_seconds as i32);
+    store.set_recording_quality(format!("{}p · {} FPS", settings.height, settings.fps).into());
+    active_sources(ui, settings, sources);
 }
 
 pub(crate) fn update_sources(
@@ -261,6 +266,33 @@ pub(crate) fn read(ui: &Dashboard, mut settings: Settings, sources: &Sources) ->
         &settings.microphone,
     );
     settings
+}
+
+// Apply just this edit to the current recorder settings. A queued shortcut or replay
+// toggle may already have changed another field since the form was displayed.
+pub(crate) fn apply_edit(current: &mut Settings, before: &Settings, after: Settings) {
+    macro_rules! copy_changes {
+        ($current:ident, $before:ident, $after:ident; $($field:ident),+) => {
+            $(if $before.$field != $after.$field { $current.$field = $after.$field; })+
+        }
+    }
+    copy_changes!(current, before, after; target, width, height, fps, bitrate_kbps, replay_seconds,
+        encoder, desktop_audio, microphone, replay_enabled);
+    if let (Some(c), Some(b), Some(a)) = (
+        &mut current.preferences,
+        &before.preferences,
+        after.preferences,
+    ) {
+        copy_changes!(c, b, a; library_folder, budget_gib, alternate_seconds, applications,
+            game_volume, talk_key, separate_tracks);
+    }
+    if let (Some(c), Some(b), Some(a)) = (
+        &mut current.recording_options,
+        &before.recording_options,
+        after.recording_options,
+    ) {
+        copy_changes!(c, b, a; capture_cursor, system_volume, mic_volume, mono_mic, recording_sounds);
+    }
 }
 
 fn mode(c: &Choice) -> i32 {
@@ -405,6 +437,25 @@ fn source_options(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saving_volume_preserves_changes_made_while_the_edit_was_queued() {
+        let before = Settings {
+            recording_options: Some(Default::default()),
+            ..Default::default()
+        };
+        let mut edit = before.clone();
+        edit.recording_options.as_mut().unwrap().system_volume = 35;
+        let mut current = before.clone();
+        current.replay_enabled = !before.replay_enabled;
+        current.session_hotkey = "F23".into();
+        current.recording_options.as_mut().unwrap().mic_volume = 15;
+        apply_edit(&mut current, &before, edit);
+        let options = current.recording_options.unwrap();
+        assert_eq!((options.system_volume, options.mic_volume), (35, 15));
+        assert_eq!(current.session_hotkey, "F23");
+        assert_ne!(current.replay_enabled, before.replay_enabled);
+    }
 
     #[test]
     fn preserves_non_preset_recording_values() {

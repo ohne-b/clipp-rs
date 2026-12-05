@@ -36,7 +36,10 @@ pub(crate) const SCREENSHOTS: i32 = 4;
 struct App {
     jobs: SyncSender<Job>,
     updates: Receiver<Update>,
+    client_thread: Option<std::thread::JoinHandle<()>>,
     settings: Option<Settings>,
+    submitted_settings: Option<Settings>,
+    pending_settings: usize,
     executable: Option<PathBuf>,
     registered_directory: Option<PathBuf>,
     update: UpdateStatus,
@@ -44,9 +47,12 @@ struct App {
     last_event: String,
     browse: Browse,
     page: Page,
+    pending_favorites: std::collections::HashMap<String, (usize, bool)>,
     sources: Sources,
+    sources_checked: Option<std::time::Instant>,
     presets: Vec<clipp_protocol::GamePreset>,
     preset_editor: Option<presets::Editor>,
+    pending_presets: usize,
     history: History,
     pending_clip: Option<String>,
     next_detail: u64,
@@ -55,8 +61,10 @@ struct App {
     player: Option<Player>,
     player_timer: Timer,
     preview: Option<crate::platform::preview::Preview>,
+    audible_preview: Option<SharedString>,
     media: Option<MediaFoundation>,
     preview_timer: Timer,
+    preview_leave: Timer,
     search_timer: Timer,
     mic_timer: Timer,
     meter: Option<crate::features::microphone::Meter>,
@@ -93,6 +101,7 @@ pub(crate) fn run() -> Result<()> {
     let mut marker = Some(marker);
     let weak = ui.as_weak();
     use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
+    let closing = app.clone();
     ui.window().on_winit_window_event(move |window, event| {
         if matches!(
             event,
@@ -118,12 +127,20 @@ pub(crate) fn run() -> Result<()> {
         let _keep_alive = &instance;
         EventResult::Propagate
     });
-    ui.run()?;
+    let result = ui.run();
+    let mut app = closing.borrow_mut();
+    // Closing immediately after an edit must still let the recorder acknowledge it.
+    app.updates = std::sync::mpsc::channel().1;
+    let _ = app.jobs.send(Job::Stop);
+    if let Some(worker) = app.client_thread.take() {
+        let _ = worker.join();
+    }
+    result?;
     Ok(())
 }
 
 fn attach(ui: &Dashboard, pending_clip: Option<String>) -> Result<Rc<RefCell<App>>> {
-    let (jobs, updates) = client::start(ui.as_weak())?;
+    let (jobs, updates, client_thread) = client::start(ui.as_weak())?;
     let executable = std::env::current_exe()
         .and_then(|path| path.canonicalize())
         .ok();
@@ -137,7 +154,10 @@ fn attach(ui: &Dashboard, pending_clip: Option<String>) -> Result<Rc<RefCell<App
     let app = Rc::new(RefCell::new(App {
         jobs,
         updates,
+        client_thread: Some(client_thread),
         settings: None,
+        submitted_settings: None,
+        pending_settings: 0,
         executable,
         registered_directory,
         update,
@@ -145,19 +165,24 @@ fn attach(ui: &Dashboard, pending_clip: Option<String>) -> Result<Rc<RefCell<App
         last_event: String::new(),
         browse: Browse::default(),
         page: Page::default(),
+        pending_favorites: Default::default(),
         sources: Sources::default(),
+        sources_checked: None,
         presets: Vec::new(),
         preset_editor: None,
+        pending_presets: 0,
         history: History::new(),
         pending_clip,
         next_detail: 0,
         requested_clip: None,
         selected: None,
         player: None,
+        audible_preview: None,
         media: None,
         player_timer: Timer::default(),
         preview: None,
         preview_timer: Timer::default(),
+        preview_leave: Timer::default(),
         search_timer: Timer::default(),
         mic_timer: Timer::default(),
         meter: None,
@@ -173,7 +198,7 @@ impl App {
     fn connect(&self, ui: &Dashboard) {
         if self.send(ui, Job::Connect) {
             ui.set_connecting(true);
-            message(ui, "Connecting to the recorder…");
+            ui.set_message(Default::default());
         }
     }
 
@@ -186,15 +211,8 @@ impl App {
         false
     }
 
-    fn request(
-        &self,
-        ui: &Dashboard,
-        command: Command,
-        success: &'static str,
-        pending: &'static str,
-    ) {
-        message(ui, pending);
-        self.send(ui, Job::Request { command, success });
+    fn request(&self, ui: &Dashboard, command: Command) {
+        self.send(ui, Job::Request(command));
     }
 }
 

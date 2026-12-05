@@ -51,6 +51,11 @@ impl Preview {
         Ok(())
     }
 
+    #[cfg(test)]
+    pub(crate) fn muted(&self) -> bool {
+        unsafe { self.playback.engine.GetMuted().as_bool() }
+    }
+
     pub fn frame(&mut self) -> Result<Option<(Image, f32, bool)>> {
         if !self.playback.ready()? {
             return Ok(None);

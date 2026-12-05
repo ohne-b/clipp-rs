@@ -3,8 +3,7 @@
 For Windows 11 x64. Keep both executables and the `media` folder together.
 
 1. Open **clipp-dashboard.exe**. The recorder appears in the notification area.
-2. In **Settings**, choose a display or window. Select your system audio or microphone
-   and click **Save settings**.
+2. In **Settings**, choose a display or window. Select your system audio or microphone. Changes apply immediately.
 3. Click **Replay OFF** to start buffering. Press **F8** to save recent footage.
    **Alt+F7** starts or stops a full session. During a session, **F8** saves recent
    footage and adds a bookmark. You can change these under **Keyboard shortcuts**.

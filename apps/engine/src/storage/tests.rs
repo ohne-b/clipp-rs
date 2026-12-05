@@ -123,7 +123,10 @@ fn pending_import_and_trash_survive_restart() {
 
     let lib = open();
     lib.recover().unwrap();
-    let reader = Library::open_reader(root.clone()).unwrap();
+    let reader = Library::open_catalog(root.clone()).unwrap();
+    reader.favorite(&clip.id, true).unwrap();
+    assert!(lib.detail(&clip.id).unwrap().favorite);
+    reader.favorite(&clip.id, false).unwrap();
     let recovered = reader.detail(&clip.id).unwrap();
     assert_eq!(recovered.duration_ms, 1000);
     assert_eq!(

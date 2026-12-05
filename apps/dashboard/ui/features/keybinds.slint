@@ -50,7 +50,7 @@ component BindingRow inherits Rectangle {
                 symbol: @image-url("../../../../assets/icons/trash.svg");
                 quiet: true; icon-only: true; enabled: Store.connected && !Store.shortcuts-pending;
                 clicked => {
-                    Store.record-shortcut(-1); root.clear();
+                    Store.record-shortcut(-1); root.clear(); Store.save-shortcuts();
                 }
             }
         }
@@ -79,10 +79,10 @@ export component Keybinds inherits Rectangle {
                             VerticalLayout {
                                 padding: 12px; spacing: 8px;
                                 Text {
-                                    text: "Select a shortcut and press a letter, digit or function key (except F12). You can hold Ctrl, Alt, Shift or Win. Esc cancels recording. Clear a shortcut to turn it off, then choose Save.";
+                                    text: "Select a shortcut and press a letter, digit or function key (except F12). You can hold Ctrl, Alt, Shift or Win. Esc cancels recording. Clear a shortcut to turn it off. Changes apply immediately.";
                                     wrap: word-wrap; color: Theme.ink; font-size: 12px;
                                 }
-                                Action { label: "Restore defaults"; enabled: Store.connected && !Store.shortcuts-pending; clicked => { Store.default-shortcuts(); help.close(); help-button.focus(); } }
+                                Action { label: "Restore defaults"; enabled: Store.connected && !Store.shortcuts-pending; clicked => { Store.default-shortcuts(); Store.save-shortcuts(); help.close(); help-button.focus(); } }
                             }
                         }
                     }
@@ -116,11 +116,6 @@ export component Keybinds inherits Rectangle {
                     BindingRow { row-index: 2; action-name: "Add a bookmark"; button-label: "Add a bookmark shortcut"; chord: Store.shortcut-draft.bookmark; clear => { Store.shortcut-draft.bookmark = ""; } }
                     if Store.has-screenshot-support: BindingRow { row-index: 3; action-name: "Take a screenshot"; button-label: "Take a screenshot shortcut"; chord: Store.shortcut-draft.screenshot; clear => { Store.shortcut-draft.screenshot = ""; } }
                 }
-            }
-            if Store.shortcut-draft != Store.saved-shortcuts: HorizontalLayout {
-                alignment: end; spacing: 8px;
-                Action { label: "Cancel"; enabled: !Store.shortcuts-pending; clicked => { Store.record-shortcut(-1); Store.shortcut-draft = Store.saved-shortcuts; } }
-                Action { label: Store.shortcuts-pending ? "Saving…" : "Save"; symbol: @image-url("../../../../assets/icons/device-floppy.svg"); primary: true; enabled: Store.connected && !Store.shortcuts-pending && Store.capture-row < 0; clicked => { Store.save-shortcuts(); } }
             }
         }
     }

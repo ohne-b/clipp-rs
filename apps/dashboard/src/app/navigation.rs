@@ -117,6 +117,7 @@ impl App {
     }
 
     fn begin_navigation(&mut self, ui: &Dashboard) {
+        self.submit_preset(ui, false, false);
         self.stop_preview(ui);
         self.search_timer.stop();
         self.pending_clip = None;
@@ -141,7 +142,7 @@ impl App {
                 if ui.get_connected()
                     && matches!(section, SettingsSection::Capture | SettingsSection::Audio)
                 {
-                    self.send(ui, Job::Sources);
+                    self.refresh_sources(ui, false);
                 }
             }
             Route::Clip { id, browse } => {

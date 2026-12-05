@@ -96,16 +96,19 @@ component Tile inherits Rectangle {
     accessible-action-default => { if root.card.id != "" { root.activate(); } }
     forward-focus: focus;
     private property <bool> video: Store.page != 5 && root.card.duration != "";
-    private property <bool> show-controls: root.video && (mouse.has-hover || root.focus-visible || sound.focus-visible || expand.focus-visible);
-    private property <string> hovered-clip: root.show-controls && root.visible ? root.card.id : "";
+    private property <bool> hovering: root.video && (mouse.has-hover || root.focus-visible || sound.hovered || sound.focus-visible || expand.hovered || expand.focus-visible);
+    private property <string> hovered-clip: root.hovering && root.visible ? root.card.id : "";
+    private property <bool> show-controls: root.hovering || (root.card.id != "" && Store.preview-id == root.card.id);
     changed hovered-clip => { Store.hover-clip(root.card.id, self.hovered-clip != ""); }
     private property <bool> previewing: Store.preview-id == root.card.id && root.card.id != "" && Store.preview-frame.width > 0;
     private property <float> preview-opacity: root.previewing ? 1 : 0;
     animate preview-opacity { duration: root.previewing && root.card.has-thumbnail ? 140ms : 0ms; easing: ease-out; }
 
     mouse := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.pointer-focus = true; focus.focus(); root.activate(); }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.pointer-focus = true; focus.focus(); root.activate(); }
+        }
         VerticalLayout {
             padding: 1px; spacing: 0px;
             Rectangle {
@@ -153,18 +156,25 @@ component Tile inherits Rectangle {
                 }
                 sound := CardButton {
                     x: root.control-inset; y: parent.height - self.height - root.control-inset;
-                    visible: root.show-controls;
-                    enabled: !root.previewing || Store.preview-has-audio;
-                    label: root.previewing && !Store.preview-has-audio ? "No audio track"
-                        : Store.preview-muted ? "Unmute preview" : "Mute preview";
-                    symbol: Store.preview-muted || !self.enabled ? @image-url("../../../../assets/icons/volume-off.svg") : @image-url("../../../../assets/icons/volume.svg");
+                    // Keep the hit target in place while Windows activates the window or the first frame arrives.
+                    visible: root.video && (!root.previewing || Store.preview-has-audio);
+                    opacity: root.show-controls ? 1 : 0;
+                    private property <bool> muted: Store.preview-id != root.card.id || Store.preview-muted;
+                    label: self.muted ? "Unmute preview" : "Mute preview";
+                    symbol: self.muted ? @image-url("../../../../assets/icons/volume-off.svg") : @image-url("../../../../assets/icons/volume.svg");
                     clicked => { Store.toggle-preview-sound(root.card.id); }
-                    // A silent clip still owns this hit target; clicking it must not open the card.
-                    if !sound.enabled: TouchArea {}
+                }
+                if root.show-controls && root.previewing && !Store.preview-has-audio: Rectangle {
+                    x: root.control-inset; y: parent.height - self.height - root.control-inset;
+                    height: 32px; width: caption.preferred-width + 16px;
+                    border-radius: Theme.radius; background: #202022;
+                    accessible-role: text; accessible-label: "No audio";
+                    caption := Text { text: "No audio"; color: Theme.soft; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea {}
                 }
                 expand := CardButton {
                     x: parent.width - self.width - root.control-inset; y: parent.height - self.height - root.control-inset;
-                    visible: root.show-controls;
+                    visible: root.video; opacity: root.show-controls ? 1 : 0;
                     label: "Play fullscreen";
                     symbol: @image-url("../../../../assets/icons/fullscreen.svg");
                     clicked => { root.opened(root.card.id, true); }
@@ -428,6 +438,7 @@ export component Library inherits Rectangle {
             }
 
             if Store.clip-groups.length > 0: ListView {
+                enabled: Store.library-ready;
                 vertical-stretch: 1;
                 content-width: self.visible-width;
                 for group in Store.clip-groups: grid := Rectangle {

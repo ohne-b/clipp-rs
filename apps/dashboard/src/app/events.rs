@@ -45,7 +45,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     let state = Rc::downgrade(app);
     ui.global::<crate::Store>().on_refresh_sources(move || {
         if let (Some(ui), Some(app)) = (weak.upgrade(), state.upgrade()) {
-            app.borrow().send(&ui, Job::Sources);
+            app.borrow_mut().refresh_sources(&ui, true);
         }
     });
     let weak = ui.as_weak();
@@ -232,15 +232,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     ui.global::<crate::Store>()
         .on_favorite_clip(move |id, enabled| {
             if let Some(ui) = weak.upgrade() {
-                state.borrow().request(
-                    &ui,
-                    Command::Favorite {
-                        id: id.to_string(),
-                        enabled,
-                    },
-                    "Favorites updated",
-                    "Saving favorite…",
-                );
+                state.borrow_mut().favorite(&ui, id.to_string(), enabled);
             }
         });
     super::previews::attach(ui, app);
@@ -303,8 +295,6 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
                 path: path.as_str().into(),
                 name: name.into(),
             },
-            "Custom game saved",
-            "Saving custom game…",
         );
     });
     on!(on_navigate, |app, ui, page| {
@@ -344,27 +334,29 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         }
     });
     on!(on_refresh_sources, |app, ui| {
-        app.borrow().send(&ui, Job::Sources);
+        app.borrow_mut().refresh_sources(&ui, true);
     });
     on!(on_toggle_buffer, |app, ui| {
-        app.borrow().toggle_buffer(&ui);
+        app.borrow_mut().toggle_buffer(&ui);
     });
     on!(on_save_clip, |app, ui| {
         app.borrow().save_clip(&ui);
     });
     on!(on_take_screenshot, |app, ui| {
-        app.borrow()
-            .request(&ui, Command::Screenshot, "", "Taking screenshot…");
+        app.borrow().request(&ui, Command::Screenshot);
     });
     on!(on_toggle_session, |app, ui| {
         app.borrow().toggle_session(&ui);
     });
     on!(on_add_bookmark, |app, ui| {
-        app.borrow()
-            .request(&ui, Command::Bookmark, "", "Adding bookmark…");
+        app.borrow().request(&ui, Command::Bookmark);
     });
-    on!(on_save_settings, |app, ui| {
-        app.borrow().save_settings(&ui);
+    let weak = ui.as_weak();
+    let state = app.clone();
+    ui.global::<crate::Store>().on_save_settings(move || {
+        if let Some(ui) = weak.upgrade() {
+            state.borrow_mut().save_settings(&ui);
+        }
     });
     on!(on_check_for_updates, |app, ui| {
         app.borrow().request_update(&ui, Command::CheckForUpdates);
@@ -408,12 +400,9 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
             let screenshot = clip.kind == "screenshot";
             let name = export_name(&clip.title, screenshot);
             match dialogs::export_destination(&ui, OsStr::new(&name), screenshot) {
-                Ok(Some(path)) => app.borrow().request(
-                    &ui,
-                    Command::Export { id: clip.id, path },
-                    "",
-                    "Exporting original…",
-                ),
+                Ok(Some(path)) => app
+                    .borrow()
+                    .request(&ui, Command::Export { id: clip.id, path }),
                 Ok(None) => {}
                 Err(error) => message(&ui, format!("Could not open the export dialog. {error}")),
             }
@@ -440,12 +429,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
                     {
                         app.close_clip(&ui);
                     }
-                    app.request(
-                        &ui,
-                        Command::Purge { id: clip.id },
-                        "",
-                        "Deleting library item…",
-                    );
+                    app.request(&ui, Command::Purge { id: clip.id });
                 }
                 Ok(false) => {}
                 Err(error) => message(&ui, format!("Could not open the confirmation. {error}")),
@@ -488,7 +472,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
             let mut app = app.borrow_mut();
             app.stop_preview(&ui);
             app.stop_player(&ui);
-            let _ = app.jobs.try_send(Job::Stop);
+            app.submit_preset(&ui, false, false);
         }
         slint::CloseRequestResponse::HideWindow
     });
@@ -514,28 +498,29 @@ impl App {
                     ui.set_can_save(false);
                     message(ui, error);
                 }
+                Update::SettingsResult(result) => self.settings_result(ui, result),
                 Update::Status(status) => self.update_status(ui, *status),
-                Update::PresetResult(result) => {
-                    let store = ui.global::<crate::Store>();
-                    store.set_preset_pending(false);
-                    match result {
-                        Ok(()) => {
-                            self.preset_editor = None;
-                            store.set_preset_path("".into());
-                            message(ui, "Game presets updated");
-                        }
-                        Err(e) => message(ui, e),
-                    }
+                Update::PresetResult(path, removed, result) => {
+                    self.preset_result(ui, path, removed, result)
                 }
                 Update::UpdaterResult(result) => self.update_result(ui, result),
                 Update::ShortcutsResult(result) => {
                     ui.set_shortcuts_pending(false);
-                    message(
-                        ui,
-                        result
-                            .map(|()| "Shortcuts saved".to_owned())
-                            .unwrap_or_else(|e| e),
-                    );
+                    if let Err(e) = result {
+                        ui.set_shortcut_draft(ui.get_saved_shortcuts());
+                        message(ui, e);
+                    }
+                }
+                Update::Favorite(id, result) => {
+                    if let Some((count, _)) = self.pending_favorites.get_mut(&id) {
+                        *count -= 1;
+                        if *count == 0 {
+                            self.pending_favorites.remove(&id);
+                        }
+                    }
+                    if let Err(e) = result {
+                        message(ui, e);
+                    }
                 }
                 Update::Library { browse, page } => self.update_library(ui, browse, page),
                 Update::Detail { token, result } => self.finish_clip_request(ui, token, result),

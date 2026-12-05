@@ -14,15 +14,18 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
             return;
         };
         let store = ui.global::<Store>();
+        if store.get_preview_id() != id {
+            store.invoke_hover_clip(id.clone(), true);
+        }
         if store.get_preview_id() == id {
             let muted = !store.get_preview_muted();
-            if owner
-                .borrow()
-                .preview
-                .as_ref()
-                .is_none_or(|preview| preview.set_muted(muted).is_ok())
-            {
-                store.set_preview_muted(muted);
+            let mut state = owner.borrow_mut();
+            match state.preview.as_ref().map(|p| p.set_muted(muted)) {
+                Some(Err(e)) => super::message(&ui, format!("Could not change preview audio. {e}")),
+                _ => {
+                    state.audible_preview = (!muted).then_some(id);
+                    store.set_preview_muted(muted);
+                }
             }
         }
     });
@@ -35,9 +38,24 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         let store = ui.global::<Store>();
         let mut state = owner.borrow_mut();
         if !entered {
-            if store.get_preview_id() == id {
-                state.stop_preview(&ui);
+            if store.get_preview_id() == id && !id.is_empty() {
+                let weak = ui.as_weak();
+                let owner = Rc::downgrade(&owner);
+                // Windows can briefly report a leave as the pointer crosses a card control.
+                state.preview_leave.start(
+                    TimerMode::SingleShot,
+                    Duration::from_millis(100),
+                    move || {
+                        if let (Some(ui), Some(owner)) = (weak.upgrade(), owner.upgrade()) {
+                            owner.borrow_mut().stop_preview(&ui);
+                        }
+                    },
+                );
             }
+            return;
+        }
+        state.preview_leave.stop();
+        if store.get_preview_id() == id {
             return;
         }
         state.stop_preview(&ui);
@@ -56,6 +74,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         if clip.duration_ms == 0 {
             return;
         }
+        store.set_preview_muted(state.audible_preview.as_ref() != Some(&id));
         store.set_preview_id(id.clone());
         let weak = ui.as_weak();
         let owner = Rc::downgrade(&owner);
@@ -109,6 +128,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
 
 impl App {
     pub(super) fn stop_preview(&mut self, ui: &Dashboard) {
+        self.preview_leave.stop();
         self.preview_timer.stop();
         self.preview = None;
         let store = ui.global::<Store>();

@@ -86,11 +86,11 @@ impl Library {
         Ok(library)
     }
 
-    pub fn open_reader(root: PathBuf) -> Result<Self, String> {
+    pub fn open_catalog(root: PathBuf) -> Result<Self, String> {
         let root = checked(std::path::absolute(root))?;
         let db = checked(Connection::open_with_flags(
             root.join("library.sqlite3"),
-            OpenFlags::SQLITE_OPEN_READ_ONLY,
+            OpenFlags::SQLITE_OPEN_READ_WRITE,
         ))?;
         checked(db.busy_timeout(Duration::from_secs(3)))?;
         let library = Self {
@@ -115,23 +115,29 @@ impl Library {
     pub fn enforce_budget(&self, gib: u32, newest: &str) -> Result<u64, String> {
         let mut used = self.used_bytes()?;
         while gib > 0 && used > u64::from(gib) * (1 << 30) {
-            let item: Option<(String, i64, i64)> = checked(
+            let item: Option<(String, i64)> = checked(
                 self.db
                     .query_row(
-                        "SELECT id,bytes,trashed FROM clips
+                        "SELECT id,bytes FROM clips
                  WHERE ready=1 AND id!=?1 AND kind IN ('clip','session','screenshot')
                    AND NOT EXISTS (SELECT 1 FROM favorites WHERE clip_id=clips.id)
                  ORDER BY trashed DESC,created_ms,id LIMIT 1",
                         [newest],
-                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                        |r| Ok((r.get(0)?, r.get(1)?)),
                     )
                     .optional(),
             )?;
-            let Some((id, size, trashed)) = item else {
+            let Some((id, size)) = item else {
                 break;
             };
-            if trashed == 0 {
-                self.trash(&id)?;
+            // A favorite may have been set since the eviction candidate was selected.
+            if checked(self.db.execute(
+                "UPDATE clips SET trashed=2 WHERE id=?1 AND NOT EXISTS
+                 (SELECT 1 FROM favorites WHERE clip_id=?1)",
+                [&id],
+            ))? == 0
+            {
+                continue;
             }
             self.purge(&id)?;
             used = used.saturating_sub(size.max(0) as u64);
@@ -140,14 +146,25 @@ impl Library {
     }
 
     pub fn favorite(&self, id: &str, enabled: bool) -> Result<(), String> {
-        self.detail(id)?;
+        let tx = checked(rusqlite::Transaction::new_unchecked(
+            &self.db,
+            rusqlite::TransactionBehavior::Immediate,
+        ))?;
+        let exists: bool = checked(tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM clips WHERE id=?1 AND ready=1 AND trashed<2)",
+            [id],
+            |r| r.get(0),
+        ))?;
+        if !exists {
+            return Err("Clip was not found".into());
+        }
         let sql = if enabled {
             "INSERT OR IGNORE INTO favorites(clip_id) VALUES (?1)"
         } else {
             "DELETE FROM favorites WHERE clip_id=?1"
         };
-        checked(self.db.execute(sql, [id]))?;
-        Ok(())
+        checked(tx.execute(sql, [id]))?;
+        checked(tx.commit())
     }
 
     pub fn trash(&self, id: &str) -> Result<(), String> {
