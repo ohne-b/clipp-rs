@@ -50,7 +50,7 @@ jobs:
         run: |
           $changed = git diff --name-only HEAD^1 HEAD
           if ($LASTEXITCODE) { throw 'Could not determine which files changed.' }
-          $other = $changed | Where-Object { $_ -notmatch '^(apps/dashboard/|assets/icons/|docs/images/|docs/usage\.md$|CHANGELOG\.md$)' }
+          $other = $changed | Where-Object { $_ -notmatch '^(apps/dashboard/(src|ui)/|assets/icons/|docs/images/|docs/usage\.md$|CHANGELOG\.md$)' }
           "dashboard_only=$([int](-not $other))" >> $env:GITHUB_OUTPUT
       - name: Check release tools
         if: steps.scope.outputs.dashboard_only != '1'
