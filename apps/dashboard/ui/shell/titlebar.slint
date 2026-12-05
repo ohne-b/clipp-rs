@@ -8,9 +8,9 @@ component HistoryButton inherits Action {
     symbol: forward ? @image-url("../../../../assets/icons/arrow-right.svg") : @image-url("../../../../assets/icons/arrow-left.svg");
     icon-only: true;
     icon-ink: self.hovered || self.focus-visible ? Theme.ink : Theme.soft;
-    border-top-left-radius: forward ? 4px : self.height / 2;
+    border-top-left-radius: forward ? 4px : Theme.group-radius;
     border-bottom-left-radius: self.border-top-left-radius;
-    border-top-right-radius: forward ? self.height / 2 : 4px;
+    border-top-right-radius: forward ? Theme.group-radius : 4px;
     border-bottom-right-radius: self.border-top-right-radius;
     background: !self.enabled ? transparent : self.pressed ? Theme.raised
         : self.focus-visible ? Theme.focus-fill : self.hovered ? Theme.hover : transparent;
@@ -88,8 +88,11 @@ export component TitleBar inherits Rectangle {
     }
     recorder := HorizontalLayout {
         x: Theme.rail-width; y: 8px; width: self.preferred-width; height: 32px; spacing: 4px;
-        HistoryButton { enabled: root.can-go-back; clicked => { root.history-step(false); } }
-        HistoryButton { forward: true; enabled: root.can-go-forward; clicked => { root.history-step(true); } }
+        HorizontalLayout {
+            spacing: 3px;
+            HistoryButton { enabled: root.can-go-back; clicked => { root.history-step(false); } }
+            HistoryButton { forward: true; enabled: root.can-go-forward; clicked => { root.history-step(true); } }
+        }
         source := Action {
             label: Store.connected ? "Capture source" : "Connect recorder"; quiet: true; inset: 7px;
             display-text: !Store.connected ? (Store.connecting ? "Connecting…" : "Recorder offline")
