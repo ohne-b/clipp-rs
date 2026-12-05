@@ -136,9 +136,14 @@ pub(crate) fn recognize(root: &Path, exe: &Path) -> Option<String> {
         .and_then(|bytes| serde_json::from_slice::<HashMap<String, String>>(&bytes).ok());
     let name = custom
         .and_then(|games| {
+            let key = path_key(exe);
+            let canonical = fs::canonicalize(exe).ok().map(|p| path_key(&p));
             games
                 .into_iter()
-                .find(|(path, _)| same_path(Path::new(path), exe))
+                .find(|(path, _)| {
+                    let candidate = path_key(Path::new(path));
+                    candidate == key || canonical.as_ref() == Some(&candidate)
+                })
                 .map(|(_, name)| name)
         })
         .or_else(|| installed_title(exe))?;
@@ -151,11 +156,35 @@ pub(crate) fn recognize(root: &Path, exe: &Path) -> Option<String> {
 }
 
 fn same_path(a: &Path, b: &Path) -> bool {
-    a.components()
-        .map(|c| c.as_os_str().to_string_lossy().to_lowercase())
-        .eq(b
-            .components()
-            .map(|c| c.as_os_str().to_string_lossy().to_lowercase()))
+    path_key(a) == path_key(b)
+}
+
+fn path_key(path: &Path) -> String {
+    normalized_path(path).to_string_lossy().to_lowercase()
+}
+
+fn normalized_path(path: &Path) -> PathBuf {
+    let mut key = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::Prefix(prefix) => match prefix.kind() {
+                Prefix::VerbatimDisk(letter) | Prefix::Disk(letter) => {
+                    key.push(format!("{}:", letter as char))
+                }
+                _ => key.push(prefix.as_os_str()),
+            },
+            Component::ParentDir
+                if matches!(key.components().next_back(), Some(Component::Normal(_))) =>
+            {
+                key.pop();
+            }
+            Component::ParentDir if !key.has_root() => key.push(".."),
+            Component::ParentDir | Component::CurDir => {}
+            Component::RootDir => key.push(r"\"),
+            Component::Normal(part) => key.push(part),
+        }
+    }
+    key
 }
 
 fn installed_title(exe: &Path) -> Option<String> {
@@ -348,9 +377,27 @@ mod tests {
         .unwrap();
         assert_eq!(recognize(root, &exe).as_deref(), Some("Sky Pilot"));
         assert!(recognize(root, &root.join("Browser.exe")).is_none());
-        register(root, &exe, "My Pilot").unwrap();
-        assert_eq!(recognize(root, &exe).as_deref(), Some("My Pilot"));
         let config = root.join("custom-games.json");
+        let legacy = format!(r"\\?\{}\child\..\PILOT.exe", root.display());
+        fs::write(
+            &config,
+            serde_json::to_vec(&HashMap::from([(legacy, "Earlier name")])).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(recognize(root, &exe).as_deref(), Some("Earlier name"));
+        let alias = root.join("folder/../Pilot.exe");
+        register(root, &alias, "My Pilot").unwrap();
+        assert_eq!(recognize(root, &exe).as_deref(), Some("My Pilot"));
+        assert_eq!(
+            serde_json::from_slice::<HashMap<String, String>>(&fs::read(&config).unwrap())
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            recognize(root, &fs::canonicalize(&exe).unwrap()).as_deref(),
+            Some("My Pilot")
+        );
         fs::write(&config, b"broken json").unwrap();
         assert!(register(root, &exe, "New name").is_err());
         assert_eq!(fs::read(config).unwrap(), b"broken json");
