@@ -70,15 +70,18 @@ component SelectedGames inherits Rectangle {
     }
 }
 
-component PreviewButton inherits Action {
-    width: 34px; height: 34px; icon-size: 19px; icon-only: true;
-    border-radius: self.width / 2;
-    background: self.focus-visible ? Theme.focus-fill : self.hovered ? #303030ee : #111111c9;
-    icon-ink: #fff;
+component CardButton inherits Action {
+    width: 32px; height: 32px; icon-size: 18px; icon-only: true;
+    border-radius: Theme.radius; border-width: 1px;
+    border-color: self.focus-visible ? Theme.ink : #49494c;
+    background: self.pressed ? #161619 : self.hovered || self.focus-visible ? #353539 : #202022;
+    opacity: 1;
+    icon-ink: self.enabled ? Theme.ink : #a1a1aa;
 }
 
 component Tile inherits Rectangle {
     in property <ClipCard> card;
+    private property <length> control-inset: 10px;
     private property <bool> pointer-focus;
     private property <bool> focus-visible: focus.has-focus && !root.pointer-focus;
     callback opened(string, bool);
@@ -97,6 +100,8 @@ component Tile inherits Rectangle {
     private property <string> hovered-clip: root.show-controls && root.visible ? root.card.id : "";
     changed hovered-clip => { Store.hover-clip(root.card.id, self.hovered-clip != ""); }
     private property <bool> previewing: Store.preview-id == root.card.id && root.card.id != "" && Store.preview-frame.width > 0;
+    private property <float> preview-opacity: root.previewing ? 1 : 0;
+    animate preview-opacity { duration: root.previewing && root.card.has-thumbnail ? 140ms : 0ms; easing: ease-out; }
 
     mouse := TouchArea {
         mouse-cursor: pointer;
@@ -108,13 +113,16 @@ component Tile inherits Rectangle {
                 vertical-stretch: 1;
                 background: #141414;
                 clip: true;
-                if root.card.has-thumbnail || root.previewing: Image {
+                if root.card.has-thumbnail && root.preview-opacity < 1: Image {
                     x: 0px;
                     y: 0px;
                     width: parent.width;
                     height: parent.height;
-                    source: root.previewing ? Store.preview-frame : root.card.thumbnail;
-                    image-fit: cover;
+                    source: root.card.thumbnail; image-fit: cover;
+                }
+                if root.previewing: Image {
+                    x: 0px; y: 0px; width: parent.width; height: parent.height;
+                    source: Store.preview-frame; image-fit: cover; opacity: root.preview-opacity;
                 }
                 if !root.card.has-thumbnail && !root.previewing: Image {
                     width: 28px; height: 28px;
@@ -143,8 +151,8 @@ component Tile inherits Rectangle {
                         vertical-alignment: center;
                     }
                 }
-                sound := PreviewButton {
-                    x: 8px; y: parent.height - self.height - 8px;
+                sound := CardButton {
+                    x: root.control-inset; y: parent.height - self.height - root.control-inset;
                     visible: root.show-controls;
                     enabled: root.previewing && Store.preview-has-audio;
                     label: root.previewing && !Store.preview-has-audio ? "No audio track"
@@ -152,12 +160,20 @@ component Tile inherits Rectangle {
                     symbol: Store.preview-muted || !root.previewing ? @image-url("../../../../assets/icons/volume-off.svg") : @image-url("../../../../assets/icons/volume.svg");
                     clicked => { Store.toggle-preview-sound(root.card.id); }
                 }
-                expand := PreviewButton {
-                    x: parent.width - self.width - 8px; y: parent.height - self.height - 8px;
+                expand := CardButton {
+                    x: parent.width - self.width - root.control-inset; y: parent.height - self.height - root.control-inset;
                     visible: root.show-controls;
                     label: "Play fullscreen";
                     symbol: @image-url("../../../../assets/icons/fullscreen.svg");
                     clicked => { root.opened(root.card.id, true); }
+                }
+                if Store.page != 5 && Store.page != 2: CardButton {
+                    x: parent.width - self.width - root.control-inset; y: root.control-inset;
+                    opacity: mouse.has-hover || root.focus-visible || self.focus-visible ? 1 : 0;
+                    label: root.card.favorite ? "Remove from favorites" : "Add to favorites";
+                    symbol: root.card.favorite ? @image-url("../../../../assets/icons/star-filled.svg") : @image-url("../../../../assets/icons/star.svg");
+                    icon-ink: root.card.favorite ? Theme.accent : Theme.ink;
+                    clicked => { Store.favorite-clip(root.card.id,!root.card.favorite); }
                 }
             }
             HorizontalLayout {
@@ -204,14 +220,6 @@ component Tile inherits Rectangle {
         }
         Rectangle {
             border-radius: Theme.group-radius; border-width: 1px; border-color: root.border-color;
-        }
-        if Store.page != 5 && Store.page != 2: Action {
-            x: parent.width - 34px; y: 6px; width: 28px; height: 28px; icon-only: true;
-            opacity: mouse.has-hover || root.focus-visible || self.focus-visible ? 1 : 0;
-            label: root.card.favorite ? "Remove from favorites" : "Add to favorites";
-            symbol: root.card.favorite ? @image-url("../../../../assets/icons/star-filled.svg") : @image-url("../../../../assets/icons/star.svg");
-            icon-ink: root.card.favorite ? Theme.accent : Theme.ink;
-            clicked => { Store.favorite-clip(root.card.id,!root.card.favorite); }
         }
     }
     focus := FocusScope {

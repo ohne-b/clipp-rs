@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- fix: Ease from clip thumbnails into hover playback with matching framing and consistent card controls. Return to the Library with the title-bar Back arrow.
+
 - feat: Browse larger Library cards, unmute a clip on hover and continue its preview in fullscreen.
 
 - fix: Show the game icon, clip title, recording time and file size in one row above playback.
