@@ -68,7 +68,28 @@ impl Detector {
         if self.sample.as_ref().is_none_or(|(target, time, _)| {
             *target != selector || time.elapsed() >= Duration::from_millis(350)
         }) {
-            self.sample = Some((selector, Instant::now(), selector.executable()));
+            let path = match selector {
+                Selector::Display(monitor) => {
+                    let observed = super::display_window(monitor)
+                        .and_then(|hwnd| super::window_executable(hwnd).map(|path| (hwnd, path)));
+                    if let Some((hwnd, exe)) = &observed
+                        && let Some(game) = self.game(Some(exe))
+                    {
+                        self.display_game = Some(super::DisplayGame {
+                            monitor,
+                            hwnd: *hwnd as usize,
+                            exe: exe.clone(),
+                            game: game.clone(),
+                        });
+                    }
+                    observed.map(|(_, path)| path)
+                }
+                Selector::Window(_) => {
+                    self.display_game = None;
+                    selector.executable()
+                }
+            };
+            self.sample = Some((selector, Instant::now(), path));
         }
         let exe = self.sample.as_ref()?.2.as_ref()?;
         self.cache
