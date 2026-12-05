@@ -10,9 +10,9 @@ export component MenuGlyph inherits HorizontalLayout {
     in property <image> symbol;
     in property <bool> active;
     in property <bool> expanded;
-    alignment: center; spacing: 3px;
+    y: (parent.height - self.height) / 2; height: 18px; alignment: center; spacing: 3px;
     Image { width: 17px; height: 17px; source: root.symbol; colorize: root.active ? Theme.accent : Theme.ink; }
-    Image { width: 10px; height: 10px; source: @image-url("../../../../assets/icons/chevron-down.svg"); colorize: Theme.soft; transform-rotation: root.expanded ? 180deg : 0deg; }
+    Image { y: (parent.height - self.height) / 2; width: 10px; height: 10px; source: @image-url("../../../../assets/icons/chevron-down.svg"); colorize: Theme.soft; transform-rotation: root.expanded ? 180deg : 0deg; }
 }
 
 export component DropDown inherits Rectangle {
