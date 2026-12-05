@@ -205,7 +205,19 @@ impl App {
         }
     }
 
+    pub(super) fn refresh_sources(&mut self, ui: &Dashboard, force: bool) {
+        if (force
+            || self
+                .sources_checked
+                .is_none_or(|t| t.elapsed().as_secs() >= 10))
+            && self.send(ui, Job::Sources)
+        {
+            self.sources_checked = Some(std::time::Instant::now());
+        }
+    }
+
     pub(super) fn update_sources(&mut self, ui: &Dashboard, sources: Sources) {
+        self.sources_checked = Some(std::time::Instant::now());
         if let Some(settings) = &self.settings {
             settings::update_sources(ui, settings, &mut self.sources, sources);
         }

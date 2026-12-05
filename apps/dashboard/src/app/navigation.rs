@@ -142,7 +142,7 @@ impl App {
                 if ui.get_connected()
                     && matches!(section, SettingsSection::Capture | SettingsSection::Audio)
                 {
-                    self.send(ui, Job::Sources);
+                    self.refresh_sources(ui, false);
                 }
             }
             Route::Clip { id, browse } => {

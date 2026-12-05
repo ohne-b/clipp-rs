@@ -45,7 +45,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     let state = Rc::downgrade(app);
     ui.global::<crate::Store>().on_refresh_sources(move || {
         if let (Some(ui), Some(app)) = (weak.upgrade(), state.upgrade()) {
-            app.borrow().send(&ui, Job::Sources);
+            app.borrow_mut().refresh_sources(&ui, true);
         }
     });
     let weak = ui.as_weak();
@@ -334,7 +334,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         }
     });
     on!(on_refresh_sources, |app, ui| {
-        app.borrow().send(&ui, Job::Sources);
+        app.borrow_mut().refresh_sources(&ui, true);
     });
     on!(on_toggle_buffer, |app, ui| {
         app.borrow_mut().toggle_buffer(&ui);
