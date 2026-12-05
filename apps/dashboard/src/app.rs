@@ -91,13 +91,10 @@ pub(crate) fn run() -> Result<()> {
             event,
             WindowEvent::Focused(false) | WindowEvent::Occluded(true)
         ) && let Some(ui) = weak.upgrade()
+            && !ui.global::<crate::Store>().get_preview_id().is_empty()
+            && let Ok(mut state) = app.try_borrow_mut()
         {
-            ui.set_recorder_menu_open(false);
-            if !ui.global::<crate::Store>().get_preview_id().is_empty()
-                && let Ok(mut state) = app.try_borrow_mut()
-            {
-                state.stop_preview(&ui);
-            }
+            state.stop_preview(&ui);
         }
         if window.has_winit_window()
             && let Some(marker) = marker.take()

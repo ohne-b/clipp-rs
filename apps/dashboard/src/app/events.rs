@@ -80,6 +80,11 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     on!(on_dispatch, |app, ui| {
         app.borrow_mut().dispatch(&ui);
     });
+    on!(on_refresh_player, |app, ui| {
+        if let Ok(mut state) = app.try_borrow_mut() {
+            state.tick_player(&ui);
+        }
+    });
     on!(on_register_game, |app, ui, path, name| {
         let name = name.trim();
         if name.is_empty() || name.len() > 256 || name.chars().any(char::is_control) {

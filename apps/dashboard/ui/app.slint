@@ -33,6 +33,10 @@ export component Dashboard inherits Window {
     // The Windows caption hit test and native player use these window coordinates.
     out property <length> caption-height: Theme.caption-height;
     in-out property <bool> recorder-menu-open;
+    changed recorder-menu-open => { if root.playback-ready { root.refresh-player(); } }
+    callback refresh-player;
+    changed page => { root.recorder-menu-open = false; }
+    changed immersive => { root.recorder-menu-open = false; }
     out property <length> recorder-menu-x: menu.x;
     out property <length> recorder-menu-y: menu.y;
     out property <length> recorder-menu-width: menu.width;
