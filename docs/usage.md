@@ -10,7 +10,7 @@ duration. If the buffer is still filling, you get the footage recorded so far.
 Click the game or capture source in the title bar to open the recorder menu.
 It shows the current source, recording quality and audio devices. Use the
 microphone selector there to switch inputs, or open **Recorder settings** for
-the full capture controls.
+the full capture controls. [Recorder menu](images/quick-recorder.png)
 
 ## Record a session
 
@@ -65,7 +65,7 @@ stopping a session and taking a screenshot each need their own shortcut.
 | Bookmark a session | F8 |
 | Take a screenshot | F7 |
 
-![Keybinds with F8 for replay and bookmarks and Alt+F7 for sessions](images/shortcuts.png)
+![Keybinds showing F8 for replay and bookmarks, Alt+F7 for sessions and F7 for screenshots](images/shortcuts.png)
 
 ## Library
 
@@ -106,7 +106,7 @@ recording off. The notification-area menu also has a **Take screenshot** action.
 
 Open a screenshot to fit the image to the viewer or switch to **Actual size**
 and scroll. **Export** copies the original PNG. Screenshots moved to **Trash**
-can be restored to the Screenshots tab.
+can be restored to the Screenshots tab. [Screenshot library](images/screenshots.png)
 
 ## Playback
 

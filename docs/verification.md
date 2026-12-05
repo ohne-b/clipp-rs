@@ -176,6 +176,20 @@ rest. Active capture uses a separate encoder worker, measured below.
 
 ## Dashboard checks
 
+The Library suite exercised 20 workflows on an inactive Windows desktop,
+including rounded card corners, quick microphone selection, screenshot
+browsing and restore, and the separate Updates and About pages. The hover
+test decoded two different moving clips, switched between their cards, then
+confirmed that leaving the card stopped the decoder. Forcing the dashboard
+to exit also closed its decoder while the recorder kept the same PID.
+[Library suite](../scripts/verify-shell-private.py) · [Hover test](../scripts/verify-hover.py)
+
+At 100% and 125% display scaling, opening the recorder menu over playing
+video kept the menu visible and the playback clock advancing. Resizing and
+dismissing the menu preserved the native video window. The paused image
+returned on dismissal, and four menu cycles left the GDI object count at 49
+at both scales. [Recorder menu](images/quick-recorder.png)
+
 The clip player passed the private Windows desktop suite with three local MP4s.
 Clicking the picture paused and resumed playback. Two rapid Right presses
 advanced two five-second steps, clamped to the clip end. Shrinking a paused

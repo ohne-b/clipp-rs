@@ -12,8 +12,9 @@
 
 ![clipp-rs library with three recorded Freedoom levels](.github/assets/library.webp)
 
-Save the last 30 seconds with a shortcut, or record a whole session. Close the
-dashboard and the recorder keeps running. Clips stay on your PC.
+Press **F8** to save recent footage, **Alt+F7** to record a session or **F7**
+to take a screenshot. Browse by game and hover over clips to preview them.
+Closing the dashboard keeps the recorder running. Your library stays on your PC.
 
 ## Get started
 
