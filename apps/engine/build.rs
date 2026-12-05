@@ -1,4 +1,10 @@
 fn main() {
+    if std::env::var("TARGET").unwrap().ends_with("windows-msvc") {
+        println!("cargo:rustc-link-arg=/MANIFEST:EMBED");
+        println!(
+            "cargo:rustc-link-arg=/MANIFESTDEPENDENCY:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'"
+        );
+    }
     let path = "../../assets/update-key.pub";
     println!("cargo:rerun-if-changed={path}");
     println!("cargo:rerun-if-env-changed=CLIPP_UPDATE_PUBLIC_KEY");

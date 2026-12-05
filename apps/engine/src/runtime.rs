@@ -276,6 +276,9 @@ pub(crate) fn run() -> Result<()> {
             engine.note(format!("Game capture error: {e:#}"));
         }
         let state = engine.capture.status();
+        engine
+            .tray
+            .set_capture_state(state["active"] == true, state["recording"] == true);
         let timeout = if state["active"] == true || state["jobs"].as_u64().unwrap_or(0) > 0 {
             Some(Duration::from_millis(100))
         } else if engine.settings.replay_enabled

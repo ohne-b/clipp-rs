@@ -1,20 +1,26 @@
+mod menu;
+
 use crate::runtime::Event;
 use anyhow::{Context, Result, bail, ensure};
 use std::{
     os::windows::process::CommandExt,
     ptr::{null, null_mut},
-    sync::mpsc::{self, SyncSender},
+    sync::{
+        Arc, Mutex,
+        mpsc::{self, SyncSender},
+    },
 };
 use windows_sys::Win32::{
     Foundation::*,
     System::LibraryLoader::GetModuleHandleW,
-    UI::{Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
+    UI::{HiDpi::*, Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
 };
 
 const TRAY: u32 = WM_APP + 10;
 const BIND: u32 = WM_APP + 11;
 const FINISHED: u32 = WM_APP + 12;
 const NOTICE: u32 = WM_APP + 13;
+const NIN_KEYSELECT: u32 = NIN_SELECT + 1;
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
@@ -105,12 +111,16 @@ fn register(hwnd: HWND, keys: Keys) -> Result<()> {
 }
 pub struct Tray {
     pub(crate) windows: crate::capture::WindowOffers,
+    menu_state: Arc<Mutex<menu::State>>,
     hwnd: isize,
     thread: std::thread::JoinHandle<()>,
     binding: SyncSender<(Keys, SyncSender<Result<(), String>>)>,
     notices: SyncSender<String>,
 }
 impl Tray {
+    pub fn set_capture_state(&self, active: bool, recording: bool) {
+        *self.menu_state.lock().unwrap() = menu::State { active, recording };
+    }
     pub fn bind(&self, settings: &clipp_protocol::Settings) -> Result<()> {
         let mut keys = validate(
             &settings.save_hotkey,
@@ -144,6 +154,7 @@ impl Tray {
     }
     pub fn close(self) {
         unsafe {
+            SendNotifyMessageW(self.hwnd as HWND, WM_CANCELMODE, 0, 0);
             PostMessageW(self.hwnd as HWND, FINISHED, 0, 0);
         }
         let _ = self.thread.join();
@@ -175,12 +186,15 @@ fn open_dashboard() -> Result<()> {
 pub fn spawn(events: SyncSender<Event>) -> Result<Tray> {
     let windows = crate::capture::WindowOffers::new();
     let observed = windows.clone();
+    let menu_state = Arc::new(Mutex::new(menu::State::default()));
+    let current = menu_state.clone();
     let (ready, rx) = mpsc::sync_channel(1);
     let (binding, bindings) = mpsc::sync_channel::<(Keys, SyncSender<Result<(), String>>)>(1);
     let (notices, notice_rx) = mpsc::sync_channel::<String>(2);
     let thread = std::thread::Builder::new()
         .name("tray".into())
         .spawn(move || unsafe {
+            SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
             let name = wide(&format!(
                 "ClippRS.Tray.{}",
                 clipp_protocol::scope().unwrap_or_default()
@@ -215,7 +229,7 @@ pub fn spawn(events: SyncSender<Event>) -> Result<Tray> {
                 cbSize: size_of::<NOTIFYICONDATAW>() as u32,
                 hWnd: hwnd,
                 uID: 1,
-                uFlags: NIF_ICON | NIF_TIP | NIF_MESSAGE,
+                uFlags: NIF_ICON | NIF_TIP | NIF_MESSAGE | NIF_SHOWTIP,
                 uCallbackMessage: TRAY,
                 ..Default::default()
             };
@@ -226,6 +240,8 @@ pub fn spawn(events: SyncSender<Event>) -> Result<Tray> {
                 let _ = ready.send(Err("Windows could not create the notification icon".into()));
                 return;
             }
+            data.Anonymous.uVersion = NOTIFYICON_VERSION_4;
+            let mut modern = Shell_NotifyIconW(NIM_SETVERSION, &data) != 0;
             let _watch = observed.watch_on_message_thread(hwnd);
             let _ = ready.send(Ok(hwnd as isize));
             let explorer = RegisterWindowMessageW(wide("TaskbarCreated").as_ptr());
@@ -287,7 +303,7 @@ pub fn spawn(events: SyncSender<Event>) -> Result<Tray> {
                             let title = wide("clipp-rs");
                             data.szInfoTitle[..title.len()].copy_from_slice(&title);
                             Shell_NotifyIconW(NIM_MODIFY, &data);
-                            data.uFlags = NIF_ICON | NIF_TIP | NIF_MESSAGE;
+                            data.uFlags = NIF_ICON | NIF_TIP | NIF_MESSAGE | NIF_SHOWTIP;
                         }
                         0
                     }
@@ -301,36 +317,17 @@ pub fn spawn(events: SyncSender<Event>) -> Result<Tray> {
                         _ => 0,
                     },
                     WM_COMMAND => msg.wParam as u32 & 0xffff,
-                    TRAY if msg.lParam as u32 == WM_LBUTTONUP => 1,
-                    TRAY if msg.lParam as u32 == WM_RBUTTONUP => {
-                        let menu = CreatePopupMenu();
-                        for (id, s) in [
-                            (1, "Open dashboard"),
-                            (2, "Save replay"),
-                            (3, "Start / stop session"),
-                            (5, "Bookmark session"),
-                            (7, "Take screenshot"),
-                            (4, "Quit clipp-rs"),
-                        ] {
-                            AppendMenuW(menu, MF_STRING, id, wide(s).as_ptr());
+                    TRAY => match msg.lParam as u32 & 0xffff {
+                        NIN_SELECT | NIN_KEYSELECT | WM_LBUTTONUP => 1,
+                        event if event == WM_CONTEXTMENU || (!modern && event == WM_RBUTTONUP) => {
+                            let state = *current.lock().unwrap();
+                            menu::show(hwnd, state)
                         }
-                        let mut pos = POINT::default();
-                        GetCursorPos(&mut pos);
-                        SetForegroundWindow(hwnd);
-                        let cmd = TrackPopupMenu(
-                            menu,
-                            TPM_RETURNCMD | TPM_RIGHTBUTTON,
-                            pos.x,
-                            pos.y,
-                            0,
-                            hwnd,
-                            null(),
-                        );
-                        DestroyMenu(menu);
-                        cmd as u32
-                    }
+                        _ => 0,
+                    },
                     n if n == explorer => {
                         Shell_NotifyIconW(NIM_ADD, &data);
+                        modern = Shell_NotifyIconW(NIM_SETVERSION, &data) != 0;
                         0
                     }
                     _ => {
@@ -375,6 +372,7 @@ pub fn spawn(events: SyncSender<Event>) -> Result<Tray> {
     let hwnd = rx.recv()?.map_err(anyhow::Error::msg)?;
     Ok(Tray {
         windows,
+        menu_state,
         hwnd,
         thread,
         binding,
