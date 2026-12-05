@@ -104,16 +104,18 @@ the executable that displays the game, and confirm its name. You can also use
 **Add a game** in the recorder menu. Registering the same executable again
 updates its name for future recordings.
 
-Click the game icon beside a clip’s title to see that game’s clips. **Library → Games** groups clips by game with a cover and clip count. Click the star to add a recording to **Favorites**. A filled star marks a favorite. Select **Largest first** to find large files, or **Sessions → No bookmarks** to find unmarked recordings. **Filter by game** works across
-all pages and combines with search and clip type. Sessions keep the first
+Click the game icon beside a clip’s title to see that game’s clips. **Library → Games** groups clips by game with a cover and clip count. Hover over a recording or tab to its star to add it to **Favorites**. A filled star marks a favorite. Select **Largest first** to find large files, or **Sessions → No bookmarks** to find unmarked recordings. **Filter by game** works across
+the media views and combines with search and clip type. Sessions keep the first
 recognized game. A replay uses the game shown for the longest time in the
 saved interval, including time spent outside games. Older untagged clips
 remain visible under **All games**.
 
+Use the gamepad and filmstrip above the clips to filter by game or type.
+Select a filter chip to remove it. Search by title at the right of the toolbar,
+next to the sort menu and result count. [Library with a game filter](images/library.png)
+
 Hover over a video card for a muted preview. Move away to stop it, or click
-the card to open the full player. Search by title, or use **All types** to filter
-for replays or sessions. The magnifying glass in the title bar opens library
-search from any view. The arrows return to earlier views, including playback.
+the card to open the full player. The arrows return to earlier views, including playback.
 
 **Export** copies the selected library MP4 to a new filename. Videos imported
 with previous versions remain available under **All clips**.
