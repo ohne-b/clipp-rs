@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- feat: Choose Desktop, Game or Window capture and keep the selected game visible when switching apps.
+- feat: Browse game collections, search the game filter, star recordings and find large files or sessions without bookmarks.
+- feat: Choose application audio, test the microphone, use push-to-talk and export separate audio tracks.
+- feat: Assign a second replay length and shortcut, choose a library folder and set an optional storage limit.
+
 - feat: Install clipp-rs for the current Windows account, choose its folder and configure launch at sign-in.
 - feat: Check for signed Windows updates under **Settings → Updates** and opt into prereleases.
 - feat: Press **F8** to save recent footage, **Alt+F7** to record a session or **F7** to save a PNG in the Screenshots tab.

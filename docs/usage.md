@@ -2,8 +2,8 @@
 
 ## Save the last few seconds
 
-In **Settings**, choose a capture target and set **Replay buffer** to the length
-you want. Select **Save settings**, then click **Replay OFF** to start buffering.
+Open **Settings → Capture** and choose a mode and target. In **Video & replay**,
+set the replay duration. Select **Save settings**, then click **Replay OFF** to start buffering.
 Press **F8** or click **Clip 30s** to save. The button shows your chosen
 duration. If the buffer is still filling, you get the footage recorded so far.
 
@@ -67,6 +67,24 @@ stopping a session and taking a screenshot each need their own shortcut.
 
 ![Keybinds showing F8 for replay and bookmarks, Alt+F7 for sessions and F7 for screenshots](images/shortcuts.png)
 
+## Recording settings
+
+| Page | Controls |
+| --- | --- |
+| Capture | Choose a desktop, recognized game, or window. Game capture follows the selected window across Alt+Tab. For an unlisted game, choose **Add custom game** and select its executable. |
+| Video & replay | Choose resolution, frame rate, bitrate, encoder and replay length. Set a second shortcut and duration to save a different length from the same buffer. |
+| Audio | Choose an output and microphone, adjust levels or test the selected mic for five seconds. Choose **Specific applications** to include named executables and their child processes. Each entry has its own gain. |
+| Storage | See saved media usage and choose a local library folder. The recorder opens that folder on its next start. Existing clips stay in the previous library. |
+| Sound alerts | Play a cue on session start and after a recording is saved. |
+
+**Push to talk** gates the recorded microphone while you hold the selected key.
+**Separate audio tracks** adds isolated system/application and microphone tracks
+to the MP4. The first track always plays the full mix.
+
+The storage limit defaults to **Unlimited**. With a limit set, new saves trigger
+permanent cleanup of the oldest recordings, starting in Trash. Favorites and
+imports are protected, even when those items alone exceed the limit.
+
 ## Library
 
 The recorder looks for game information on this PC. When recording a window,
@@ -80,7 +98,7 @@ the executable that displays the game, and confirm its name. You can also use
 **Add a game** in the recorder menu. Registering the same executable again
 updates its name for future recordings.
 
-Library cards show the game's icon and name. **Filter by game** works across
+Click a card’s game badge to see that game’s clips. **Library → Games** groups clips by game with a cover and clip count. Star a recording to keep it under **Favorites**. Select **Largest first** to find large files, or **Sessions → No bookmarks** to find unmarked recordings. **Filter by game** works across
 all pages and combines with search and clip type. Sessions keep the first
 recognized game. A replay uses the game shown for the longest time in the
 saved interval, including time spent outside games. Older untagged clips
