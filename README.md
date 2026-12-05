@@ -8,6 +8,7 @@
 
 <p align="center">
   <img src=".github/assets/windows-x64.svg" alt="Windows 11 x64">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-F97316?style=flat-square" alt="License: GPLv3"></a>
 </p>
 
 ![clipp-rs library with three recorded Freedoom levels](.github/assets/library.webp)
@@ -34,8 +35,9 @@ capture off. [Measurements and recording benchmarks](docs/verification.md)
 
 See [Contributing](docs/CONTRIBUTING.md) for the Windows build and tests.
 
-## Credits
+## License and credits
 
+clipp-rs is licensed under the [GNU General Public License, version 3 only](LICENSE).
 The green play logo adapts the Rust Foundation’s gear. The dashboard uses Slint,
 Manrope and Tabler Icons. [Artwork and third-party licenses](NOTICE.md)
 
