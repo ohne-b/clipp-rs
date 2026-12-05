@@ -12,11 +12,9 @@ export struct ClipCard {
     has-thumbnail: bool,
 }
 
-export struct ClipRow {
+export struct ClipGroup {
     heading: string,
-    first: ClipCard,
-    second: ClipCard,
-    third: ClipCard,
+    cards: [ClipCard],
 }
 
 export struct PresetItem { name: string, path: string, mode: string }
@@ -115,7 +113,7 @@ export global Store {
     pure callback game-is-selected([string], string) -> bool;
     callback toggle-game-filter(string);
     in-out property <bool> library-collapsed;
-    in property <[ClipRow]> rows;
+    in property <[ClipGroup]> clip-groups;
     in property <bool> library-ready;
     in property <bool> library-filtered;
     in property <bool> previous-page;

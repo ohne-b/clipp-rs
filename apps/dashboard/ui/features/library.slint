@@ -348,7 +348,7 @@ export component Library inherits Rectangle {
             padding-left: Theme.edge; padding-right: Theme.edge; padding-top: 4px; padding-bottom: 4px;
             spacing: 8px;
 
-            if Store.rows.length == 0: Rectangle {
+            if Store.clip-groups.length == 0: Rectangle {
                 vertical-stretch: 1;
                 VerticalLayout {
                     alignment: center;
@@ -392,19 +392,24 @@ export component Library inherits Rectangle {
                 }
             }
 
-            if Store.rows.length > 0: ListView {
+            if Store.clip-groups.length > 0: ListView {
                 vertical-stretch: 1;
                 content-width: self.visible-width;
-                for row in Store.rows: Rectangle {
-                    height: self.tile-height + self.header-height + 12px;
+                for group in Store.clip-groups: grid := Rectangle {
                     width: parent.width;
-                    property <length> column: (self.width - 27px) / 3;
+                    property <length> gap: 12px;
+                    property <int> columns: max(1, floor((self.width + self.gap) / (390px + self.gap)));
+                    property <length> column: (self.width - (self.columns - 1) * self.gap) / self.columns;
                     property <length> tile-height: self.column * 9 / 16 + 44px;
-                    property <length> header-height: row.heading == "" ? 0px : 26px;
-                    if row.heading != "": Text { x: 0px; y: 0px; height: 22px; text: row.heading; font-size: 12px; font-weight: 600; color: Theme.soft; vertical-alignment: center; }
-                    Tile { x: 0px; y: parent.header-height; height: parent.tile-height; width: parent.column; card: row.first; opened(id) => { root.open-clip(id); } }
-                    Tile { x: parent.column + 12px; y: parent.header-height; height: parent.tile-height; width: parent.column; visible: row.second.id != ""; card: row.second; opened(id) => { root.open-clip(id); } }
-                    Tile { x: parent.column * 2 + 24px; y: parent.header-height; height: parent.tile-height; width: parent.column; visible: row.third.id != ""; card: row.third; opened(id) => { root.open-clip(id); } }
+                    property <length> header-height: group.heading == "" ? 0px : 26px;
+                    height: self.header-height + ceil(group.cards.length / self.columns) * (self.tile-height + self.gap);
+                    if group.heading != "": Text { x: 0px; y: 0px; height: 22px; text: group.heading; font-size: 12px; font-weight: 600; color: Theme.soft; vertical-alignment: center; }
+                    for card[index] in group.cards: Tile {
+                        x: mod(index, grid.columns) * (grid.column + grid.gap);
+                        y: grid.header-height + floor(index / grid.columns) * (grid.tile-height + grid.gap);
+                        width: grid.column; height: grid.tile-height; card: card;
+                        opened(id) => { root.open-clip(id); }
+                    }
                 }
             }
             if Store.previous-page || Store.next-page: HorizontalLayout {

@@ -12,7 +12,7 @@ import { Keybinds } from "features/keybinds.slint";
 import { Settings } from "features/settings.slint";
 import { RecorderMenu } from "features/recorder-menu.slint";
 
-export { AudioApp, ClipCard, ClipRow, PresetField, PresetGroup, PresetItem, SettingsSection, Shortcuts, Store, UpdateAction, UpdateView } from "shared/models.slint";
+export { AudioApp, ClipCard, ClipGroup, PresetField, PresetGroup, PresetItem, SettingsSection, Shortcuts, Store, UpdateAction, UpdateView } from "shared/models.slint";
 
 export component Dashboard inherits Window {
     title: "clipp-rs";
@@ -101,7 +101,7 @@ export component Dashboard inherits Window {
     callback reopen(string);
 
     // Library
-    in property rows <=> Store.rows;
+    in property clip-groups <=> Store.clip-groups;
     in property library-ready <=> Store.library-ready;
     in property library-filtered <=> Store.library-filtered;
     in property previous-page <=> Store.previous-page;
