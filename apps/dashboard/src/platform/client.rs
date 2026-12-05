@@ -51,7 +51,7 @@ pub struct Page {
 pub enum Update {
     Connecting,
     Offline(String),
-    Status(Status),
+    Status(Box<Status>),
     UpdaterResult(Result<(), String>),
     ShortcutsResult(Result<(), String>),
     Library {
@@ -176,7 +176,7 @@ fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
                     .as_ref()
                     .is_none_or(|old| !same_status(old, &status))
                 {
-                    send(Update::Status(status.clone()));
+                    send(Update::Status(Box::new(status.clone())));
                     status_before = Some(status.clone());
                 }
                 let marker = (status.pid, status.library_revision);

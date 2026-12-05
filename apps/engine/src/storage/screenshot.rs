@@ -169,7 +169,7 @@ mod tests {
             .unwrap();
         let browse = |library: &Library, trashed, kind, game| {
             library
-                .browse(trashed, 0, 24, "", (kind, game), false, false)
+                .browse(trashed, 0, 24, "", (kind, game), (false, false))
                 .unwrap()
         };
         assert_eq!(browse(&library, false, "", "").clips[0].id, "Clip-a");
