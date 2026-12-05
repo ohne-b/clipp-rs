@@ -50,14 +50,12 @@ export component TitleBar inherits Rectangle {
     in property <bool> buffer-active;
     in property <bool> can-save;
     in property <string> clip-shortcut-display;
-    private property <bool> compact: save-keycaps.length + session-keycaps.length > 6 && root.width < 1040px;
+    private property <bool> compact: save-keycaps.length + session-keycaps.length > 4 && root.width < 1040px;
 
     out property <length> controls-x: recorder.x;
     out property <length> controls-right: recorder.x + recorder.width;
     out property <length> controls-top: recorder.y;
     out property <length> controls-bottom: recorder.y + recorder.height;
-    out property <length> search-x: header-search.x;
-    out property <length> search-right: header-search.x + header-search.width;
 
     callback window-minimize;
     callback window-toggle-maximize;
@@ -72,7 +70,6 @@ export component TitleBar inherits Rectangle {
     callback show-recorder;
     out property <length> source-x: source.absolute-position.x;
     public function focus-source() { source.focus(); }
-    callback search-library;
 
     background: Theme.surface;
     Image {
@@ -81,7 +78,7 @@ export component TitleBar inherits Rectangle {
         accessible-role: image; accessible-label: "clipp-rs";
     }
     TouchArea {
-        x: recorder.x + recorder.width; y: 0px; width: max(0px, root.search-x - self.x); height: parent.height;
+        x: recorder.x + recorder.width; y: 0px; width: max(0px, captions.x - self.x); height: parent.height;
         pointer-event(event) => {
             if event.kind == PointerEventKind.down && event.button == PointerEventButton.left { root.window-drag(); }
         }
@@ -96,15 +93,11 @@ export component TitleBar inherits Rectangle {
         source := Action {
             label: Store.connected ? "Capture source" : "Connect recorder"; quiet: true; inset: 7px;
             display-text: !Store.connected ? (Store.connecting ? "Connecting…" : "Recorder offline")
-                : Store.detected-game != "" ? Store.detected-game
-                : root.capture-source == "Choose a window" ? root.capture-source
-                : Store.supports-games && !root.session-active ? (root.compact ? "No game" : "Waiting for a game")
-                : (root.session-active ? "Recording" : root.can-save ? "Buffering" : root.buffer-active ? "Starting" : "Ready") + " · " + root.capture-source;
+                : root.source-is-window && Store.detected-game != "" ? Store.detected-game : root.capture-source;
             max-text-width: root.compact ? 60px : root.width >= 1120px ? 145px : 115px;
-            preserve-icon-colors: Store.detected-game-icon.width > 0;
+            preserve-icon-colors: root.source-is-window && Store.detected-game-icon.width > 0;
             symbol: self.preserve-icon-colors ? Store.detected-game-icon
-                : Store.supports-games ? @image-url("../../../../assets/icons/device-gamepad.svg")
-                : root.source-is-window ? @image-url("../../../../assets/icons/app-window.svg") : @image-url("../../../../assets/icons/device-desktop.svg");
+                : Store.automatic-game ? @image-url("../../../../assets/icons/device-gamepad.svg") : root.source-is-window ? @image-url("../../../../assets/icons/app-window.svg") : @image-url("../../../../assets/icons/device-desktop.svg");
             icon-ink: root.session-active ? Theme.live : root.can-save ? Theme.accent : Theme.soft;
             hint: root.status-title + (Store.connected ? " · " + root.capture-source : "");
             enabled: !Store.connecting;
@@ -132,12 +125,7 @@ export component TitleBar inherits Rectangle {
         }
         if root.session-active: Action { label: "Bookmark"; icon-only: true; quiet: true; symbol: @image-url("../../../../assets/icons/bookmark.svg"); clicked => { root.add-bookmark(); } }
     }
-    header-search := Action {
-        x: parent.width - 3 * Theme.caption-button-width - 44px; y: 8px; width: 32px;
-        label: "Search library"; icon-only: true; icon-size: 19px; quiet: true; symbol: @image-url("../../../../assets/icons/search.svg");
-        clicked => { root.search-library(); }
-    }
-    HorizontalLayout {
+    captions := HorizontalLayout {
         x: parent.width - 3 * Theme.caption-button-width; width: 3 * Theme.caption-button-width; height: parent.height;
         CaptionButton { label: "Minimize"; kind: 0; native-hover: root.caption-hover == 0; clicked => { root.window-minimize(); } }
         CaptionButton { label: root.window-is-maximized ? "Restore" : "Maximize"; kind: 1; maximized: root.window-is-maximized; native-hover: root.caption-hover == 1; clicked => { root.window-toggle-maximize(); } }

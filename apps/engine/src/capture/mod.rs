@@ -9,7 +9,7 @@ mod target;
 mod windows;
 mod worker;
 pub(crate) use target::Selector;
-pub(crate) use windows::available_space;
+pub(crate) use windows::{GameFinder, available_space};
 pub use worker::worker;
 pub(crate) use {offers::WindowOffers, target::Binding};
 pub(crate) const FREE_SPACE_RESERVE: u64 = 256 << 20;
@@ -42,6 +42,7 @@ struct Run {
     closed: u32,
     retain: u32,
     disk_check: Instant,
+    audio_game_check: Option<Instant>,
     backend: &'static str,
     last_frame: u64,
     last_frame_at: Instant,
@@ -84,14 +85,23 @@ pub struct Capture {
 impl Capture {
     pub fn sources(&self, offers: &WindowOffers, selected: Option<&Binding>) -> Result<Sources> {
         Ok(Sources {
-            targets: windows::targets(offers, selected)?,
+            targets: windows::targets(
+                offers,
+                selected,
+                self.media.parent().context("Missing library root")?,
+            )?,
             desktop_audio: audio::choices(true),
             microphones: audio::choices(false),
+            audio_applications: audio::active_applications().unwrap_or_default(),
         })
     }
 
-    pub(crate) fn screenshot_selector(&self, target: &str) -> Result<Selector> {
-        screenshot::selector(self.run.as_ref().map(|run| run.selector), target)
+    pub(crate) fn screenshot_selector(
+        &self,
+        target: &str,
+        selected: Option<&Binding>,
+    ) -> Result<Selector> {
+        screenshot::selector(self.run.as_ref().map(|run| run.selector), target, selected)
     }
 
     pub fn new(root: PathBuf, tools: PathBuf) -> Result<Self> {
@@ -114,10 +124,14 @@ impl Capture {
         Ok(capture)
     }
 
-    pub fn start(&mut self, settings: &Settings) -> Result<()> {
+    pub fn active(&self) -> bool {
+        self.run.is_some()
+    }
+
+    pub fn start(&mut self, settings: &Settings, selected: Option<&Binding>) -> Result<()> {
         ensure!(self.run.is_none(), "Capture is already active");
         settings.validate()?;
-        let selector = Selector::resolve(&settings.target)?;
+        let selector = Selector::resolve(&settings.target, selected)?;
         ensure!(
             available_space(&self.spool)? > FREE_SPACE_RESERVE,
             "Capture needs at least 256 MiB free"
@@ -143,7 +157,10 @@ impl Capture {
             let id = spool::id();
             let dir = self.spool.join("runs").join(&id);
             fs::create_dir(&dir)?;
-            match Encoder::spawn(&dir, settings, selector, name) {
+            let initial_game = initial_exe
+                .clone()
+                .filter(|exe| self.detector.game(Some(exe.as_path())).is_some());
+            match Encoder::spawn(&dir, settings, selector, name, initial_game) {
                 Ok(encoder) => {
                     let mut games = Timeline::default();
                     games.observe(0., initial_exe, 0., &self.detector);
@@ -155,8 +172,20 @@ impl Capture {
                         encoder,
                         first: 0,
                         closed: 0,
-                        retain: settings.replay_seconds,
+                        retain: settings.replay_seconds.max(
+                            settings
+                                .preferences
+                                .as_ref()
+                                .filter(|p| !p.alternate_key.is_empty())
+                                .map_or(0, |p| p.alternate_seconds),
+                        ),
                         disk_check: Instant::now(),
+                        audio_game_check: (settings.desktop_audio == "clipp:apps"
+                            && settings
+                                .preferences
+                                .as_ref()
+                                .is_some_and(|p| p.game_volume.is_some()))
+                        .then(Instant::now),
                         backend: "wgc",
                         last_frame: 0,
                         last_frame_at: Instant::now(),
@@ -344,6 +373,16 @@ impl Capture {
             return self.finish_run();
         }
         let exe = self.detector.sample(run.selector);
+        if let Some(next) = &mut run.audio_game_check
+            && Instant::now() >= *next
+        {
+            let game = self
+                .detector
+                .status_game(Some(run.selector))
+                .map(|(path, _)| path);
+            run.encoder.set_audio_game(game);
+            *next = Instant::now() + Duration::from_secs(1);
+        }
         run.games.observe(
             run.position(),
             exe.clone(),
@@ -458,12 +497,11 @@ impl Capture {
         Ok(())
     }
 
-    pub fn status_for_target(&mut self, target: &str) -> Value {
+    pub fn status_for_target(&mut self, target: &str, selected: Option<&Binding>) -> Value {
         let mut status = self.status();
         status["game_detection"] = true.into();
-        let selector = self.screenshot_selector(target).ok();
-        let exe = selector.and_then(|s| self.detector.sample(s));
-        if let Some(game) = self.detector.game(exe.as_deref()) {
+        let selector = self.screenshot_selector(target, selected).ok();
+        if let Some((_, game)) = self.detector.status_game(selector) {
             status["game"] = json!(game.name);
             status["game_icon"] = json!(game.icon);
         }

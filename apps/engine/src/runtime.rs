@@ -17,6 +17,7 @@ pub(crate) enum Event {
     Request(Box<Command>, Reply),
     Save,
     SaveAndBookmark,
+    AlternateReplay,
     Toggle,
     Bookmark,
     Screenshot,
@@ -43,8 +44,10 @@ fn shared_capture_key(
 }
 
 struct Engine {
+    game_finder: crate::capture::GameFinder,
     selected_window: Option<std::sync::Arc<Binding>>,
     root: PathBuf,
+    library_root: PathBuf,
     settings: Settings,
     capture: Capture,
     media: Media,
@@ -53,6 +56,23 @@ struct Engine {
     updates: Updates,
 }
 impl Engine {
+    fn find_game(&mut self) -> Result<()> {
+        if self.settings.target != clipp_protocol::AUTO_GAME
+            || self.capture.active()
+            || self.selected_window.as_ref().is_some_and(|w| w.alive())
+        {
+            return Ok(());
+        }
+        self.selected_window = self
+            .game_finder
+            .find(&self.tray.windows, &self.library_root)?;
+        if self.selected_window.is_some() && self.settings.replay_enabled {
+            self.capture
+                .start(&self.settings, self.selected_window.as_deref())?;
+        }
+        Ok(())
+    }
+
     fn recording_sound(&self) {
         if self
             .settings
@@ -80,7 +100,8 @@ impl Engine {
             handoff.commit()
         })();
         if commit.is_err() && prior["active"] == true {
-            self.capture.start(&self.settings)?;
+            self.capture
+                .start(&self.settings, self.selected_window.as_deref())?;
             if prior["recording"] == true {
                 self.capture.start_session()?;
             }
@@ -141,15 +162,39 @@ pub(crate) fn run() -> Result<()> {
     let tools = media_dir()?;
     let (events, rx) = mpsc::sync_channel(32);
     let tray = tray::spawn(events.clone())?;
+    let mut settings = load_settings(&root)?;
+    let prefs = settings.preferences.clone().unwrap_or_default();
+    let mut storage_notice = None;
+    let library_root = match prefs.library_folder.as_deref() {
+        Some(folder) if folder.is_dir() => {
+            folder.join(format!("clipp-rs-library-{}", clipp_protocol::scope()?))
+        }
+        Some(_) => {
+            storage_notice = Some(
+                "Recording folder is disconnected. Showing the default library; replay is paused."
+                    .to_owned(),
+            );
+            settings.replay_enabled = false;
+            root.clone()
+        }
+        None => root.clone(),
+    };
     let library = Library::open(
-        root.clone(),
+        library_root.clone(),
         tools.join("ffmpeg.exe"),
         tools.join("ffprobe.exe"),
     )
     .map_err(anyhow::Error::msg)?;
     let media = Media::new(library, events.clone())?;
-    let reader = Library::open_reader(root.clone()).map_err(anyhow::Error::msg)?;
-    let mut settings = load_settings(&root)?;
+    media.budget_gib.store(
+        if storage_notice.is_none() {
+            prefs.budget_gib
+        } else {
+            0
+        },
+        std::sync::atomic::Ordering::Release,
+    );
+    let reader = Library::open_reader(library_root.clone()).map_err(anyhow::Error::msg)?;
     let mut last = "Ready".to_string();
     // An HWND is valid only for the lifetime of a particular window.
     if settings.target.starts_with("window:") {
@@ -175,29 +220,44 @@ pub(crate) fn run() -> Result<()> {
         last = format!("Shortcut error: {e}");
         tray.notify(&last);
     }
-    let mut capture = Capture::new(root.clone(), tools)?;
+    let mut capture = Capture::new(library_root.clone(), tools)?;
     if settings.replay_enabled
-        && let Err(e) = capture.start(&settings)
+        && settings.target != clipp_protocol::AUTO_GAME
+        && let Err(e) = capture.start(&settings, None)
     {
         last = format!("Capture error: {e}");
         tray.notify(&last);
     }
     let mut engine = Engine {
+        game_finder: Default::default(),
         selected_window: None,
         updates: Updates::new(&root, events.clone()),
         root,
+        library_root,
         settings,
         capture,
         media,
         tray,
-        last,
+        last: storage_notice.unwrap_or(last),
     };
     ipc::serve(reader, events)?;
     loop {
         engine.collect();
+        if let Err(e) = engine.find_game() {
+            engine.note(format!("Game capture error: {e:#}"));
+        }
         let state = engine.capture.status();
-        let event = if state["active"] == true || state["jobs"].as_u64().unwrap_or(0) > 0 {
-            match rx.recv_timeout(Duration::from_millis(100)) {
+        let timeout = if state["active"] == true || state["jobs"].as_u64().unwrap_or(0) > 0 {
+            Some(Duration::from_millis(100))
+        } else if engine.settings.replay_enabled
+            && engine.settings.target == clipp_protocol::AUTO_GAME
+        {
+            Some(Duration::from_secs(2))
+        } else {
+            None
+        };
+        let event = if let Some(timeout) = timeout {
+            match rx.recv_timeout(timeout) {
                 Ok(e) => e,
                 Err(mpsc::RecvTimeoutError::Timeout) => continue,
                 Err(_) => break,
@@ -242,6 +302,16 @@ pub(crate) fn run() -> Result<()> {
                 };
                 let result = match action {
                     Event::Save => engine.command(save),
+                    Event::AlternateReplay => engine
+                        .capture
+                        .save(
+                            engine
+                                .settings
+                                .preferences
+                                .as_ref()
+                                .map_or(0, |p| p.alternate_seconds),
+                        )
+                        .map(|_| serde_json::Value::Null),
                     Event::Bookmark => engine.command(Command::Bookmark),
                     Event::Screenshot => engine.command(Command::Screenshot),
                     Event::Toggle if state["recording"] == true => {

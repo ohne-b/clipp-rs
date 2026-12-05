@@ -35,6 +35,7 @@ pub struct Browse {
     pub query: String,
     pub game: String,
     pub oldest_first: bool,
+    pub largest_first: bool,
 }
 
 #[derive(Default)]
@@ -44,12 +45,13 @@ pub struct Page {
     pub has_next: bool,
     pub total: u64,
     pub games: Vec<String>,
+    pub catalog: Vec<clipp_protocol::GameSummary>,
 }
 
 pub enum Update {
     Connecting,
     Offline(String),
-    Status(Status),
+    Status(Box<Status>),
     UpdaterResult(Result<(), String>),
     ShortcutsResult(Result<(), String>),
     Library {
@@ -117,7 +119,9 @@ fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
                 if let Err(error) = status().and_then(|current| {
                     let mut settings = current.settings;
                     settings.microphone = id;
-                    request(&Command::Configure { settings })
+                    request(&Command::Configure {
+                        settings: Box::new(settings),
+                    })
                 }) {
                     send(Update::Message(error.to_string()));
                 }
@@ -128,7 +132,10 @@ fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
                         .and_then(|current| {
                             let mut settings = current.settings;
                             shortcuts.apply(&mut settings);
-                            request(&Command::Configure { settings }).map(|_| ())
+                            request(&Command::Configure {
+                                settings: Box::new(settings),
+                            })
+                            .map(|_| ())
                         })
                         .map_err(|error| error.to_string()),
                 );
@@ -169,7 +176,7 @@ fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
                     .as_ref()
                     .is_none_or(|old| !same_status(old, &status))
                 {
-                    send(Update::Status(status.clone()));
+                    send(Update::Status(Box::new(status.clone())));
                     status_before = Some(status.clone());
                 }
                 let marker = (status.pid, status.library_revision);
@@ -230,6 +237,7 @@ fn status() -> Result<Status> {
         .settings
         .screenshot_hotkey
         .clone_from(&status.screenshot_hotkey);
+    status.settings.preferences = status.preferences.take();
     status.settings.recording_options = status.recording_options;
     Ok(status)
 }
@@ -282,6 +290,26 @@ fn read_page(browse: &Browse, screenshot_support: bool) -> Result<Page> {
     const SIZE: u32 = 24;
     let mut number = browse.number;
     loop {
+        if browse.view == crate::app::GAMES {
+            let (total, catalog): (u64, Vec<clipp_protocol::GameSummary>) =
+                serde_json::from_value(request(&Command::Games {
+                    query: browse.query.clone(),
+                    offset: number.saturating_mul(SIZE),
+                    limit: SIZE,
+                })?)?;
+            let last = (total.saturating_sub(1) / u64::from(SIZE)) as u32;
+            if number > last {
+                number = last;
+                continue;
+            }
+            return Ok(Page {
+                number,
+                total,
+                has_next: number < last,
+                catalog,
+                ..Page::default()
+            });
+        }
         let clipp_protocol::Page {
             mut clips,
             total,
@@ -293,7 +321,9 @@ fn read_page(browse: &Browse, screenshot_support: bool) -> Result<Page> {
             query: browse.query.clone(),
             game: browse.game.clone(),
             kind: match (browse.view, browse.kind_index) {
+                (crate::app::FAVORITES, _) => "favorites",
                 (SCREENSHOTS, _) | (TRASH, 3) => "screenshot",
+                (SESSIONS, 1) => "unmarked_sessions",
                 (SESSIONS, _) | (_, 2) => "session",
                 (_, 1) => "clip",
                 (TRASH, _) if screenshot_support => "all_media",
@@ -301,6 +331,7 @@ fn read_page(browse: &Browse, screenshot_support: bool) -> Result<Page> {
             }
             .into(),
             oldest_first: browse.oldest_first,
+            largest_first: browse.largest_first,
         })?)?;
         let last =
             (total.saturating_sub(1) / u64::from(SIZE)).min(u64::from(u32::MAX / SIZE)) as u32;
@@ -325,6 +356,7 @@ fn read_page(browse: &Browse, screenshot_support: bool) -> Result<Page> {
             has_next: number < last,
             total,
             games,
+            catalog: Vec::new(),
         });
     }
 }

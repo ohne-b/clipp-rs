@@ -28,6 +28,8 @@ const LIBRARY: i32 = 0;
 pub(crate) const SESSIONS: i32 = 1;
 pub(crate) const TRASH: i32 = 2;
 const SETTINGS: i32 = 3;
+pub(crate) const GAMES: i32 = 5;
+pub(crate) const FAVORITES: i32 = 6;
 pub(crate) const SCREENSHOTS: i32 = 4;
 
 struct App {
@@ -52,6 +54,8 @@ struct App {
     preview: Option<crate::platform::preview::Preview>,
     preview_timer: Timer,
     search_timer: Timer,
+    mic_timer: Timer,
+    meter: Option<crate::features::microphone::Meter>,
 }
 
 pub(crate) fn run() -> Result<()> {
@@ -148,6 +152,8 @@ fn attach(ui: &Dashboard, pending_clip: Option<String>) -> Result<Rc<RefCell<App
         preview: None,
         preview_timer: Timer::default(),
         search_timer: Timer::default(),
+        mic_timer: Timer::default(),
+        meter: None,
     }));
 
     ui.set_app_version(env!("CARGO_PKG_VERSION").into());

@@ -20,11 +20,31 @@ impl Engine {
         // The v1 dashboard rejects unknown fields inside settings but accepts new status fields.
         let options = settings.recording_options.take().unwrap_or_default();
         let screenshot_hotkey = settings.screenshot_hotkey.take();
+        let mut capture = self
+            .capture
+            .status_for_target(&self.settings.target, self.selected_window.as_deref());
+        capture["available_bytes"] = crate::capture::available_space(&self.library_root)
+            .ok()
+            .into();
+        capture["storage_disconnected"] = self
+            .settings
+            .preferences
+            .as_ref()
+            .and_then(|p| p.library_folder.as_deref())
+            .is_some_and(|p| !p.is_dir())
+            .into();
+        capture["library_folder"] = json!(self.library_root);
+        capture["library_bytes"] = json!(
+            self.media
+                .used_bytes
+                .load(std::sync::atomic::Ordering::Acquire)
+        );
         Status {
+            preferences: Some(settings.preferences.take().unwrap_or_default()),
             pid: std::process::id(),
             settings,
             recording_options: Some(options),
-            capture: self.capture.status_for_target(&self.settings.target),
+            capture,
             jobs: self.media.pending_jobs(),
             library_revision: self.media.revision(),
             last_event: self.last.clone(),
@@ -33,6 +53,10 @@ impl Engine {
         }
     }
     fn configure(&mut self, mut next: Settings) -> Result<()> {
+        next.preferences = next
+            .preferences
+            .or_else(|| self.settings.preferences.clone())
+            .filter(|p| *p != Default::default());
         next.recording_options = next
             .recording_options
             .or(self.settings.recording_options)
@@ -51,6 +75,22 @@ impl Engine {
             window.normalize(&mut next.target);
         }
         let mut old_capture = self.settings.clone();
+        let graph_options = |s: &Settings| {
+            let p = s.preferences.clone().unwrap_or_default();
+            (
+                p.applications,
+                p.game_volume,
+                p.talk_key,
+                p.separate_tracks,
+                if p.alternate_key.is_empty() {
+                    s.replay_seconds
+                } else {
+                    s.replay_seconds.max(p.alternate_seconds)
+                },
+            )
+        };
+        let graph_changed = graph_options(&old_capture) != graph_options(&next);
+        old_capture.preferences = next.preferences.clone();
         let options_changed = !old_capture
             .recording_options
             .unwrap_or_default()
@@ -67,18 +107,25 @@ impl Engine {
         let status = self.capture.status();
         let recording = status["recording"].as_bool().unwrap_or(false);
         let active = status["active"].as_bool().unwrap_or(false);
-        let restart = options_changed
+        let restart = graph_changed
+            || options_changed
             || old_capture != next
             || (next.replay_enabled && !active && next == self.settings);
         ensure!(
             !restart || !recording,
             "Stop the current session before changing capture settings"
         );
-        let selected_window = crate::capture::Binding::prepare(
-            &mut next.target,
-            self.selected_window.as_ref(),
-            &self.tray.windows,
-        )?;
+        let keep_auto =
+            next.target == clipp_protocol::AUTO_GAME && next.target == self.settings.target;
+        let selected_window = if keep_auto {
+            self.selected_window.clone().filter(|w| w.alive())
+        } else {
+            crate::capture::Binding::prepare(
+                &mut next.target,
+                self.selected_window.as_ref(),
+                &self.tray.windows,
+            )?
+        };
         self.tray.bind(&next)?;
         let apply = (|| -> Result<()> {
             if restart {
@@ -86,8 +133,10 @@ impl Engine {
                     self.capture.stop_input()?;
                     self.collect();
                 }
-                if next.replay_enabled {
-                    self.capture.start(&next)?;
+                if next.replay_enabled
+                    && (next.target != clipp_protocol::AUTO_GAME || selected_window.is_some())
+                {
+                    self.capture.start(&next, selected_window.as_deref())?;
                 }
             }
             store_settings(&self.root, &next)
@@ -98,10 +147,31 @@ impl Engine {
                 let _ = self.capture.stop_input();
                 self.collect();
                 if active && self.settings.replay_enabled {
-                    let _ = self.capture.start(&self.settings);
+                    let _ = self
+                        .capture
+                        .start(&self.settings, self.selected_window.as_deref());
                 }
             }
             return Err(e);
+        }
+        let prefs = next.preferences.as_ref();
+        let wanted = prefs
+            .and_then(|p| p.library_folder.as_deref())
+            .map(|dir| {
+                dir.join(format!(
+                    "clipp-rs-library-{}",
+                    clipp_protocol::scope().unwrap_or_default()
+                ))
+            })
+            .unwrap_or_else(|| self.root.clone());
+        let limit = prefs
+            .filter(|_| wanted == self.library_root)
+            .map_or(0, |p| p.budget_gib);
+        self.media
+            .budget_gib
+            .store(limit, std::sync::atomic::Ordering::Release);
+        if next.target != self.settings.target {
+            self.game_finder = Default::default();
         }
         self.settings = next;
         self.selected_window = selected_window;
@@ -127,9 +197,10 @@ impl Engine {
                         .sources(&self.tray.windows, self.selected_window.as_deref())?,
                 )?);
             }
-            Command::Configure { settings } => self.configure(settings)?,
+            Command::Configure { settings } => self.configure(*settings)?,
             Command::RegisterGame { path, name } => {
-                crate::capture::games::register(&self.root, &path, &name)?;
+                crate::capture::games::register(&self.library_root, &path, &name)?;
+                self.game_finder = Default::default();
                 return Ok(json!({"registered":true}));
             }
             Command::Save { seconds } => {
@@ -145,15 +216,23 @@ impl Engine {
                 self.last = "Session bookmarked".into();
             }
             Command::Screenshot => {
-                let selector = self.capture.screenshot_selector(&self.settings.target)?;
-                self.media
-                    .screenshot(&self.root, selector, self.selected_window.clone())?;
+                self.find_game()?;
+                let selector = self
+                    .capture
+                    .screenshot_selector(&self.settings.target, self.selected_window.as_deref())?;
+                self.media.screenshot(
+                    &self.library_root,
+                    selector,
+                    self.selected_window.clone(),
+                )?;
                 self.last = "Taking screenshot".into();
             }
             Command::StartSession => {
+                self.find_game()?;
                 let started = self.capture.status()["active"] != true;
                 if started {
-                    self.capture.start(&self.settings)?;
+                    self.capture
+                        .start(&self.settings, self.selected_window.as_deref())?;
                 }
                 if let Err(e) = self.capture.start_session() {
                     if started {

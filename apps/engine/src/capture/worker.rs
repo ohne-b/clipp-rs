@@ -67,7 +67,7 @@ impl Api {
                 release: function!("media_release", Release),
                 writer: function!("media_writer", Writer),
                 video: function!("media_video_written", Video),
-                audio: function!("media_audio", Audio),
+                audio: function!("media_audio_tracks", Audio),
                 finish: function!("media_finish", Finish),
                 error: function!("media_error", Error),
             })
@@ -83,9 +83,15 @@ impl Api {
         }
         Ok(())
     }
-    fn write_audio(&self, writer: Handle, block: [u8; 4096], samples: &mut i64) -> Result<()> {
-        let pcm: [i16; 2048] =
-            std::array::from_fn(|i| i16::from_le_bytes([block[2 * i], block[2 * i + 1]]));
+    fn write_audio(&self, writer: Handle, block: Vec<u8>, samples: &mut i64) -> Result<()> {
+        let mut pcm = [0i16; 1024 * 2 * 3];
+        ensure!(
+            matches!(block.len(), 4096 | 12288),
+            "Invalid AAC input size"
+        );
+        for (out, bytes) in pcm.iter_mut().zip(block.chunks_exact(2)) {
+            *out = i16::from_le_bytes([bytes[0], bytes[1]]);
+        }
         self.check(unsafe { (self.audio)(writer, pcm.as_ptr(), *samples) })?;
         *samples += 1024;
         Ok(())
@@ -160,14 +166,15 @@ fn receive_frames(api: &Api, graph: &CString, frames: &Frames) -> Result<()> {
 fn forward_audio(
     mut input: impl Read,
     skip_frames: u64,
-    tx: mpsc::SyncSender<[u8; 4096]>,
+    tracks: usize,
+    tx: mpsc::SyncSender<Vec<u8>>,
 ) -> std::io::Result<()> {
     std::io::copy(
-        &mut input.by_ref().take(skip_frames * 4),
+        &mut input.by_ref().take(skip_frames * 4 * tracks as u64),
         &mut std::io::sink(),
     )?;
     loop {
-        let mut pcm = [0; 4096];
+        let mut pcm = vec![0; 4096 * tracks];
         let mut filled = 0;
         while filled < pcm.len() {
             let read = input.read(&mut pcm[filled..])?;
@@ -176,7 +183,7 @@ fn forward_audio(
             }
             filled += read;
         }
-        if filled == 0 || tx.send(pcm).is_err() || filled < 4096 {
+        if filled == 0 || tx.send(pcm).is_err() || filled < 4096 * tracks {
             return Ok(());
         }
     }
@@ -214,11 +221,13 @@ pub fn worker(args: &[OsString]) -> Result<()> {
         "software" => "libx264",
         _ => bail!("Unknown encoder"),
     };
-    let sound = match a[6] {
-        "1" => true,
-        "0" => false,
+    let tracks = match a[6] {
+        "1" => 1usize,
+        "3" => 3,
+        "0" => 0,
         _ => bail!("Invalid audio mode"),
     };
+    let sound = tracks > 0;
     let epoch = a[7].parse::<u128>()?;
     let capture_cursor = a[8].parse::<bool>()?;
     // A hard WGC interval at the output rate can miss the next display refresh.
@@ -276,7 +285,7 @@ pub fn worker(args: &[OsString]) -> Result<()> {
             codec.as_ptr(),
             fps,
             bitrate,
-            i32::from(sound),
+            tracks as i32,
             &mut writer,
         )
     })?;
@@ -286,7 +295,7 @@ pub fn worker(args: &[OsString]) -> Result<()> {
     let input_thread = thread::spawn(move || {
         let mut input = std::io::stdin().lock();
         if sound {
-            forward_audio(input, skip_frames, audio_tx)
+            forward_audio(input, skip_frames, tracks, audio_tx)
         } else {
             let result = input.read(&mut [0u8; 1]).map(|_| ());
             drop(audio_tx);
@@ -426,7 +435,7 @@ mod tests {
         let mut data = vec![1; 12];
         data.extend(vec![2; 4096]);
         data.extend([3; 4]);
-        forward_audio(&data[..], 3, tx).unwrap();
+        forward_audio(&data[..], 3, 1, tx).unwrap();
         assert_eq!(rx.recv().unwrap(), [2; 4096]);
         let last = rx.recv().unwrap();
         assert_eq!(&last[..4], &[3; 4]);

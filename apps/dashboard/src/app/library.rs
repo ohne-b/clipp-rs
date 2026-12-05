@@ -66,6 +66,7 @@ impl App {
                 String::new()
             },
             oldest_first: ui.get_sort_index() == 1,
+            largest_first: ui.get_sort_index() == 2,
         };
         if self.browse != browse {
             self.requested_clip = None;
@@ -95,7 +96,11 @@ impl App {
     pub(super) fn show_browse(&self, ui: &Dashboard) {
         ui.set_page(self.browse.view);
         ui.set_search(self.browse.query.as_str().into());
-        ui.set_sort_index(i32::from(self.browse.oldest_first));
+        ui.set_sort_index(if self.browse.largest_first {
+            2
+        } else {
+            i32::from(self.browse.oldest_first)
+        });
         ui.set_kind_index(self.browse.kind_index);
         self.show_game_filter(ui);
     }

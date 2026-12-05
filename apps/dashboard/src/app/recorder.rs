@@ -13,7 +13,9 @@ impl App {
             settings.replay_enabled = !settings.replay_enabled;
             self.request(
                 ui,
-                Command::Configure { settings },
+                Command::Configure {
+                    settings: Box::new(settings),
+                },
                 "",
                 "Changing replay buffer…",
             );
@@ -47,6 +49,36 @@ impl App {
         let active = status.capture["active"].as_bool().unwrap_or(false);
         let game = status.capture["game"].as_str().unwrap_or_default();
         let store = ui.global::<crate::Store>();
+        store.set_library_path(
+            status.capture["library_folder"]
+                .as_str()
+                .unwrap_or_default()
+                .into(),
+        );
+        let gib = |bytes: u64| bytes as f64 / (1u64 << 30) as f64;
+        let free = status.capture["available_bytes"].as_u64();
+        let bytes = status.capture["library_bytes"].as_u64().unwrap_or_default();
+        let used = if bytes == 0 {
+            "0 B".to_owned()
+        } else {
+            crate::features::library::file_size(bytes)
+        };
+        store.set_storage_usage(
+            match free {
+                Some(f) => format!("{used} used · {:.1} GiB free", gib(f)),
+                None => format!("{used} used"),
+            }
+            .into(),
+        );
+        let warning = if status.capture["storage_disconnected"].as_bool() == Some(true) {
+            "Recording folder disconnected. Reconnect it or choose another folder."
+        } else if free.is_some_and(|n| n < 512 << 20) {
+            "Recording drive is low on space."
+        } else {
+            ""
+        };
+        let warn_now = !warning.is_empty() && store.get_storage_warning() != warning;
+        store.set_storage_warning(warning.into());
         store.set_supports_games(status.capture["game_detection"].as_bool().unwrap_or(false));
         if game != store.get_detected_game().as_str() {
             store.set_detected_game(game.into());
@@ -70,6 +102,10 @@ impl App {
             "Recording session"
         } else if active && replay {
             "Replay buffer active"
+        } else if status.settings.target == clipp_protocol::AUTO_GAME && game.is_empty() {
+            "Waiting for a game"
+        } else if replay && status.settings.target == clipp_protocol::AUTO_GAME {
+            "Replay paused"
         } else if replay {
             "Starting replay buffer"
         } else {
@@ -90,6 +126,9 @@ impl App {
             && status.last_event != self.last_event
         {
             message(ui, status.last_event.as_str());
+        }
+        if warn_now {
+            message(ui, warning);
         }
         self.last_event = status.last_event;
         self.show_update(ui, status.update, fresh);
@@ -140,7 +179,9 @@ impl App {
         } else {
             self.request(
                 ui,
-                Command::Configure { settings },
+                Command::Configure {
+                    settings: Box::new(settings),
+                },
                 "Settings saved",
                 "Saving settings…",
             );

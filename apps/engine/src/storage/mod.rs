@@ -47,6 +47,10 @@ impl Library {
                  kind TEXT NOT NULL, duration_ms INTEGER NOT NULL, created_ms INTEGER NOT NULL,
                  bytes INTEGER NOT NULL, ready INTEGER NOT NULL, trashed INTEGER NOT NULL DEFAULT 0
              );
+             CREATE TABLE IF NOT EXISTS favorites (clip_id TEXT PRIMARY KEY);
+             CREATE TRIGGER IF NOT EXISTS forget_favorite AFTER DELETE ON clips BEGIN
+                DELETE FROM favorites WHERE clip_id=old.id;
+             END;
              CREATE INDEX IF NOT EXISTS clips_listing
              ON clips (trashed, ready, created_ms DESC, id DESC);",
         ))?;
@@ -78,6 +82,7 @@ impl Library {
         if let Err(error) = library.recover_screenshot_staging() {
             eprintln!("Could not check unfinished screenshots: {error}");
         }
+        library.register_bookmark_filter()?;
         Ok(library)
     }
 
@@ -88,12 +93,61 @@ impl Library {
             OpenFlags::SQLITE_OPEN_READ_ONLY,
         ))?;
         checked(db.busy_timeout(Duration::from_secs(3)))?;
-        Ok(Self {
+        let library = Self {
             root,
             db,
             ffmpeg: PathBuf::new(),
             ffprobe: PathBuf::new(),
-        })
+        };
+        library.register_bookmark_filter()?;
+        Ok(library)
+    }
+
+    pub fn used_bytes(&self) -> Result<u64, String> {
+        checked(self.db.query_row(
+            "SELECT COALESCE(SUM(bytes),0) FROM clips WHERE ready=1",
+            [],
+            |r| r.get::<_, i64>(0),
+        ))
+        .map(|n| n.max(0) as u64)
+    }
+
+    pub fn enforce_budget(&self, gib: u32, newest: &str) -> Result<u64, String> {
+        let mut used = self.used_bytes()?;
+        while gib > 0 && used > u64::from(gib) * (1 << 30) {
+            let item: Option<(String, i64, i64)> = checked(
+                self.db
+                    .query_row(
+                        "SELECT id,bytes,trashed FROM clips
+                 WHERE ready=1 AND id!=?1 AND kind IN ('clip','session','screenshot')
+                   AND NOT EXISTS (SELECT 1 FROM favorites WHERE clip_id=clips.id)
+                 ORDER BY trashed DESC,created_ms,id LIMIT 1",
+                        [newest],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    )
+                    .optional(),
+            )?;
+            let Some((id, size, trashed)) = item else {
+                break;
+            };
+            if trashed == 0 {
+                self.trash(&id)?;
+            }
+            self.purge(&id)?;
+            used = used.saturating_sub(size.max(0) as u64);
+        }
+        Ok(used)
+    }
+
+    pub fn favorite(&self, id: &str, enabled: bool) -> Result<(), String> {
+        self.detail(id)?;
+        let sql = if enabled {
+            "INSERT OR IGNORE INTO favorites(clip_id) VALUES (?1)"
+        } else {
+            "DELETE FROM favorites WHERE clip_id=?1"
+        };
+        checked(self.db.execute(sql, [id]))?;
+        Ok(())
     }
 
     pub fn trash(&self, id: &str) -> Result<(), String> {

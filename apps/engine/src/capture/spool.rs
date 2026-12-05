@@ -280,6 +280,14 @@ fn export_with_capacity(
         "-t",
         &format!("{duration:.6}"),
     ]);
+    remux.args([
+        "-metadata:s:a:0",
+        "handler_name=Recording mix",
+        "-metadata:s:a:1",
+        "handler_name=System and applications",
+        "-metadata:s:a:2",
+        "handler_name=Microphone",
+    ]);
     mp4_metadata(&mut remux, spec.game.as_deref());
     remux.args(["-f", "mp4"]).arg(&temp_path);
     // Scale the deadline for long sessions on slow local drives.

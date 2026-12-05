@@ -253,8 +253,6 @@ impl FrameState {
                 button: ui.get_caption_button_width() * scale,
                 recorder_x: physical(ui.get_caption_controls_x())
                     ..physical(ui.get_caption_controls_right()),
-                search_x: physical(ui.get_caption_search_x())
-                    ..physical(ui.get_caption_search_right()),
                 controls_y: physical(ui.get_caption_controls_top())
                     ..physical(ui.get_caption_controls_bottom()),
             };
@@ -315,7 +313,6 @@ struct FrameBounds {
     caption: i32,
     button: f32,
     recorder_x: Range<i32>,
-    search_x: Range<i32>,
     controls_y: Range<i32>,
 }
 impl FrameBounds {
@@ -341,11 +338,7 @@ impl FrameBounds {
             _ if x >= button_left(1.) => HTCLOSE,
             _ if x >= button_left(2.) => HTMAXBUTTON,
             _ if x >= button_left(3.) => HTMINBUTTON,
-            _ if self.controls_y.contains(&y)
-                && (self.recorder_x.contains(&x) || self.search_x.contains(&x)) =>
-            {
-                HTCLIENT
-            }
+            _ if self.controls_y.contains(&y) && self.recorder_x.contains(&x) => HTCLIENT,
             _ => HTCAPTION,
         }
     }
@@ -717,7 +710,6 @@ mod tests {
             caption: 48,
             button: 46.,
             recorder_x: 80..410,
-            search_x: 1024..1056,
             controls_y: 10..38,
         };
         for (x, y, hit) in [
@@ -738,12 +730,7 @@ mod tests {
             (409, 38, HTCAPTION),
             (400, 47, HTCAPTION),
             (740, 24, HTCAPTION),
-            (1023, 24, HTCAPTION),
-            (1024, 10, HTCLIENT),
-            (1055, 37, HTCLIENT),
-            (1056, 24, HTCAPTION),
-            (1040, 9, HTCAPTION),
-            (1040, 38, HTCAPTION),
+            (1040, 24, HTCAPTION),
             (1070, 18, HTMINBUTTON),
             (1130, 18, HTMAXBUTTON),
             (1180, 18, HTCLOSE),
@@ -766,7 +753,6 @@ mod tests {
             caption: 60,
             button: 57.5,
             recorder_x: 100..800,
-            search_x: 1280..1400,
             controls_y: 0..50,
         };
         for (x, y, hit) in [
@@ -774,8 +760,8 @@ mod tests {
             (99, 10, HTCAPTION),
             (100, 10, HTCLIENT),
             (1279, 49, HTCAPTION),
-            (1280, 49, HTCLIENT),
-            (1327, 49, HTCLIENT),
+            (1280, 49, HTCAPTION),
+            (1327, 49, HTCAPTION),
             (1327, 50, HTCAPTION),
             (1328, 49, HTMINBUTTON),
             (1385, 49, HTMAXBUTTON),

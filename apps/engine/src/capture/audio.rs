@@ -16,6 +16,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod applications;
+pub(super) use applications::active_applications;
+
 const RATE: u32 = 48_000;
 const BLOCK: usize = 480;
 type Stereo = [f32; 2];
@@ -40,6 +43,12 @@ pub(super) fn choices(output: bool) -> Vec<Choice> {
             label: "Windows default".into(),
         },
     ];
+    if output {
+        list.push(Choice {
+            id: "clipp:apps".into(),
+            label: "Specific applications".into(),
+        });
+    }
     for device in devices(output).unwrap_or_default() {
         if let Ok(name) = device.name()
             && !list.iter().any(|e| e.id == name)
@@ -156,6 +165,7 @@ fn stream<T>(
     sender: SyncSender<Packet>,
     origin: Instant,
     failure: Arc<Mutex<Option<String>>>,
+    talk_key: u16,
 ) -> Result<Stream>
 where
     T: SizedSample + Sample,
@@ -165,6 +175,7 @@ where
     let rate = cfg.sample_rate.0;
     let mut anchor: Option<(cpal::StreamInstant, u64)> = None;
     let mut resampler = Resampler::default();
+    let mut key_was_down = false;
     Ok(device.build_input_stream(
         cfg,
         move |data: &[T], info| {
@@ -180,6 +191,19 @@ where
             });
             let elapsed = t.capture.duration_since(&stamp).unwrap_or_default();
             let measured = base + (elapsed.as_secs_f64() * RATE as f64).round() as u64;
+            if talk_key != 0 {
+                let down = unsafe {
+                    windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(i32::from(
+                        talk_key,
+                    ))
+                } < 0;
+                let audible = down && key_was_down;
+                key_was_down = down;
+                if !audible {
+                    resampler = Resampler::default();
+                    return;
+                }
+            }
             let _ = sender.try_send(resampler.packet(data, channels, rate, measured));
         },
         move |e| *failure.lock().unwrap() = Some(format!("Audio endpoint stopped: {e}")),
@@ -191,6 +215,7 @@ impl Input {
     fn open(
         name: &str,
         output: bool,
+        key: u16,
         origin: Instant,
         failure: Arc<Mutex<Option<String>>>,
     ) -> Result<Self> {
@@ -215,10 +240,10 @@ impl Input {
         let cfg = native.config();
         let (tx, receiver) = mpsc::sync_channel(64);
         let stream = match native.sample_format() {
-            SampleFormat::F32 => stream::<f32>(&device, &cfg, tx, origin, failure),
-            SampleFormat::I16 => stream::<i16>(&device, &cfg, tx, origin, failure),
-            SampleFormat::U16 => stream::<u16>(&device, &cfg, tx, origin, failure),
-            SampleFormat::I32 => stream::<i32>(&device, &cfg, tx, origin, failure),
+            SampleFormat::F32 => stream::<f32>(&device, &cfg, tx, origin, failure, key),
+            SampleFormat::I16 => stream::<i16>(&device, &cfg, tx, origin, failure, key),
+            SampleFormat::U16 => stream::<u16>(&device, &cfg, tx, origin, failure, key),
+            SampleFormat::I32 => stream::<i32>(&device, &cfg, tx, origin, failure, key),
             format => bail!("Unsupported WASAPI format {format}"),
         }?;
         stream.play()?;
@@ -231,19 +256,29 @@ impl Input {
 }
 
 pub(super) struct Audio {
+    pub(super) game: Arc<Mutex<Option<std::path::PathBuf>>>,
     stop: Arc<OnceLock<Instant>>,
     pub failure: Arc<Mutex<Option<String>>>,
     worker: Option<thread::JoinHandle<()>>,
 }
 
 impl Audio {
-    pub fn start(mut pipe: ChildStdin, settings: &Settings, origin: Instant) -> Result<Self> {
+    pub fn start(
+        mut pipe: ChildStdin,
+        settings: &Settings,
+        origin: Instant,
+        initial_game: Option<std::path::PathBuf>,
+    ) -> Result<Self> {
         let stop = Arc::new(OnceLock::<Instant>::new());
         let failure = Arc::new(Mutex::new(None));
         let (ready, init) = mpsc::sync_channel(1);
         let done = stop.clone();
         let error = failure.clone();
         let options = settings.recording_options.unwrap_or_default();
+        let prefs = settings.preferences.clone().unwrap_or_default();
+        let game = Arc::new(Mutex::new(initial_game));
+        let tracked_game = game.clone();
+        let process_capture = settings.desktop_audio == "clipp:apps";
         let sources = [
             (
                 settings.desktop_audio.clone(),
@@ -261,10 +296,16 @@ impl Audio {
         let worker = thread::spawn(move || {
             let inputs = sources
                 .into_iter()
-                .filter(|(name, ..)| !name.is_empty())
+                .filter(|(name, output, ..)| !name.is_empty() && !(*output && process_capture))
                 .map(|(name, output, volume, mono)| {
-                    let input = Input::open(&name, output, origin, error.clone())?;
-                    Ok((input, f32::from(volume) / 100.0, mono))
+                    let input = Input::open(
+                        &name,
+                        output,
+                        if output { 0 } else { prefs.talk_key },
+                        origin,
+                        error.clone(),
+                    )?;
+                    Ok((input, f32::from(volume) / 100.0, mono, output))
                 })
                 .collect::<Result<Vec<_>>>();
             let mut inputs = match inputs {
@@ -279,9 +320,20 @@ impl Audio {
                     return;
                 }
             };
+            let mut apps = if process_capture {
+                Some(applications::ProcessMix::new(
+                    prefs.applications,
+                    tracked_game,
+                    prefs.game_volume,
+                    origin,
+                ))
+            } else {
+                None
+            };
+            let tracks = if prefs.separate_tracks { 3 } else { 1 };
             let mut next = origin + Duration::from_millis(80);
             let mut sample_index = 0;
-            let mut bytes = [0u8; BLOCK * 4];
+            let mut bytes = vec![0u8; BLOCK * 4 * tracks];
             loop {
                 thread::sleep(next.saturating_duration_since(Instant::now()));
                 let count = done.get().map_or(BLOCK, |end| {
@@ -292,22 +344,39 @@ impl Audio {
                 if count == 0 {
                     break;
                 }
-                let mut mix = [[0.0, 0.0]; BLOCK];
-                for (input, gain, mono) in &mut inputs {
+                let mut system = [[0.; 2]; BLOCK];
+                let mut mic = [[0.; 2]; BLOCK];
+                if let Some(apps) = &mut apps
+                    && let Err(e) = apps.mix(sample_index, &mut system, options.system_volume)
+                {
+                    *error.lock().unwrap() = Some(format!("Application audio: {e:#}"));
+                    break;
+                }
+                for (input, gain, mono, output) in &mut inputs {
                     input.queue.extend(input.receiver.try_iter());
                     while input.queue.len() > 128 {
                         input.queue.pop_front();
                     }
-                    mix_packets(&mut input.queue, sample_index, &mut mix, *gain, *mono);
+                    mix_packets(
+                        &mut input.queue,
+                        sample_index,
+                        if *output { &mut system } else { &mut mic },
+                        *gain,
+                        *mono,
+                    );
                 }
-                for (frame, stereo) in bytes.chunks_exact_mut(4).zip(mix) {
-                    for (ch, sample) in frame.chunks_exact_mut(2).zip(stereo) {
-                        ch.copy_from_slice(
-                            &((sample.clamp(-1.0, 1.0) * i16::MAX as f32) as i16).to_le_bytes(),
-                        );
+                for (i, frame) in bytes.chunks_exact_mut(4 * tracks).enumerate() {
+                    let mic = mic[i];
+                    let mix = [system[i][0] + mic[0], system[i][1] + mic[1]];
+                    for (dst, samples) in frame.chunks_exact_mut(4).zip([mix, system[i], mic]) {
+                        for (ch, sample) in dst.chunks_exact_mut(2).zip(samples) {
+                            ch.copy_from_slice(
+                                &((sample.clamp(-1., 1.) * i16::MAX as f32) as i16).to_le_bytes(),
+                            );
+                        }
                     }
                 }
-                if pipe.write_all(&bytes[..count * 4]).is_err() {
+                if pipe.write_all(&bytes[..count * 4 * tracks]).is_err() {
                     break;
                 }
                 sample_index += count as u64;
@@ -317,6 +386,7 @@ impl Audio {
         init.recv_timeout(Duration::from_secs(8))
             .context("Opening WASAPI endpoint")??;
         Ok(Self {
+            game,
             stop,
             failure,
             worker: Some(worker),

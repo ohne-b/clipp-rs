@@ -1,13 +1,17 @@
-use super::Selector;
+use super::{Binding, Selector};
 use crate::media_process::{invoke_until, media_command};
 use std::{fs, path::Path, time::Duration};
 
-pub(super) fn selector(pinned: Option<Selector>, target: &str) -> anyhow::Result<Selector> {
+pub(super) fn selector(
+    pinned: Option<Selector>,
+    target: &str,
+    selected: Option<&Binding>,
+) -> anyhow::Result<Selector> {
     if let Some(selector) = pinned {
         selector.check()?;
         return Ok(selector);
     }
-    Selector::resolve(target)
+    Selector::resolve(target, selected)
 }
 
 pub(crate) fn take(ffmpeg: &Path, selector: Selector, path: &Path) -> Result<(), String> {
@@ -65,11 +69,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn automatic_game_can_be_saved_without_a_capture_window() {
+        let settings = clipp_protocol::Settings {
+            target: clipp_protocol::AUTO_GAME.into(),
+            replay_enabled: true,
+            ..Default::default()
+        };
+        settings.validate().unwrap();
+        assert!(
+            selector(None, &settings.target, None)
+                .unwrap_err()
+                .to_string()
+                .contains("Waiting for a recognized game")
+        );
+    }
+
+    #[test]
     fn active_capture_keeps_its_monitor_when_display_index_changes() {
         let target = "display:4294967295";
-        assert!(selector(None, target).is_err());
+        assert!(selector(None, target, None).is_err());
         assert_eq!(
-            selector(Some(Selector::Display(42)), target).unwrap(),
+            selector(Some(Selector::Display(42)), target, None).unwrap(),
             Selector::Display(42)
         );
     }

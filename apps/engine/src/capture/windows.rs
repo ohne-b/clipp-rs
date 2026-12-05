@@ -65,7 +65,11 @@ unsafe extern "system" fn window_cb(window: HWND, data: LPARAM) -> i32 {
     1
 }
 
-pub(super) fn targets(offers: &WindowOffers, selected: Option<&Binding>) -> Result<Vec<Choice>> {
+pub(super) fn targets(
+    offers: &WindowOffers,
+    selected: Option<&Binding>,
+    library: &Path,
+) -> Result<Vec<Choice>> {
     let mut result: Vec<_> = monitors()
         .iter()
         .enumerate()
@@ -82,9 +86,38 @@ pub(super) fn targets(offers: &WindowOffers, selected: Option<&Binding>) -> Resu
     if !offers.watching() {
         return Ok(result);
     }
+    result.push(Choice {
+        id: clipp_protocol::AUTO_GAME.into(),
+        label: "Automatically detect a game".into(),
+    });
+    let mut choices: Vec<_> = window_choices(offers, selected)?
+        .into_iter()
+        .map(|(id, title)| {
+            let game = super::games::executable(&format!("hwnd={}", id.hwnd()))
+                .and_then(|exe| super::games::recognize(library, &exe));
+            let recognized = game.is_some();
+            let label = game.map_or(title, |name| format!("Game · {name}"));
+            (
+                recognized,
+                Choice {
+                    id: format!("window:{}", id.0),
+                    label,
+                },
+            )
+        })
+        .collect();
+    choices.sort_by_key(|(game, choice)| (!*game, choice.label.to_lowercase()));
+    result.extend(choices.into_iter().map(|(_, choice)| choice));
+    Ok(result)
+}
+
+fn window_choices(
+    offers: &WindowOffers,
+    selected: Option<&Binding>,
+) -> Result<Vec<(WindowId, String)>> {
     offers.sync()?;
     for pass in 0..2 {
-        let mut windows = (offers, selected, Vec::<(WindowId, String)>::new());
+        let mut windows = (offers, selected, Vec::new());
         unsafe {
             EnumWindows(Some(window_cb), &mut windows as *mut _ as isize);
         }
@@ -95,14 +128,46 @@ pub(super) fn targets(offers: &WindowOffers, selected: Option<&Binding>) -> Resu
             // A window changed during enumeration. Read its replacement's title and offer together.
             continue;
         }
-        windows.2.sort_by_key(|(_, title)| title.to_lowercase());
-        result.extend(windows.2.into_iter().map(|(id, label)| Choice {
-            id: format!("window:{}", id.0),
-            label,
-        }));
-        break;
+        return Ok(windows.2);
     }
-    Ok(result)
+    Ok(Vec::new())
+}
+
+#[derive(Default)]
+pub(crate) struct GameFinder {
+    inspected: std::collections::HashSet<WindowId>,
+    next_scan: Option<std::time::Instant>,
+}
+
+impl GameFinder {
+    pub fn find(
+        &mut self,
+        offers: &WindowOffers,
+        library: &Path,
+    ) -> Result<Option<std::sync::Arc<Binding>>> {
+        let now = std::time::Instant::now();
+        if self.next_scan.is_some_and(|next| now < next) || !offers.watching() {
+            return Ok(None);
+        }
+        self.next_scan = Some(now + std::time::Duration::from_secs(2));
+        let windows = window_choices(offers, None)?;
+        self.inspected.retain(|id| offers.contains(*id));
+        for (id, _) in windows {
+            if !self.inspected.insert(id) {
+                continue;
+            }
+            let Some(exe) = super::games::executable(&format!("hwnd={}", id.hwnd())) else {
+                continue;
+            };
+            if super::games::recognize(library, &exe).is_some() {
+                let mut target = format!("window:{}", id.0);
+                if let Some(binding) = Binding::prepare(&mut target, None, offers)? {
+                    return Ok(Some(binding));
+                }
+            }
+        }
+        Ok(None)
+    }
 }
 
 pub(super) fn display(id: usize) -> Result<Selector> {

@@ -50,10 +50,11 @@ its last frame so the recording keeps time.
 
 The capture worker loads FFmpeg through a small C adapter. On the tested
 RTX 3070, D3D11 converts the capture texture to BT.709 NV12 on the GPU and
-feeds it to NVENC. WASAPI supplies system and microphone audio.
-The mixer aligns both inputs to the recording clock, resamples to 48 kHz
-and fills gaps with silence. Capture writes H.264 video with an optional stereo
-AAC track. Windows job objects tie child media processes to the engine.
+feeds it to NVENC. WASAPI supplies microphone, output-device or process-tree
+loopback audio. Selected executables have individual gains. The mixer aligns
+inputs to the recording clock, resamples to 48 kHz and fills gaps with silence.
+The default AAC track is the stereo mix. Separate-track mode also writes
+isolated system/application and microphone tracks. Windows job objects tie child media processes to the engine.
 On stop, the controller publishes a cutoff in an eight-byte mapping in the run
 directory. The worker finishes video at that deadline while the mixer delivers
 the remaining audio.

@@ -74,7 +74,18 @@ pub(super) struct Encoder {
 }
 
 impl Encoder {
-    pub fn spawn(dir: &Path, settings: &Settings, source: Selector, name: &str) -> Result<Self> {
+    pub fn set_audio_game(&self, exe: Option<std::path::PathBuf>) {
+        if let Some(audio) = &self.audio {
+            *audio.game.lock().unwrap() = exe;
+        }
+    }
+    pub fn spawn(
+        dir: &Path,
+        settings: &Settings,
+        source: Selector,
+        name: &str,
+        initial_game: Option<std::path::PathBuf>,
+    ) -> Result<Self> {
         let sound = !settings.desktop_audio.is_empty() || !settings.microphone.is_empty();
         let cutoff = StopClock::open(dir, true)?;
         let origin = Instant::now();
@@ -89,7 +100,17 @@ impl Encoder {
                 &settings.height.to_string(),
                 &settings.fps.to_string(),
                 &settings.bitrate_kbps.to_string(),
-                if sound { "1" } else { "0" },
+                if !sound {
+                    "0"
+                } else if settings
+                    .preferences
+                    .as_ref()
+                    .is_some_and(|p| p.separate_tracks)
+                {
+                    "3"
+                } else {
+                    "1"
+                },
                 &wall_us.to_string(),
                 &settings
                     .recording_options
@@ -145,6 +166,7 @@ impl Encoder {
                 encoder.child.stdin.take().unwrap(),
                 settings,
                 origin,
+                initial_game,
             )?);
         }
         let deadline = Instant::now() + Duration::from_secs(5);

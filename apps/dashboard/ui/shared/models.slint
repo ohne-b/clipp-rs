@@ -1,4 +1,6 @@
+export struct AudioApp {path:string, name:string, volume:float}
 export struct ClipCard {
+    favorite: bool,
     game: string,
     game-icon: image,
     id: string,
@@ -17,8 +19,8 @@ export struct ClipRow {
     third: ClipCard,
 }
 
-export enum SettingsSection { capture, shortcuts, updates, about }
-export struct Shortcuts { replay: string, session: string, bookmark: string, screenshot: string }
+export enum SettingsSection { capture, quality, audio, storage, alerts, shortcuts, updates, about }
+export struct Shortcuts { replay: string, session: string, bookmark: string, screenshot: string, alternate: string }
 export enum UpdateAction { none, download, cancel, install }
 
 export struct UpdateView {
@@ -39,8 +41,35 @@ export struct UpdateView {
 export global Store {
     in property <string> detected-game;
     in property <image> detected-game-icon;
+    in property <bool> has-preferences;
+    in-out property <string> storage-folder;
+    in property <string> storage-usage;
+    in-out property <int> budget-index;
+    in-out property <int> alternate-index;
+    in property <[string]> playing-apps: ["Choose a running app"];
+    in-out property <bool> include-game-audio;
+    in-out property <float> game-volume: 100;
+    in property <string> storage-warning;
+    callback add-playing-app(int);
+    callback refresh-sources;
+    in-out property <int> talk-index;
+    in property <bool> testing-mic;
+    in property <int> meter-level;
+    callback test-mic;
+    in-out property <bool> separate-tracks;
+    in-out property <[AudioApp]> audio-apps;
+    callback choose-folder;
+    callback add-audio-app;
+    callback remove-audio-app(int);
     callback add-custom-game;
+    callback open-game(string);
+    callback favorite-clip(string,bool);
+    out property <image> filtered-game-icon: Store.game-index > 0 ? Store.game-art(Store.library-path,Store.game-options[Store.game-index]) : Store.fallback-game-icon;
+    in property <string> library-path;
+    pure callback matching-games([string],string) -> [int];
+    pure callback game-art(string,string) -> image;
     in property <bool> supports-games;
+    in property <bool> automatic-game;
     in property <string> recording-quality;
     in property <string> active-system-audio;
     in property <int> active-microphone;
@@ -62,7 +91,6 @@ export global Store {
     in property <image> fallback-game-icon: @image-url("../../../../assets/icons/device-gamepad.svg");
     in property <[string]> game-options: ["All games"];
     in-out property <int> game-index;
-    in-out property <bool> focus-search;
     in-out property <bool> library-collapsed;
     in property <[ClipRow]> rows;
     in property <string> clip-count: "0 clips";
@@ -105,6 +133,11 @@ export global Store {
     in-out property <bool> include-prereleases;
     in property <[string]> target-options: ["Primary display"];
     in-out property <int> target-index: 0;
+    in-out property <int> source-mode;
+    in property <[string]> mode-targets;
+    in property <[int]> mode-indices;
+    in-out property <int> mode-index;
+    callback select-mode(int);
     in property <[string]> system-options: ["Off", "Default output"];
     in-out property <int> system-index: 0;
     in property <[string]> mic-options: ["Off", "Default microphone"];

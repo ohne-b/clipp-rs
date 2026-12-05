@@ -28,6 +28,8 @@ pub(crate) enum MediaJob {
 pub(crate) struct Media {
     tx: SyncSender<MediaJob>,
     count: Arc<AtomicU32>,
+    pub(crate) used_bytes: Arc<AtomicU64>,
+    pub(crate) budget_gib: Arc<AtomicU32>,
     revision: Arc<AtomicU64>,
     rescan: Arc<AtomicBool>,
     thread: thread::JoinHandle<()>,
@@ -41,6 +43,11 @@ impl Media {
         let revision = Arc::new(AtomicU64::new(1));
         let rescan = Arc::new(AtomicBool::new(true));
         let (n, rev, scan) = (count.clone(), revision.clone(), rescan.clone());
+        let used_bytes = Arc::new(AtomicU64::new(
+            library.used_bytes().map_err(anyhow::Error::msg)?,
+        ));
+        let budget_gib = Arc::new(AtomicU32::new(0));
+        let (used, budget) = (used_bytes.clone(), budget_gib.clone());
         let notices = events.clone();
         let thread = thread::Builder::new()
             .name("library".into())
@@ -50,6 +57,9 @@ impl Media {
                         if let Err(e) = library.recover() {
                             let _ = events
                                 .try_send(Event::Notice(format!("Library recovery error: {e}")));
+                        }
+                        if let Ok(bytes) = library.used_bytes() {
+                            used.store(bytes, Ordering::Release);
                         }
                         rev.fetch_add(1, Ordering::Release);
                     }
@@ -61,6 +71,13 @@ impl Media {
                     if matches!(job, MediaJob::Scan) {
                         continue;
                     }
+                    let saved_id = match &job {
+                        MediaJob::Recording(path, _) | MediaJob::Screenshot { path, .. } => path
+                            .file_stem()
+                            .and_then(|id| id.to_str())
+                            .map(str::to_owned),
+                        _ => None,
+                    };
                     let result = match job {
                         MediaJob::Recording(p, k) => library.ingest_recording(&p, &k).map(|_| {
                             format!(
@@ -83,6 +100,9 @@ impl Media {
                         MediaJob::Command(Command::Export { id, path }) => library
                             .export(&id, &path)
                             .map(|_| "Original file exported".into()),
+                        MediaJob::Command(Command::Favorite { id, enabled }) => library
+                            .favorite(&id, enabled)
+                            .map(|_| "Favorites updated".to_owned()),
                         MediaJob::Command(Command::Trash { id }) => {
                             library.trash(&id).map(|_| "Moved to Trash".into())
                         }
@@ -94,6 +114,20 @@ impl Media {
                         }
                         _ => unreachable!(),
                     };
+                    let result = result.and_then(|mut msg| {
+                        let limit = budget.load(Ordering::Acquire);
+                        let amount = if let Some(id) = saved_id {
+                            let amount = library.enforce_budget(limit, &id)?;
+                            if limit > 0 && amount > u64::from(limit) * (1 << 30) {
+                                msg.push_str(". Storage limit reached. The new save was kept.");
+                            }
+                            amount
+                        } else {
+                            library.used_bytes()?
+                        };
+                        used.store(amount, Ordering::Release);
+                        Ok(msg)
+                    });
                     rev.fetch_add(1, Ordering::Release);
                     n.fetch_sub(1, Ordering::Release);
                     let text = result.unwrap_or_else(|e| format!("Library error: {e}"));
@@ -101,6 +135,8 @@ impl Media {
                 }
             })?;
         Ok(Self {
+            used_bytes,
+            budget_gib,
             tx,
             count,
             revision,
@@ -219,6 +255,11 @@ pub(crate) fn library_reader(reader: Library) -> Result<SyncSender<(Command, Rep
                         } if (1..=64).contains(&limit) => {
                             serde_json::to_value(reader.list(trashed, offset, limit)?)
                         }
+                        Command::Games {
+                            query,
+                            offset,
+                            limit,
+                        } => serde_json::to_value(reader.games(&query, offset, limit)?),
                         Command::GameNames { trashed, after } => {
                             serde_json::to_value(reader.game_names(trashed, &after)?)
                         }
@@ -230,13 +271,14 @@ pub(crate) fn library_reader(reader: Library) -> Result<SyncSender<(Command, Rep
                             kind,
                             game,
                             oldest_first,
+                            largest_first,
                         } => serde_json::to_value(reader.browse(
                             trashed,
                             offset,
                             limit,
                             &query,
                             (&kind, &game),
-                            oldest_first,
+                            (oldest_first, largest_first),
                         )?),
                         _ => return Err("Invalid library query".into()),
                     }

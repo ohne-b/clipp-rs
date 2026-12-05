@@ -12,7 +12,7 @@ import { Keybinds } from "features/keybinds.slint";
 import { Settings } from "features/settings.slint";
 import { RecorderMenu } from "features/recorder-menu.slint";
 
-export { ClipCard, ClipRow, SettingsSection, Shortcuts, Store, UpdateAction, UpdateView } from "shared/models.slint";
+export { AudioApp, ClipCard, ClipRow, SettingsSection, Shortcuts, Store, UpdateAction, UpdateView } from "shared/models.slint";
 
 export component Dashboard inherits Window {
     title: "clipp-rs";
@@ -45,8 +45,6 @@ export component Dashboard inherits Window {
     out property <length> caption-controls-right: titlebar.controls-right;
     out property <length> caption-controls-top: titlebar.controls-top;
     out property <length> caption-controls-bottom: titlebar.controls-bottom;
-    out property <length> caption-search-x: titlebar.search-x;
-    out property <length> caption-search-right: titlebar.search-right;
     private property <bool> immersive: root.player-open && Store.player-fullscreen;
     private property <length> content-x: root.immersive ? 0px : Theme.rail-width + 1px;
     private property <length> content-y: root.immersive ? 0px : root.caption-height + 1px;
@@ -65,7 +63,8 @@ export component Dashboard inherits Window {
     in property caption-hover <=> titlebar.caption-hover;
     in property can-go-back <=> titlebar.can-go-back;
     in property can-go-forward <=> titlebar.can-go-forward;
-    in property capture-source <=> titlebar.capture-source;
+    in property <string> capture-source;
+    private property <string> source-name: Store.automatic-game && Store.detected-game != "" ? Store.detected-game : root.capture-source;
     in property source-is-window <=> titlebar.source-is-window;
     in property save-keycaps <=> titlebar.save-keycaps;
     in property session-keycaps <=> titlebar.session-keycaps;
@@ -191,13 +190,10 @@ export component Dashboard inherits Window {
     }
 
     titlebar := TitleBar {
+        capture-source: root.source-name;
         visible: !root.immersive;
         x: 0px; y: 0px; width: root.width; height: root.caption-height;
         show-recorder => { root.refresh-sources(); root.recorder-menu-open = true; quick.focus(); }
-        search-library => {
-            if root.page != 0 || root.player-open || root.kind-index != 0 || Store.game-index != 0 { root.navigate(0); }
-            Store.focus-search = root.page == 0 && !root.player-open;
-        }
     }
     rail := Navigation {
         visible: !root.immersive;
@@ -284,7 +280,10 @@ export component Dashboard inherits Window {
         menu := RecorderMenu {
             x: titlebar.source-x; y: root.caption-height - 3px;
             width: 332px; height: self.menu-height;
-            source-name: root.capture-source; replay-enabled: root.buffer-active; recording: root.session-active;
+            source-name: root.source-name;
+            window-source: root.source-is-window; replay-enabled: root.buffer-active; recording: root.session-active;
+            quality => { root.recorder-menu-open = false; root.visit-settings(SettingsSection.quality); }
+            audio => { root.recorder-menu-open = false; root.visit-settings(SettingsSection.audio); }
             settings => { root.recorder-menu-open = false; root.visit-settings(SettingsSection.capture); }
             add-game => { root.recorder-menu-open = false; root.visit-settings(SettingsSection.capture); Store.add-custom-game(); }
             toggle-replay => { root.recorder-menu-open = false; root.toggle-buffer(); }

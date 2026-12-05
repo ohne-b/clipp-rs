@@ -19,6 +19,7 @@ pub(in crate::capture) struct Detector {
     lookup: Option<Lookup>,
     discard_lookup: bool,
     revision: u64,
+    display_game: Option<super::DisplayGame>,
     cache: VecDeque<(PathBuf, Instant, Option<Game>)>,
     sample: Option<(Selector, Instant, Option<PathBuf>)>,
 }
@@ -30,6 +31,7 @@ impl Detector {
             lookup: None,
             discard_lookup: false,
             revision: 0,
+            display_game: None,
             cache: VecDeque::new(),
             sample: None,
         }
@@ -37,6 +39,7 @@ impl Detector {
 
     fn invalidate(&mut self) {
         self.cache.clear();
+        self.display_game = None;
         self.sample = None;
         // A result started before the registration must never repopulate the cache.
         self.discard_lookup = self.lookup.is_some();
@@ -65,7 +68,28 @@ impl Detector {
         if self.sample.as_ref().is_none_or(|(target, time, _)| {
             *target != selector || time.elapsed() >= Duration::from_millis(350)
         }) {
-            self.sample = Some((selector, Instant::now(), selector.executable()));
+            let path = match selector {
+                Selector::Display(monitor) => {
+                    let observed = super::display_window(monitor)
+                        .and_then(|hwnd| super::window_executable(hwnd).map(|path| (hwnd, path)));
+                    if let Some((hwnd, exe)) = &observed
+                        && let Some(game) = self.game(Some(exe))
+                    {
+                        self.display_game = Some(super::DisplayGame {
+                            monitor,
+                            hwnd: *hwnd as usize,
+                            exe: exe.clone(),
+                            game: game.clone(),
+                        });
+                    }
+                    observed.map(|(_, path)| path)
+                }
+                Selector::Window(_) => {
+                    self.display_game = None;
+                    selector.executable()
+                }
+            };
+            self.sample = Some((selector, Instant::now(), path));
         }
         let exe = self.sample.as_ref()?.2.as_ref()?;
         self.cache
@@ -90,6 +114,36 @@ impl Detector {
         Some(exe.clone())
     }
 
+    pub fn status_game(&mut self, selector: Option<Selector>) -> Option<(PathBuf, Game)> {
+        let selector = selector?;
+        let exe = self.sample(selector);
+        let current = self.game(exe.as_deref()).cloned();
+        let Selector::Display(monitor) = selector else {
+            self.display_game = None;
+            return exe.zip(current);
+        };
+        // Desktop clips follow what's visible. The status can also identify the game behind the dashboard.
+        if self
+            .display_game
+            .as_ref()
+            .is_some_and(|g| !g.still_open(monitor))
+        {
+            self.display_game = None;
+        }
+        if let (Some(path), Some(game)) = (exe.as_ref(), current.as_ref())
+            && self
+                .display_game
+                .as_ref()
+                .is_none_or(|g| &g.exe != path || g.game.name != game.name)
+        {
+            self.display_game = super::DisplayGame::observed(monitor, path, game);
+        }
+        exe.zip(current).or_else(|| {
+            self.display_game
+                .as_ref()
+                .map(|g| (g.exe.clone(), g.game.clone()))
+        })
+    }
     pub fn game(&self, exe: Option<&Path>) -> Option<&Game> {
         self.cached(exe?)?.as_ref()
     }

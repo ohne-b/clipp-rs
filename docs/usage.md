@@ -2,8 +2,11 @@
 
 ## Save the last few seconds
 
-In **Settings**, choose a capture target and set **Replay buffer** to the length
-you want. Select **Save settings**, then click **Replay OFF** to start buffering.
+Open **Settings → Capture** and choose a mode and target. In **Game** mode,
+**Automatically detect a game** can be saved before launch. With replay on,
+the recorder waits for a recognized game window and follows it through Alt+Tab.
+You can also select a specific running game. In **Video & replay**,
+set the replay duration. Select **Save settings**, then click **Replay OFF** to start buffering.
 Press **F8** or click **Clip 30s** to save. The button shows your chosen
 duration. If the buffer is still filling, you get the footage recorded so far.
 
@@ -27,7 +30,7 @@ area. **Quit clipp-rs** in the tray menu finishes the session and stops the engi
 ## Sound and video
 
 Choose **System audio** for a playback device and **Microphone** for an input.
-With both enabled, the MP4 contains one stereo mix. Set both to **Off** for a
+With both enabled, the default MP4 audio track contains their stereo mix. Set both to **Off** for a
 silent recording. Use **Refresh sources** after plugging in a device.
 
 Under **Audio mix**, adjust the system and microphone levels independently.
@@ -67,6 +70,24 @@ stopping a session and taking a screenshot each need their own shortcut.
 
 ![Keybinds showing F8 for replay and bookmarks, Alt+F7 for sessions and F7 for screenshots](images/shortcuts.png)
 
+## Recording settings
+
+| Page | Controls |
+| --- | --- |
+| Capture | Choose a desktop, recognized game, or window. Game capture follows the selected window across Alt+Tab. For an unlisted game, choose **Add custom game** and select its executable. |
+| Video & replay | Choose resolution, frame rate, bitrate, encoder and replay length. Choose a second duration and assign its key in **Shortcuts** to save either length from the same buffer. |
+| Audio | Choose an output and microphone, adjust levels or test the selected mic for five seconds. Choose **Specific applications** to include named executables and their child processes. Add an app from **Apps playing sound** or choose its executable. Each entry has its own gain. **Include game audio** follows the recognized game at its own level. |
+| Storage | See saved media usage and choose a local library folder. The recorder opens that folder on its next start. Existing clips stay in the previous library. |
+| Sound alerts | Play a cue on session start and after a recording is saved. |
+
+**Push to talk** gates the recorded microphone while you hold the selected key.
+**Separate audio tracks** adds isolated system/application and microphone tracks
+to the MP4. The first track always plays the full mix. [Audio settings](images/recording-audio.png)
+
+The storage limit defaults to **Unlimited**. With a limit set, new saves trigger
+permanent cleanup of the oldest recordings, starting in Trash. Favorites and
+imports are protected. If protected items and the new save exceed the limit, the recorder keeps the new save and shows a notice.
+
 ## Library
 
 The recorder looks for game information on this PC. When recording a window,
@@ -74,13 +95,16 @@ it checks that window's executable. For a display, it checks the foreground
 window there, or the top visible application if another display has focus.
 It reads supported Steam, GOG and Epic installation
 metadata and recognizes some standalone Unity, Unreal and Godot builds.
+When a store starts a separate launcher, the recorder can identify the game by
+matching its window executable to the title in that installation. Automatic
+recognition skips generic executable names such as `Game.exe`.
 
 For a game it misses, choose **Settings → Capture → Add custom game**, select
 the executable that displays the game, and confirm its name. You can also use
 **Add a game** in the recorder menu. Registering the same executable again
 updates its name for future recordings.
 
-Library cards show the game's icon and name. **Filter by game** works across
+Click the game icon beside a clip’s title to see that game’s clips. **Library → Games** groups clips by game with a cover and clip count. Click the star to add a recording to **Favorites**. A filled star marks a favorite. Select **Largest first** to find large files, or **Sessions → No bookmarks** to find unmarked recordings. **Filter by game** works across
 all pages and combines with search and clip type. Sessions keep the first
 recognized game. A replay uses the game shown for the longest time in the
 saved interval, including time spent outside games. Older untagged clips

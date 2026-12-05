@@ -14,10 +14,13 @@ component LinkRow inherits Action {
 
 export component RecorderMenu inherits Rectangle {
     in property <string> source-name;
+    in property <bool> window-source;
     in property <bool> replay-enabled;
     in property <bool> recording;
     callback toggle-replay;
     callback settings;
+    callback quality;
+    callback audio;
     callback add-game;
     callback screenshot;
     callback pick-mic(int);
@@ -40,23 +43,28 @@ export component RecorderMenu inherits Rectangle {
             height: 74px; border-radius: Theme.radius; background: Theme.field;
             HorizontalLayout {
                 padding-left: 12px; padding-right: 8px; spacing: 10px;
-                Image {
-                    width: 32px; image-fit: contain;
-                    source: Store.detected-game-icon.width > 0 ? Store.detected-game-icon : @image-url("../../../../assets/icons/device-gamepad.svg");
+                Rectangle {
+                    width: 42px; height: 42px; y: (parent.height - self.height) / 2;
+                    property <bool> has-art: Store.detected-game-icon.width > 0;
+                    border-radius: Theme.radius; background: self.has-art ? transparent : Theme.surface;
+                    Image {
+                        width: parent.has-art ? 36px : 28px; height: self.width; image-fit: contain;
+                        source: parent.has-art ? Store.detected-game-icon : Store.automatic-game ? @image-url("../../../../assets/icons/device-gamepad.svg") : root.window-source ? @image-url("../../../../assets/icons/app-window.svg") : @image-url("../../../../assets/icons/device-desktop.svg");
+                    }
                 }
                 VerticalLayout {
                     alignment: center; spacing: 3px; horizontal-stretch: 1;
-                    Text { text: !Store.supports-games ? "Capture source" : Store.detected-game == "" ? "Waiting for a game" : Store.detected-game; color: Theme.ink; font-size: 14px; font-weight: 600; overflow: elide; }
-                    Text { text: root.source-name; color: Theme.soft; font-size: 12px; overflow: elide; }
+                    Text { text: root.window-source && Store.detected-game != "" ? Store.detected-game : root.source-name; color: Theme.ink; font-size: 14px; font-weight: 600; overflow: elide; }
+                    if !Store.automatic-game: Text { text: root.window-source ? (Store.detected-game == "" ? "Window capture" : "Game capture") : Store.detected-game != "" ? "Desktop · " + Store.detected-game : "Desktop capture"; color: Theme.soft; font-size: 12px; }
                 }
-                if Store.supports-games: Rectangle {
+                if Store.supports-games && Store.detected-game == "": Rectangle {
                     width: 32px;
                     Action { y: (parent.height - self.height) / 2; label: "Add a game"; quiet: true; icon-only: true; symbol: @image-url("../../../../assets/icons/plus.svg"); clicked => { root.add-game(); } }
                 }
             }
         }
         LinkRow { label: "Video capture source"; value: root.source-name; symbol: @image-url("../../../../assets/icons/device-desktop.svg"); clicked => { root.settings(); } }
-        LinkRow { label: "Recording quality"; value: Store.recording-quality; symbol: @image-url("../../../../assets/icons/movie.svg"); clicked => { root.settings(); } }
+        LinkRow { label: "Recording quality"; value: Store.recording-quality; symbol: @image-url("../../../../assets/icons/movie.svg"); clicked => { root.quality(); } }
         HorizontalLayout {
             padding-left: 10px; padding-right: 6px; height: 38px; spacing: 10px;
             Text { text: "Microphone"; color: Theme.ink; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }

@@ -27,10 +27,11 @@ typedef struct {
 } Source;
 typedef struct {
   AVFormatContext *out;
-  AVCodecContext *video, *audio;
-  AVStream *vstream, *astream;
+  AVCodecContext *video, *audio[3];
+  int tracks;
+  AVStream *vstream, *astream[3];
   AVPacket *packet;
-  AVFrame *audio_frame;
+  AVFrame *audio_frame[3];
   int video_started;
   AVBufferRef *readback_pool;
   ID3D11VideoProcessorEnumerator *enumerator;
@@ -290,11 +291,13 @@ API int media_writer(AVFrame *sample, const char *name, int fps, int kbps,
   av_dict_free(&opts);
   TRY(stream_for(w, v, &w->vstream));
   w->vstream->avg_frame_rate = v->framerate;
-  if (audio) {
+  if (audio != 0 && audio != 1 && audio != 3) return AVERROR(EINVAL);
+  w->tracks = audio;
+  for (int t = 0; t < audio; ++t) {
     const AVCodec *aac = avcodec_find_encoder_by_name("aac");
     if (!aac)
       return AVERROR_ENCODER_NOT_FOUND;
-    AVCodecContext *a = w->audio = avcodec_alloc_context3(aac);
+    AVCodecContext *a = w->audio[t] = avcodec_alloc_context3(aac);
     if (!a)
       return AVERROR(ENOMEM);
     a->sample_rate = 48000;
@@ -305,8 +308,8 @@ API int media_writer(AVFrame *sample, const char *name, int fps, int kbps,
     TRY(avcodec_open2(a, aac, NULL));
     if (a->frame_size != 1024)
       return AVERROR(EINVAL);
-    TRY(stream_for(w, a, &w->astream));
-    AVFrame *f = w->audio_frame = av_frame_alloc();
+    TRY(stream_for(w, a, &w->astream[t]));
+    AVFrame *f = w->audio_frame[t] = av_frame_alloc();
     if (!f)
       return AVERROR(ENOMEM);
     f->nb_samples = 1024;
@@ -372,27 +375,32 @@ API int media_video_written(Writer *w, AVFrame *sample, int64_t index) {
   int result = media_video(w, sample, index);
   return result < 0 ? result : w->video_started;
 }
-API int media_audio(Writer *w, const int16_t *pcm, int64_t index) {
-  AVFrame *f = w->audio_frame;
-  TRY(av_frame_make_writable(f));
-  for (int c = 0; c < 2; ++c) {
-    float *plane = (float *)f->data[c];
-    for (int n = 0; n < 1024; ++n)
-      plane[n] = pcm[n * 2 + c] / 32768.0f;
+API int media_audio_tracks(Writer *w, const int16_t *pcm, int64_t index) {
+  for (int t = 0; t < w->tracks; ++t) {
+    AVFrame *f = w->audio_frame[t];
+    TRY(av_frame_make_writable(f));
+    for (int c = 0; c < 2; ++c) {
+      float *plane = (float *)f->data[c];
+      for (int n = 0; n < 1024; ++n)
+        plane[n] = pcm[(n * w->tracks + t) * 2 + c] / 32768.0f;
+    }
+    f->pts = index;
+    TRY(emit(w, w->audio[t], w->astream[t], f));
   }
-  f->pts = index;
-  return emit(w, w->audio, w->astream, f);
+  return 0;
 }
 API int media_finish(Writer *w) {
   TRY(emit(w, w->video, w->vstream, NULL));
-  if (w->audio)
-    TRY(emit(w, w->audio, w->astream, NULL));
+  for (int t = 0; t < w->tracks; ++t)
+    TRY(emit(w, w->audio[t], w->astream[t], NULL));
   TRY(av_write_trailer(w->out));
   avcodec_free_context(&w->video);
   close_converter(w);
-  avcodec_free_context(&w->audio);
+  for (int t = 0; t < w->tracks; ++t) {
+    avcodec_free_context(&w->audio[t]);
+    av_frame_free(&w->audio_frame[t]);
+  }
   av_packet_free(&w->packet);
-  av_frame_free(&w->audio_frame);
   avformat_free_context(w->out);
   av_free(w);
   return 0;

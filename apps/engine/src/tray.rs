@@ -19,7 +19,7 @@ fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
 // Win32 registration slots for replay, session, bookmark, shared replay/bookmark and screenshots.
-type Keys = [Option<(u32, u32)>; 5];
+type Keys = [Option<(u32, u32)>; 6];
 
 fn chord(s: &str) -> Result<Option<(u32, u32)>> {
     if s.trim().is_empty() {
@@ -75,9 +75,9 @@ pub fn validate(save: &str, session: &str, bookmark: &str, screenshot: &str) -> 
         "Choose a separate screenshot shortcut"
     );
     if save.is_some() && save == bookmark {
-        Ok([None, session, None, save, screenshot])
+        Ok([None, session, None, save, screenshot, None])
     } else {
-        Ok([save, session, bookmark, None, screenshot])
+        Ok([save, session, bookmark, None, screenshot, None])
     }
 }
 fn register(hwnd: HWND, keys: Keys) -> Result<()> {
@@ -96,6 +96,7 @@ fn register(hwnd: HWND, keys: Keys) -> Result<()> {
                 "bookmark",
                 "shared replay and bookmark",
                 "screenshot",
+                "alternate replay",
             ][i];
             bail!("The {action} shortcut is already in use")
         }
@@ -111,12 +112,20 @@ pub struct Tray {
 }
 impl Tray {
     pub fn bind(&self, settings: &clipp_protocol::Settings) -> Result<()> {
-        let keys = validate(
+        let mut keys = validate(
             &settings.save_hotkey,
             &settings.session_hotkey,
             &settings.bookmark_hotkey,
             settings.screenshot_hotkey.as_deref().unwrap_or_default(),
         )?;
+        if let Some(p) = &settings.preferences {
+            let alt = chord(&p.alternate_key)?;
+            ensure!(
+                alt.is_none() || !keys[..5].contains(&alt),
+                "Choose a separate alternate replay shortcut"
+            );
+            keys[5] = alt;
+        }
         let (tx, rx) = mpsc::sync_channel(1);
         self.binding.try_send((keys, tx))?;
         ensure!(
@@ -288,6 +297,7 @@ pub fn spawn(events: SyncSender<Event>) -> Result<Tray> {
                         3 => 5,
                         4 => 6,
                         5 => 7,
+                        6 => 8,
                         _ => 0,
                     },
                     WM_COMMAND => msg.wParam as u32 & 0xffff,
@@ -330,6 +340,9 @@ pub fn spawn(events: SyncSender<Event>) -> Result<Tray> {
                     }
                 };
                 match action {
+                    8 => {
+                        let _ = events.try_send(Event::AlternateReplay);
+                    }
                     1 => {
                         if let Err(e) = open_dashboard() {
                             let _ = events.try_send(Event::Notice(e.to_string()));
@@ -392,19 +405,19 @@ mod tests {
         let session = chord("Alt+F7").unwrap();
         assert_eq!(
             validate("F8", "Alt+F7", " f8 ", "F7").unwrap(),
-            [None, session, None, f8, chord("F7").unwrap()]
+            [None, session, None, f8, chord("F7").unwrap(), None]
         );
         assert_eq!(
             validate("F8", "", "Alt+F7", "").unwrap(),
-            [f8, None, session, None, None]
+            [f8, None, session, None, None, None]
         );
         assert_eq!(
             validate("", "Alt+F7", "F8", "").unwrap(),
-            [None, session, f8, None, None]
+            [None, session, f8, None, None, None]
         );
         assert_eq!(
             validate("F8", "Alt+F7", "", "").unwrap(),
-            [f8, session, None, None, None]
+            [f8, session, None, None, None, None]
         );
     }
 }
