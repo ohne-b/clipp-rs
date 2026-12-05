@@ -15,6 +15,15 @@ It shows the current source, recording quality and audio devices. Use the
 microphone selector there to switch inputs, or open **Recorder settings** for
 the full capture controls. [Recorder menu](images/quick-recorder.png)
 
+## Game presets
+
+Open **Settings → Game presets** and select the detected game or choose its executable.
+Pick **Clips** to buffer recent footage, **Full session** to start a recording as soon as the game is captured, or **Off** to disable video recording for that game. Turn on Replay to arm automatic recording. With Replay off, **Alt+F7** can still start a session in Clips or Full session mode.
+
+Set a clip length, video quality, cursor or audio override and select **Save preset**. Fields set to **Use default** follow your current global settings. Game and Window capture use the preset for the selected executable through Alt+Tab. Desktop capture always uses your global settings. Finish an active session before changing its recording settings. You can edit other games during a session.
+
+![Game preset editor with Full session, 60-second clips and inherited video settings](images/game-presets.png)
+
 ## Record a session
 
 Click **Long recording** or press **Alt+F7** to start. Press the shortcut again
