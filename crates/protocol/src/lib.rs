@@ -1,5 +1,5 @@
-mod model;
 pub mod media;
+mod model;
 mod pipe;
 mod settings;
 
@@ -7,7 +7,7 @@ pub use installation::{installation_in_progress, installed_directory};
 pub use model::{
     Choice, Clip, Command, GAME_PAGE_SIZE, Page, Sources, Status, UpdatePhase, UpdateStatus,
 };
-pub use pipe::{request, scope, serve};
+pub use pipe::{current_user_sid, request, scope, serve};
 pub use settings::{DEFAULT_SCREENSHOT_HOTKEY, RecordingOptions, Settings};
 
 pub const MAX_FRAME: usize = 256 * 1024;

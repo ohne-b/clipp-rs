@@ -103,6 +103,7 @@ fn register(hwnd: HWND, keys: Keys) -> Result<()> {
     Ok(())
 }
 pub struct Tray {
+    pub(crate) windows: crate::capture::WindowOffers,
     hwnd: isize,
     thread: std::thread::JoinHandle<()>,
     binding: SyncSender<(Keys, SyncSender<Result<(), String>>)>,
@@ -163,6 +164,8 @@ fn open_dashboard() -> Result<()> {
     Ok(())
 }
 pub fn spawn(events: SyncSender<Event>) -> Result<Tray> {
+    let windows = crate::capture::WindowOffers::new();
+    let observed = windows.clone();
     let (ready, rx) = mpsc::sync_channel(1);
     let (binding, bindings) = mpsc::sync_channel::<(Keys, SyncSender<Result<(), String>>)>(1);
     let (notices, notice_rx) = mpsc::sync_channel::<String>(2);
@@ -214,6 +217,7 @@ pub fn spawn(events: SyncSender<Event>) -> Result<Tray> {
                 let _ = ready.send(Err("Windows could not create the notification icon".into()));
                 return;
             }
+            let _watch = observed.watch_on_message_thread();
             let _ = ready.send(Ok(hwnd as isize));
             let explorer = RegisterWindowMessageW(wide("TaskbarCreated").as_ptr());
             let mut keys = Keys::default();
@@ -357,6 +361,7 @@ pub fn spawn(events: SyncSender<Event>) -> Result<Tray> {
         })?;
     let hwnd = rx.recv()?.map_err(anyhow::Error::msg)?;
     Ok(Tray {
+        windows,
         hwnd,
         thread,
         binding,

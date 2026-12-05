@@ -7,6 +7,7 @@ pub(crate) mod settings;
 #[cfg(test)]
 mod tests;
 mod video;
+pub(crate) use files::publish_new;
 
 use anyhow::Context;
 use clipp_protocol::Clip;

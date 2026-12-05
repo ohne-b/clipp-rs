@@ -1,7 +1,7 @@
 mod commands;
 
 use crate::{
-    capture::{Capture, CaptureEvent},
+    capture::{Binding, Capture, CaptureEvent},
     ipc::{self, Reply},
     media_process::media_dir,
     storage::{Library, data_root, settings::load_settings},
@@ -43,6 +43,7 @@ fn shared_capture_key(
 }
 
 struct Engine {
+    selected_window: Option<std::sync::Arc<Binding>>,
     root: PathBuf,
     settings: Settings,
     capture: Capture,
@@ -182,6 +183,7 @@ pub(crate) fn run() -> Result<()> {
         tray.notify(&last);
     }
     let mut engine = Engine {
+        selected_window: None,
         updates: Updates::new(&root, events.clone()),
         root,
         settings,

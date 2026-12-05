@@ -1,5 +1,5 @@
 use super::Engine;
-use crate::{capture, storage::settings::store_settings, tray, work::MediaJob};
+use crate::{storage::settings::store_settings, tray, work::MediaJob};
 use anyhow::{Result, ensure};
 use clipp_protocol::{Command, Settings, Status};
 use serde_json::{Value, json};
@@ -47,6 +47,9 @@ impl Engine {
             &next.bookmark_hotkey,
             next.screenshot_hotkey.as_deref().unwrap_or_default(),
         )?;
+        if let Some(window) = &self.selected_window {
+            window.normalize(&mut next.target);
+        }
         let mut old_capture = self.settings.clone();
         let options_changed = !old_capture
             .recording_options
@@ -69,6 +72,11 @@ impl Engine {
             !restart || !recording,
             "Stop the current session before changing capture settings"
         );
+        let selected_window = crate::capture::Binding::prepare(
+            &mut next.target,
+            self.selected_window.as_ref(),
+            &self.tray.windows,
+        )?;
         self.tray.bind(&next)?;
         let apply = (|| -> Result<()> {
             if restart {
@@ -93,7 +101,13 @@ impl Engine {
             }
             return Err(e);
         }
+        if next.target != self.settings.target
+            && let Some(window) = &selected_window
+        {
+            window.committed(&self.tray.windows);
+        }
         self.settings = next;
+        self.selected_window = selected_window;
         self.last = "Capture settings saved".into();
         Ok(())
     }
@@ -110,7 +124,12 @@ impl Engine {
             Command::DownloadUpdate => self.updates.download()?,
             Command::CancelUpdate => self.updates.cancel()?,
             Command::InstallUpdate => self.updates.install()?,
-            Command::Sources => return Ok(serde_json::to_value(capture::sources()?)?),
+            Command::Sources => {
+                return Ok(serde_json::to_value(
+                    self.capture
+                        .sources(&self.tray.windows, self.selected_window.as_deref()),
+                )?);
+            }
             Command::Configure { settings } => self.configure(settings)?,
             Command::Save { seconds } => {
                 ensure!(
@@ -126,7 +145,8 @@ impl Engine {
             }
             Command::Screenshot => {
                 let selector = self.capture.screenshot_selector(&self.settings.target)?;
-                self.media.screenshot(&self.root, selector)?;
+                self.media
+                    .screenshot(&self.root, selector, self.selected_window.clone())?;
                 self.last = "Taking screenshot".into();
             }
             Command::StartSession => {

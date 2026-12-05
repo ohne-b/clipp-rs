@@ -84,10 +84,12 @@ impl Library {
                 && let Some(id) = name
                     .strip_suffix(".part")
                     .or_else(|| name.strip_suffix(".part.tmp"))
+                    .or_else(|| name.strip_suffix(".capture"))
+                    .or_else(|| name.strip_suffix(".capture.tmp"))
                 && id.starts_with("Screenshot-")
                 && valid_media_name(id, &format!("{id}.png"))
             {
-                let result = if name.ends_with(".tmp") {
+                let result = if !name.ends_with(".part") {
                     checked(delete_managed(&entry.path()))
                 } else if !self.has_clip(id)? {
                     // The PNG encoder atomically renames a complete frame to .part.
@@ -210,6 +212,10 @@ mod tests {
         assert_eq!(fs::read(video).unwrap(), b"existing replay");
         assert_eq!(library.list(false, 0, 10).unwrap().len(), 1);
         let unindexed = stage(root);
+        let unverified = stage(root).with_extension("capture");
+        let incomplete = unverified.with_added_extension("tmp");
+        fs::write(&unverified, &original).unwrap();
+        fs::write(&incomplete, &original).unwrap();
         let id = unindexed.file_stem().unwrap().to_str().unwrap();
         fs::write(&unindexed, &original).unwrap();
         assert!(library.detail(id).is_err());
@@ -218,6 +224,12 @@ mod tests {
         let library = open();
         library.recover().unwrap();
         let recovered = library.detail(id).unwrap();
+        assert!(!unverified.exists() && !incomplete.exists());
+        assert!(
+            library
+                .detail(unverified.file_stem().unwrap().to_str().unwrap())
+                .is_err()
+        );
         assert_eq!(fs::read(recovered.path).unwrap(), original);
         assert!(recovered.thumbnail.unwrap().is_file());
         assert!(!unindexed.exists());

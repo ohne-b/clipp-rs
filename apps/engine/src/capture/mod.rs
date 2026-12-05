@@ -1,13 +1,17 @@
 mod audio;
 pub(crate) mod games;
+mod offers;
 mod process;
 mod recovery;
 pub(crate) mod screenshot;
 mod spool;
+mod target;
 mod windows;
 mod worker;
+pub(crate) use target::Selector;
 pub(crate) use windows::available_space;
 pub use worker::worker;
+pub(crate) use {offers::WindowOffers, target::Binding};
 pub(crate) const FREE_SPACE_RESERVE: u64 = 256 << 20;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -23,21 +27,13 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub fn sources() -> Result<Sources> {
-    Ok(Sources {
-        targets: windows::targets(),
-        desktop_audio: audio::choices(true),
-        microphones: audio::choices(false),
-    })
-}
-
 pub enum CaptureEvent {
     Completed { path: PathBuf, kind: String },
     Error(String),
 }
 
 struct Run {
-    selector: String,
+    selector: Selector,
     games: Timeline,
     id: String,
     dir: PathBuf,
@@ -46,7 +42,6 @@ struct Run {
     closed: u32,
     retain: u32,
     disk_check: Instant,
-    window: Option<usize>,
     backend: &'static str,
     last_frame: u64,
     last_frame_at: Instant,
@@ -87,8 +82,16 @@ pub struct Capture {
 }
 
 impl Capture {
-    pub(crate) fn screenshot_selector(&self, target: &str) -> Result<String> {
-        screenshot::selector(self.run.as_ref().map(|run| run.selector.as_str()), target)
+    pub fn sources(&self, offers: &WindowOffers, selected: Option<&Binding>) -> Sources {
+        Sources {
+            targets: windows::targets(offers, selected),
+            desktop_audio: audio::choices(true),
+            microphones: audio::choices(false),
+        }
+    }
+
+    pub(crate) fn screenshot_selector(&self, target: &str) -> Result<Selector> {
+        screenshot::selector(self.run.as_ref().map(|run| run.selector), target)
     }
 
     pub fn new(root: PathBuf, tools: PathBuf) -> Result<Self> {
@@ -114,7 +117,7 @@ impl Capture {
     pub fn start(&mut self, settings: &Settings) -> Result<()> {
         ensure!(self.run.is_none(), "Capture is already active");
         settings.validate()?;
-        let selector = windows::selector(&settings.target)?;
+        let selector = Selector::resolve(&settings.target)?;
         ensure!(
             available_space(&self.spool)? > FREE_SPACE_RESERVE,
             "Capture needs at least 256 MiB free"
@@ -135,11 +138,12 @@ impl Capture {
         };
         let mut failures = Vec::new();
         for &name in candidates {
-            let initial_exe = self.detector.sample(&selector);
+            selector.check()?;
+            let initial_exe = self.detector.sample(selector);
             let id = spool::id();
             let dir = self.spool.join("runs").join(&id);
             fs::create_dir(&dir)?;
-            match Encoder::spawn(&dir, settings, &selector, name) {
+            match Encoder::spawn(&dir, settings, selector, name) {
                 Ok(encoder) => {
                     let mut games = Timeline::default();
                     games.observe(0., initial_exe, 0., &self.detector);
@@ -156,10 +160,6 @@ impl Capture {
                         backend: "wgc",
                         last_frame: 0,
                         last_frame_at: Instant::now(),
-                        window: settings
-                            .target
-                            .strip_prefix("window:")
-                            .and_then(|v| v.parse().ok()),
                     });
                     return Ok(());
                 }
@@ -234,7 +234,8 @@ impl Capture {
             "The source has stopped delivering frames. Resume it before starting a session"
         );
         let start = (run.position().floor() as u32).max(run.first);
-        let exe = self.detector.sample(&run.selector);
+        run.selector.check()?;
+        let exe = self.detector.sample(run.selector);
         self.jobs.push(Job::create(
             &self.spool.join("jobs"),
             "Session",
@@ -323,8 +324,8 @@ impl Capture {
         if dead {
             why = Some(format!("Capture process exited. {}", run.encoder.message()));
         }
-        if run.window.is_some_and(|hwnd| !windows::window_exists(hwnd)) {
-            why = Some("The selected window closed".into());
+        if let Err(stale) = run.selector.check() {
+            why = Some(stale.to_string());
         }
         if run.disk_check.elapsed() >= Duration::from_secs(2) {
             run.disk_check = Instant::now();
@@ -342,7 +343,7 @@ impl Capture {
             self.events.push(CaptureEvent::Error("The encoder made no progress for three seconds. Capture stopped and completed segments were retained".into()));
             return self.finish_run();
         }
-        let exe = self.detector.sample(&run.selector);
+        let exe = self.detector.sample(run.selector);
         run.games.observe(
             run.position(),
             exe.clone(),
@@ -460,12 +461,8 @@ impl Capture {
     pub fn status_for_target(&mut self, target: &str) -> Value {
         let mut status = self.status();
         status["game_detection"] = true.into();
-        let selector = self
-            .run
-            .as_ref()
-            .map(|run| run.selector.clone())
-            .or_else(|| windows::selector(target).ok());
-        let exe = selector.and_then(|s| self.detector.sample(&s));
+        let selector = self.screenshot_selector(target).ok();
+        let exe = selector.and_then(|s| self.detector.sample(s));
         if let Some(game) = self.detector.game(exe.as_deref()) {
             status["game"] = json!(game.name);
             status["game_icon"] = json!(game.icon);

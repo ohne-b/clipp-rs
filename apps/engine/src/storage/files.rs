@@ -135,7 +135,7 @@ pub(super) fn delete_managed(path: &Path) -> io::Result<()> {
 }
 
 #[cfg(windows)]
-pub(super) fn publish_new(source: &Path, target: &Path) -> io::Result<()> {
+pub(crate) fn publish_new(source: &Path, target: &Path) -> io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Storage::FileSystem::{MOVEFILE_WRITE_THROUGH, MoveFileExW};
     let source: Vec<u16> = source.as_os_str().encode_wide().chain([0]).collect();
@@ -147,7 +147,7 @@ pub(super) fn publish_new(source: &Path, target: &Path) -> io::Result<()> {
 }
 
 #[cfg(not(windows))]
-pub(super) fn publish_new(source: &Path, target: &Path) -> io::Result<()> {
+pub(crate) fn publish_new(source: &Path, target: &Path) -> io::Result<()> {
     fs::hard_link(source, target)?;
     let _ = fs::remove_file(source);
     Ok(())

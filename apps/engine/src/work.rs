@@ -1,5 +1,5 @@
 use crate::{
-    capture::{games, screenshot},
+    capture::{Binding, Selector, games, screenshot},
     ipc::Reply,
     media_process::media_dir,
     runtime::Event,
@@ -110,7 +110,12 @@ impl Media {
             screenshot: None,
         })
     }
-    pub(crate) fn screenshot(&mut self, root: &Path, selector: String) -> Result<()> {
+    pub(crate) fn screenshot(
+        &mut self,
+        root: &Path,
+        selector: Selector,
+        binding: Option<Arc<Binding>>,
+    ) -> Result<()> {
         if self
             .screenshot
             .as_ref()
@@ -119,7 +124,7 @@ impl Media {
             bail!("A screenshot is already being captured");
         }
         self.finish_screenshot();
-        let executable = games::executable(&selector);
+        let executable = selector.executable();
         let root = root.to_owned();
         let path = stage(&root);
         let ffmpeg = media_dir()?.join("ffmpeg.exe");
@@ -130,7 +135,8 @@ impl Media {
         let job = thread::Builder::new()
             .name("screenshot".into())
             .spawn(move || {
-                let result = screenshot::take(&ffmpeg, &selector, &path).and_then(|_| {
+                let _binding = binding;
+                let result = screenshot::take(&ffmpeg, selector, &path).and_then(|_| {
                     let game = executable
                         .as_deref()
                         .and_then(|exe| games::recognize(&root, exe));

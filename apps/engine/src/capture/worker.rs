@@ -188,11 +188,8 @@ pub fn worker(args: &[OsString]) -> Result<()> {
         .iter()
         .map(|a| a.to_str().context("Invalid worker argument"))
         .collect::<Result<Vec<_>>>()?;
-    let (kind, id) = a[0].split_once('=').context("Invalid capture target")?;
-    ensure!(
-        matches!(kind, "hwnd" | "hmonitor") && id.parse::<usize>()? > 0,
-        "Invalid capture target"
-    );
+    let target: super::Selector = serde_json::from_str(a[0]).context("Invalid capture target")?;
+    target.check()?;
     let (width, height, fps, bitrate) = (
         a[2].parse::<u32>()?,
         a[3].parse::<u32>()?,
@@ -229,7 +226,7 @@ pub fn worker(args: &[OsString]) -> Result<()> {
     // H.264 drops alpha. Retain the premultiplied RGB so translucent surfaces fade to black.
     let graph = format!(
         "gfxcapture={}:capture_cursor={capture_cursor}:max_framerate={capture_fps}:width={width}:height={height}:resize_mode=scale_aspect:premultiplied=1{}",
-        a[0],
+        target,
         if matches!(a[1], "qsv" | "software" | "nvenc-nv12" | "amf-nv12") {
             ",hwdownload,format=bgra,scale=threads=4:in_range=pc:out_range=tv:out_color_matrix=bt709,format=nv12"
         } else {
@@ -268,6 +265,8 @@ pub fn worker(args: &[OsString]) -> Result<()> {
         );
         thread::sleep(Duration::from_millis(5));
     };
+    // WGC now owns its capture item. Refuse a recycled HWND before opening any output.
+    target.check()?;
     eprintln!("source_ready=1");
     let codec = CString::new(codec)?;
     let mut writer = ptr::null_mut();
