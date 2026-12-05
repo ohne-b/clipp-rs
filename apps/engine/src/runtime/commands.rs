@@ -34,6 +34,7 @@ impl Engine {
             .is_some_and(|p| !p.is_dir())
             .into();
         capture["library_folder"] = json!(self.library_root);
+        capture["max_filter_games"] = json!(clipp_protocol::MAX_FILTER_GAMES);
         capture["library_bytes"] = json!(
             self.media
                 .used_bytes

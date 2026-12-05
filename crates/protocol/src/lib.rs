@@ -18,5 +18,6 @@ pub use settings::{
 };
 
 pub const MAX_FRAME: usize = 256 * 1024;
+pub const MAX_FILTER_GAMES: usize = 128;
 pub const VERSION: u16 = 1;
 pub mod installation;

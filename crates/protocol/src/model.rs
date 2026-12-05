@@ -113,6 +113,8 @@ pub enum Command {
         kind: String,
         #[serde(default, skip_serializing_if = "String::is_empty")]
         game: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        games: Vec<String>,
         oldest_first: bool,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         largest_first: bool,
