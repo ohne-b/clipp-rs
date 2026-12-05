@@ -88,8 +88,8 @@ job when quitting or installing an update.
 
 The engine writes settings through a temporary file and replacement. It stores
 clips in SQLite with a write-ahead log. A bounded worker runs imports, thumbnail
-generation, original-file exports and deletion. An independent read connection
-serves searches and pages while the writer is busy.
+generation, original-file exports and deletion. A separate catalog connection serves searches, pages and favorite edits during media jobs.
+The star updates on click, and the recorder acknowledges the SQLite write before reporting success.
 
 Imports are staged and fingerprinted before publication. Compatible MP4s copy
 directly. Other supported media can be remuxed or converted. Trash keeps media
@@ -109,7 +109,7 @@ recorder controls at the current display scale. Thumbnails load for the current
 library page. After a short hover, one Media Foundation player loops the local clip
 with audio muted. The dashboard samples it at 12 FPS into a reusable bitmap bounded
 to the thumbnail's 640 × 480 size limit. Both images use the same centered crop.
-The card can unmute that player or open fullscreen at the preview position.
+Cards with an audio track can unmute that player or open fullscreen at the preview position.
 Leaving the card releases the preview. The full player reads the selected file in the dashboard process and
 releases it when playback closes. [Window frame](../apps/dashboard/src/platform/frame.rs) · [Application](../apps/dashboard/src/app.rs)
 

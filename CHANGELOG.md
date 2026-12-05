@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- feat: Recorder settings, shortcuts and game presets save as you edit them.
+- fix: Library stars update immediately, silent previews show **No audio**, and opening a Library view keeps the window layout steady.
+- fix: Task Manager identifies the dashboard and recorder as **clipp-dashboard** and **clipp-engine**.
+
 - fix: Show playback controls over fullscreen video. Clicking a Library preview's speaker keeps the clip on the card, including while it loads or when it has no audio.
 
 - fix: Ease from clip thumbnails into hover playback with matching framing and consistent card controls. Return to the Library with the title-bar Back arrow.

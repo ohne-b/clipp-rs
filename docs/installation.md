@@ -21,7 +21,7 @@ Source builds put the setup EXE in `dist`. Published versions use the same filen
 
 The app stores its library in **%LOCALAPPDATA%\clipp-rs**. Saved videos are in the **media** folder. Moving the application leaves the library where it is. [Data and backups](data-and-privacy.md)
 
-In **Settings**, choose a display or window and click **Save settings**. Click **Replay OFF** in the title bar to start buffering. [Recording and shortcuts](usage.md)
+In **Settings**, choose a display or window. Click **Replay OFF** in the title bar to start buffering. [Recording and shortcuts](usage.md)
 
 ## Updates
 

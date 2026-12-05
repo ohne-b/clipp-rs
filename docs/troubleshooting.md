@@ -5,7 +5,7 @@
 | **Clip** is dimmed | Turn on **Replay**. Give the recorder a moment to start and check the message at the bottom of the dashboard. |
 | A saved replay is short | The buffer only contains footage since recording started. Check the duration under **Settings → Replay buffer**. |
 | A window stopped recording | If the window closed or the recorder restarted, choose the window again in Settings and save. Windows can reuse its old handle. |
-| A device is missing or the MP4 is silent | Select **Refresh sources**. Check **System audio** and **Microphone**, then save. For game sound, choose the device the game is playing through. |
+| A device is missing or the MP4 is silent | Select **Refresh sources**. Check **System audio** and **Microphone**. For game sound, choose the device the game is playing through. |
 | A shortcut does nothing | Check the binding under **Keyboard shortcuts**. Windows can reject a key combination already registered by another app. |
 | The recorder is offline | Keep both executables and the complete `media` folder together. Click the recorder status in the title bar to reconnect. |
 | An older video is missing | Search **All clips**, select **All types** and check **Trash**. |

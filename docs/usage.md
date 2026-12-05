@@ -6,7 +6,7 @@ Open **Settings → Capture** and choose a mode and target. In **Game** mode,
 **Automatically detect a game** can be saved before launch. With replay on,
 the recorder waits for a recognized game window and follows it through Alt+Tab.
 You can also select a specific running game. In **Video & replay**,
-set the replay duration. Select **Save settings**, then click **Replay OFF** to start buffering.
+set the replay duration, then click **Replay OFF** to start buffering. Settings apply as you change them.
 Press **F8** or click **Clip 30s** to save. The button shows your chosen
 duration. If the buffer is still filling, you get the footage recorded so far.
 
@@ -20,7 +20,7 @@ the full capture controls. [Recorder menu](images/quick-recorder.png)
 Open **Settings → Game presets** and select the detected game or choose its executable.
 Pick **Clips** to buffer recent footage, **Full session** to start a recording as soon as the game is captured, or **Off** to disable video recording for that game. Turn on Replay to arm automatic recording. With Replay off, **Alt+F7** can still start a session in Clips or Full session mode.
 
-Set a clip length, video quality, cursor or audio override and select **Save preset**. Fields set to **Use default** follow your current global settings. Game and Window capture use the preset for the selected executable through Alt+Tab. Desktop capture always uses your global settings. Finish an active session before changing its recording settings. You can edit other games during a session.
+Choose a clip length, video quality, cursor or audio override. The preset updates with each choice. Press Enter or leave the name field to finish a rename. Fields set to **Use default** follow your current global settings. Game and Window capture use the preset for the selected executable through Alt+Tab. Desktop capture always uses your global settings. Finish an active session before changing its recording settings. You can edit other games during a session.
 
 ![Game preset editor with Full session, 60-second clips and inherited video settings](images/game-presets.png)
 
@@ -50,8 +50,7 @@ silent recording. Use **Refresh sources** after plugging in a device.
 Under **Audio mix**, adjust the system and microphone levels independently.
 At 100% a source keeps its original level. **Mono microphone** centers a
 stereo input by averaging its two channels. **Record mouse cursor** controls
-whether the pointer appears over the selected display or window. Select
-**Save settings** to apply these choices to replays and sessions.
+whether the pointer appears over the selected display or window. Audio levels apply when you release the slider.
 
 Enable **Sound on session start and recording save** to hear the Windows
 information sound when a session begins or a replay or session finishes saving.
@@ -69,8 +68,7 @@ Open **Keyboard shortcuts** in the left rail. Select an action’s keyboard
 button and press the combination you want. Use a letter, digit or F1–F24
 (except F12), optionally with Ctrl, Alt, Shift or Win. Esc cancels recording.
 Use the trash button to clear an assignment, or open **Shortcut help** and
-choose **Restore defaults**. Select **Save** to apply your edits or **Cancel**
-to discard them. Saved shortcuts work while the dashboard is closed and are
+choose **Restore defaults**. Shortcuts apply when you release the recorded key and work while the dashboard is closed and are
 kept when you update clipp-rs.
 Saving a replay and adding a bookmark can share a shortcut. Starting and
 stopping a session and taking a screenshot each need their own shortcut.
@@ -147,7 +145,7 @@ it or choose **Delete permanently** to remove the library copy.
 
 ## Screenshots
 
-Select a display or window in **Settings** and save the selection. Press **F7**
+Select a display or window in **Settings** to use it for screenshots. Press **F7**
 or choose **Take screenshot** in **Library → Screenshots**. The engine saves a
 local PNG at the capture target's resolution. This works with replay and session
 recording off. The notification-area menu also has a **Take screenshot** action.
