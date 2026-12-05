@@ -90,6 +90,10 @@ imports are protected. If protected items and the new save exceed the limit, the
 
 ## Library
 
+At the bottom of the expanded sidebar, **used** counts saved clips and
+screenshots, including items in Trash. **Free** is the space available on the
+drive that holds the library. [Library storage meter](images/library-storage.png)
+
 The recorder looks for game information on this PC. When recording a window,
 it checks that window's executable. For a display, it checks the foreground
 window there, or the top visible application if another display has focus.
