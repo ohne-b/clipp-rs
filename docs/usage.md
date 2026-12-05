@@ -79,7 +79,7 @@ stopping a session and taking a screenshot each need their own shortcut.
 
 **Push to talk** gates the recorded microphone while you hold the selected key.
 **Separate audio tracks** adds isolated system/application and microphone tracks
-to the MP4. The first track always plays the full mix.
+to the MP4. The first track always plays the full mix. [Audio settings](images/recording-audio.png)
 
 The storage limit defaults to **Unlimited**. With a limit set, new saves trigger
 permanent cleanup of the oldest recordings, starting in Trash. Favorites and
