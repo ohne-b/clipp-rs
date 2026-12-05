@@ -59,7 +59,7 @@ component SelectedGames inherits Rectangle {
                 clicked => { Store.toggle-game-filter(game); }
             }
             if !slot.fits && (index == 0 || slot.x <= root.available + chips.spacing): Action {
-                x: 0px; y: (parent.height - self.height) / 2; height: 26px; inset: 8px;
+                x: 0px; y: (parent.height - self.height) / 2; height: 26px; width: self.preferred-width; inset: 8px;
                 label: "Show all selected games"; hint: self.label;
                 display-text: "+" + (Store.selected-games.length - index);
                 clicked => { root.show-all(); }
