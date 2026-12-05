@@ -204,20 +204,22 @@ export component Dashboard inherits Window {
         Rectangle {
             x: root.immersive ? 0px : 1px; y: self.x; width: parent.width - self.x; height: parent.height - self.y;
             background: Theme.canvas; border-top-left-radius: root.immersive ? 0px : Theme.workspace-radius; clip: true;
-            VerticalLayout {
+            if root.page != 3: Library {
+                visible: !root.player-open;
+                width: parent.width; height: parent.height;
+                take-screenshot => { root.take-screenshot(); }
+                navigate(view) => { root.navigate(view); }
+                search-changed(text) => { root.search-changed(text); }
+                browse-current => { root.browse-current(); }
+                change-page(forward) => { root.change-page(forward); }
+                open-clip(id, fullscreen) => { root.open-clip(id, fullscreen); }
+            }
+            if root.page == 3 || root.player-open: VerticalLayout {
                 spacing: 0px;
                 if root.page == 3 && !root.shortcuts-page && !root.player-open: SectionHeader {
                     height: root.section-height;
                     refresh-sources => { root.refresh-sources(); }
                     save-settings => { root.save-settings(); }
-                }
-                if !root.player-open && root.page != 3: Library {
-                    take-screenshot => { root.take-screenshot(); }
-                    navigate(view) => { root.navigate(view); }
-                    search-changed(text) => { root.search-changed(text); }
-                    browse-current => { root.browse-current(); }
-                    change-page(forward) => { root.change-page(forward); }
-                    open-clip(id, fullscreen) => { root.open-clip(id, fullscreen); }
                 }
                 if root.player-open: Player {
                     video-top: root.video-y - root.content-y;
