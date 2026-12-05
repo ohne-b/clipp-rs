@@ -97,6 +97,8 @@ component Tile inherits Rectangle {
     private property <string> hovered-clip: root.show-controls && root.visible ? root.card.id : "";
     changed hovered-clip => { Store.hover-clip(root.card.id, self.hovered-clip != ""); }
     private property <bool> previewing: Store.preview-id == root.card.id && root.card.id != "" && Store.preview-frame.width > 0;
+    private property <float> preview-opacity: root.previewing ? 1 : 0;
+    animate preview-opacity { duration: root.previewing && root.card.has-thumbnail ? 140ms : 0ms; easing: ease-out; }
 
     mouse := TouchArea {
         mouse-cursor: pointer;
@@ -108,13 +110,16 @@ component Tile inherits Rectangle {
                 vertical-stretch: 1;
                 background: #141414;
                 clip: true;
-                if root.card.has-thumbnail || root.previewing: Image {
+                if root.card.has-thumbnail && root.preview-opacity < 1: Image {
                     x: 0px;
                     y: 0px;
                     width: parent.width;
                     height: parent.height;
-                    source: root.previewing ? Store.preview-frame : root.card.thumbnail;
-                    image-fit: cover;
+                    source: root.card.thumbnail; image-fit: cover;
+                }
+                if root.previewing: Image {
+                    x: 0px; y: 0px; width: parent.width; height: parent.height;
+                    source: Store.preview-frame; image-fit: cover; opacity: root.preview-opacity;
                 }
                 if !root.card.has-thumbnail && !root.previewing: Image {
                     width: 28px; height: 28px;

@@ -107,7 +107,8 @@ code in `src/platform` owns the native frame, file dialogs, pipe client and play
 Win32 uses the Slint layout bounds to distinguish draggable caption space from
 recorder controls at the current display scale. Thumbnails load for the current
 library page. After a short hover, one Media Foundation player loops the local clip
-with audio muted. The dashboard samples it at 12 FPS into a reusable 480 × 270 bitmap.
+with audio muted. The dashboard samples it at 12 FPS into a reusable bitmap bounded
+to the thumbnail's 640 × 480 size limit. Both images use the same centered crop.
 The card can unmute that player or open fullscreen at the preview position.
 Leaving the card releases the preview. The full player reads the selected file in the dashboard process and
 releases it when playback closes. [Window frame](../apps/dashboard/src/platform/frame.rs) · [Application](../apps/dashboard/src/app.rs)
