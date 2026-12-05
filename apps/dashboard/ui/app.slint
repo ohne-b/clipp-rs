@@ -63,7 +63,8 @@ export component Dashboard inherits Window {
     in property caption-hover <=> titlebar.caption-hover;
     in property can-go-back <=> titlebar.can-go-back;
     in property can-go-forward <=> titlebar.can-go-forward;
-    in property capture-source <=> titlebar.capture-source;
+    in property <string> capture-source;
+    private property <string> source-name: Store.automatic-game && Store.detected-game != "" ? Store.detected-game : root.capture-source;
     in property source-is-window <=> titlebar.source-is-window;
     in property save-keycaps <=> titlebar.save-keycaps;
     in property session-keycaps <=> titlebar.session-keycaps;
@@ -189,6 +190,7 @@ export component Dashboard inherits Window {
     }
 
     titlebar := TitleBar {
+        capture-source: root.source-name;
         visible: !root.immersive;
         x: 0px; y: 0px; width: root.width; height: root.caption-height;
         show-recorder => { root.refresh-sources(); root.recorder-menu-open = true; quick.focus(); }
@@ -278,7 +280,7 @@ export component Dashboard inherits Window {
         menu := RecorderMenu {
             x: titlebar.source-x; y: root.caption-height - 3px;
             width: 332px; height: self.menu-height;
-            source-name: root.capture-source;
+            source-name: root.source-name;
             window-source: root.source-is-window; replay-enabled: root.buffer-active; recording: root.session-active;
             quality => { root.recorder-menu-open = false; root.visit-settings(SettingsSection.quality); }
             audio => { root.recorder-menu-open = false; root.visit-settings(SettingsSection.audio); }
