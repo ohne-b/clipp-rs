@@ -6,4 +6,4 @@
 - feat: Check for signed Windows updates under **Settings → Updates** and opt into prereleases.
 - feat: Press **F8** to save recent footage, **Alt+F7** to record a session or **F7** to save a PNG in the Screenshots tab.
 - feat: Browse recordings by game, preview a clip on hover and export the original video or screenshot.
-- feat: Play a session in fullscreen or jump to its bookmarks. Recording continues while the dashboard is closed.
+- feat: Press **F8** during a session to add a bookmark and save recent footage. Open the session to jump to a bookmark or watch in fullscreen.

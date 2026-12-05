@@ -48,7 +48,8 @@ jobs:
           git push origin "HEAD:refs/heads/feat/release-$env:VERSION"
           $notesFile = Join-Path $env:RUNNER_TEMP 'release-body.md'
           $template = Get-Content -Raw -LiteralPath .github/pull_request_template.md
-          $description = "Prepare clipp-rs v$env:VERSION. Review the linked CHANGELOG.md entry, Cargo version and Windows resources."
+          $head = git rev-parse HEAD
+          $description = "Prepare clipp-rs v$env:VERSION. Review the [changelog](https://github.com/$env:GITHUB_REPOSITORY/blob/$head/CHANGELOG.md), Cargo version and Windows resources."
           $body = $template.Replace('<!-- Describe the problem and what changes for the user. See docs/CONTRIBUTING.md. -->', $description)
           $body = $body.Replace('Canonical main commit incorporated:', "Canonical main commit incorporated: $env:GITHUB_SHA")
           [IO.File]::WriteAllText($notesFile, $body)
