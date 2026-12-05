@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- feat: Choose Desktop, Game or Window capture and keep the selected game visible when switching apps.
+- feat: Choose Desktop, Game or Window capture. Save automatic Game capture before launch and keep the selected game when switching apps.
 - feat: Browse game collections, search the game filter, star recordings and find large files or sessions without bookmarks.
 - feat: Choose application audio, test the microphone, use push-to-talk and export separate audio tracks.
 - feat: Assign a second replay length and shortcut, choose a library folder and set an optional storage limit.

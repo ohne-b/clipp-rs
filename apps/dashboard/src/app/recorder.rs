@@ -102,6 +102,10 @@ impl App {
             "Recording session"
         } else if active && replay {
             "Replay buffer active"
+        } else if status.settings.target == clipp_protocol::AUTO_GAME && game.is_empty() {
+            "Waiting for a game"
+        } else if replay && status.settings.target == clipp_protocol::AUTO_GAME {
+            "Replay paused"
         } else if replay {
             "Starting replay buffer"
         } else {

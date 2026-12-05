@@ -1,5 +1,5 @@
 use crate::{Dashboard, Shortcuts, Store};
-use clipp_protocol::{Choice, DEFAULT_SCREENSHOT_HOTKEY, Settings, Sources};
+use clipp_protocol::{AUTO_GAME, Choice, DEFAULT_SCREENSHOT_HOTKEY, Settings, Sources};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 const SIZES: [(u32, u32); 6] = [
@@ -121,7 +121,8 @@ pub(crate) fn populate(ui: &Dashboard, settings: &Settings, sources: &mut Source
         store.set_recording_sounds(options.recording_sounds);
     }
     ui.set_capture_source(capture_source(&settings.target, &sources.targets).into());
-    ui.set_source_is_window(settings.target.starts_with("window:"));
+    ui.set_source_is_window(settings.target.starts_with("window:") || settings.target == AUTO_GAME);
+    store.set_automatic_game(settings.target == AUTO_GAME);
     ui.set_replay_duration(settings.replay_seconds as i32);
     store.set_recording_quality(format!("{}p · {} FPS", settings.height, settings.fps).into());
     populate_sources(
@@ -265,7 +266,7 @@ pub(crate) fn read(ui: &Dashboard, mut settings: Settings, sources: &Sources) ->
 fn mode(c: &Choice) -> i32 {
     if c.id.starts_with("display:") {
         0
-    } else if c.label.starts_with("Game · ") {
+    } else if c.id == AUTO_GAME || c.label.starts_with("Game · ") {
         1
     } else {
         2
@@ -325,6 +326,9 @@ fn capture_source(target: &str, sources: &[Choice]) -> String {
         .and_then(|n| n.parse::<u32>().ok())
     {
         return format!("Display {}", u64::from(index) + 1);
+    }
+    if target == AUTO_GAME {
+        return "Waiting for a game".into();
     }
     if target == "window:0" {
         return "Choose a window".into();

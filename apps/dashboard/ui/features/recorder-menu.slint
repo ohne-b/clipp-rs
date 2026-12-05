@@ -48,13 +48,13 @@ export component RecorderMenu inherits Rectangle {
                     border-radius: Theme.radius; background: Theme.surface;
                     Image {
                         width: 28px; height: 28px; x: 7px; y: 7px; image-fit: contain;
-                        source: Store.detected-game-icon.width > 0 ? Store.detected-game-icon : root.window-source ? @image-url("../../../../assets/icons/app-window.svg") : @image-url("../../../../assets/icons/device-desktop.svg");
+                        source: Store.detected-game-icon.width > 0 ? Store.detected-game-icon : Store.automatic-game ? @image-url("../../../../assets/icons/device-gamepad.svg") : root.window-source ? @image-url("../../../../assets/icons/app-window.svg") : @image-url("../../../../assets/icons/device-desktop.svg");
                     }
                 }
                 VerticalLayout {
                     alignment: center; spacing: 3px; horizontal-stretch: 1;
                     Text { text: root.window-source && Store.detected-game != "" ? Store.detected-game : root.source-name; color: Theme.ink; font-size: 14px; font-weight: 600; overflow: elide; }
-                    Text { text: root.window-source ? (Store.detected-game == "" ? "Window capture" : "Game capture") : Store.detected-game != "" ? "Desktop · " + Store.detected-game : "Desktop capture"; color: Theme.soft; font-size: 12px; }
+                    Text { text: Store.automatic-game ? "Automatic game capture" : root.window-source ? (Store.detected-game == "" ? "Window capture" : "Game capture") : Store.detected-game != "" ? "Desktop · " + Store.detected-game : "Desktop capture"; color: Theme.soft; font-size: 12px; }
                 }
                 if Store.supports-games: Rectangle {
                     width: 32px;
