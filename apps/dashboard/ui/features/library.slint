@@ -55,101 +55,105 @@ component Tile inherits Rectangle {
     changed hovered-clip => { Store.hover-clip(root.card.id, self.hovered-clip != ""); }
     private property <bool> previewing: Store.preview-id == root.card.id && root.card.id != "" && Store.preview-frame.width > 0;
 
-    mouse := TouchArea { mouse-cursor: pointer; clicked => { root.pointer-focus = true; focus.focus(); root.activate(); } }
-    VerticalLayout {
-        padding: 1px; spacing: 0px;
-        Rectangle {
-            border-top-left-radius: Theme.group-radius - 1px; border-top-right-radius: Theme.group-radius - 1px;
-            vertical-stretch: 1;
-            background: #141414;
-            clip: true;
-            if root.card.has-thumbnail || root.previewing: Image {
-                x: 0px;
-                y: 0px;
-                width: parent.width;
-                height: parent.height;
-                source: root.previewing ? Store.preview-frame : root.card.thumbnail;
-                image-fit: cover;
+    mouse := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.pointer-focus = true; focus.focus(); root.activate(); }
+        VerticalLayout {
+            padding: 1px; spacing: 0px;
+            Rectangle {
+                border-top-left-radius: Theme.group-radius - 1px; border-top-right-radius: Theme.group-radius - 1px;
+                vertical-stretch: 1;
+                background: #141414;
+                clip: true;
+                if root.card.has-thumbnail || root.previewing: Image {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                    source: root.previewing ? Store.preview-frame : root.card.thumbnail;
+                    image-fit: cover;
+                }
+                if !root.card.has-thumbnail && !root.previewing: Image {
+                    width: 28px; height: 28px;
+                    source: root.card.duration == "" ? @image-url("../../../../assets/icons/photo-video.svg")
+                        : @image-url("../../../../assets/icons/player-play.svg");
+                    colorize: Theme.soft;
+                }
+                if root.previewing: Rectangle {
+                    x: 0px; y: parent.height - self.height; width: parent.width; height: 2px; background: #00000066;
+                    accessible-role: progress-indicator; accessible-label: "Previewing " + root.card.title;
+                    accessible-value: Store.preview-progress * 100; accessible-value-maximum: 100;
+                    Rectangle { x: 0px; y: 0px; width: parent.width * Store.preview-progress; height: parent.height; background: Theme.accent; }
+                }
+                if root.card.duration != "": Rectangle {
+                    x: parent.width - self.width - 9px;
+                    y: parent.height - self.height - 9px;
+                    width: time.preferred-width + 12px;
+                    height: 23px;
+                    border-radius: 5px;
+                    background: #111111e5;
+                    time := Text {
+                        text: root.card.duration;
+                        color: Theme.ink;
+                        font-size: 11px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
             }
-            if !root.card.has-thumbnail && !root.previewing: Image {
-                width: 28px; height: 28px;
-                source: root.card.duration == "" ? @image-url("../../../../assets/icons/photo-video.svg")
-                    : @image-url("../../../../assets/icons/player-play.svg");
-                colorize: Theme.soft;
-            }
-            if root.previewing: Rectangle {
-                x: 0px; y: parent.height - self.height; width: parent.width; height: 2px; background: #00000066;
-                accessible-role: progress-indicator; accessible-label: "Previewing " + root.card.title;
-                accessible-value: Store.preview-progress * 100; accessible-value-maximum: 100;
-                Rectangle { x: 0px; y: 0px; width: parent.width * Store.preview-progress; height: parent.height; background: Theme.accent; }
-            }
-            if root.card.duration != "": Rectangle {
-                x: parent.width - self.width - 9px;
-                y: parent.height - self.height - 9px;
-                width: time.preferred-width + 12px;
-                height: 23px;
-                border-radius: 5px;
-                background: #111111e5;
-                time := Text {
-                    text: root.card.duration;
-                    color: Theme.ink;
-                    font-size: 11px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+            HorizontalLayout {
+                height: 44px; padding-left: 10px; padding-right: 12px; spacing: 7px;
+                if root.card.game != "" && Store.page != 5: Action {
+                    y: (parent.height - self.height) / 2;
+                    width: 32px; height: 32px; icon-size: 26px; icon-only: true; quiet: true;
+                    label: root.card.game; hint: "Show clips from " + root.card.game;
+                    symbol: root.card.game-icon.width > 0 ? root.card.game-icon : Store.fallback-game-icon;
+                    preserve-icon-colors: true;
+                    clicked => { Store.open-game(root.card.game); }
+                }
+                if Store.page == 5 && root.card.game != "": Image {
+                    width: 32px; height: 32px; y: (parent.height - self.height) / 2; image-fit: contain;
+                    source: root.card.game-icon.width > 0 ? root.card.game-icon : Store.fallback-game-icon;
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 3px;
+                    Text {
+                        text: root.card.title;
+                        color: Theme.ink;
+                        font-size: 13px;
+                        font-weight: 600;
+                        overflow: elide;
+                    }
+                    if Store.page == 5: Text {
+                        text: root.card.subtitle; color: Theme.soft; font-size: 12px; overflow: elide;
+                    }
+                }
+                if Store.page != 5 && root.width >= 220px && root.card.file-size != "": Text {
+                    text: root.card.file-size; color: Theme.soft; font-size: 11px; vertical-alignment: center;
                 }
             }
         }
-        HorizontalLayout {
-            height: 44px; padding-left: 10px; padding-right: 12px; spacing: 7px;
-            if root.card.game != "" && Store.page != 5: Action {
-                y: (parent.height - self.height) / 2;
-                width: 32px; height: 32px; icon-size: 26px; icon-only: true; quiet: true;
-                label: root.card.game; hint: "Show clips from " + root.card.game;
-                symbol: root.card.game-icon.width > 0 ? root.card.game-icon : Store.fallback-game-icon;
-                preserve-icon-colors: true;
-                clicked => { Store.open-game(root.card.game); }
-            }
-            if Store.page == 5 && root.card.game != "": Image {
-                width: 32px; height: 32px; y: (parent.height - self.height) / 2; image-fit: contain;
-                source: root.card.game-icon.width > 0 ? root.card.game-icon : Store.fallback-game-icon;
-            }
-            VerticalLayout {
-                horizontal-stretch: 1;
-                alignment: center;
-                spacing: 3px;
-                Text {
-                    text: root.card.title;
-                    color: Theme.ink;
-                    font-size: 13px;
-                    font-weight: 600;
-                    overflow: elide;
-                }
-                if Store.page == 5: Text {
-                    text: root.card.subtitle; color: Theme.soft; font-size: 12px; overflow: elide;
-                }
-            }
-            if Store.page != 5 && root.width >= 220px && root.card.file-size != "": Text {
-                text: root.card.file-size; color: Theme.soft; font-size: 11px; vertical-alignment: center;
-            }
-        }
-    }
 
-    // Software clipping is rectangular. Cover the thumbnail up to the inside of the rounded outline.
-    Rectangle {
-        x: -Theme.group-radius; y: -Theme.group-radius;
-        width: root.width + 2 * Theme.group-radius; height: root.height + 2 * Theme.group-radius;
-        border-width: Theme.group-radius + root.border-width;
-        border-radius: 2 * Theme.group-radius; border-color: Theme.canvas;
-    }
-    Rectangle {
-        border-radius: Theme.group-radius; border-width: 1px; border-color: root.border-color;
-    }
-    if Store.page != 5 && Store.page != 2: Action {
-        x: parent.width - 34px; y: 6px; width: 28px; height: 28px; icon-only: true;
-        label: root.card.favorite ? "Remove from favorites" : "Add to favorites";
-        symbol: root.card.favorite ? @image-url("../../../../assets/icons/star-filled.svg") : @image-url("../../../../assets/icons/star.svg");
-        icon-ink: root.card.favorite ? Theme.accent : Theme.ink;
-        clicked => { Store.favorite-clip(root.card.id,!root.card.favorite); }
+        // Software clipping is rectangular. Cover the thumbnail up to the inside of the rounded outline.
+        Rectangle {
+            x: -Theme.group-radius; y: -Theme.group-radius;
+            width: root.width + 2 * Theme.group-radius; height: root.height + 2 * Theme.group-radius;
+            border-width: Theme.group-radius + root.border-width;
+            border-radius: 2 * Theme.group-radius; border-color: Theme.canvas;
+        }
+        Rectangle {
+            border-radius: Theme.group-radius; border-width: 1px; border-color: root.border-color;
+        }
+        if Store.page != 5 && Store.page != 2: Action {
+            x: parent.width - 34px; y: 6px; width: 28px; height: 28px; icon-only: true;
+            opacity: mouse.has-hover || root.focus-visible || self.focus-visible ? 1 : 0;
+            label: root.card.favorite ? "Remove from favorites" : "Add to favorites";
+            symbol: root.card.favorite ? @image-url("../../../../assets/icons/star-filled.svg") : @image-url("../../../../assets/icons/star.svg");
+            icon-ink: root.card.favorite ? Theme.accent : Theme.ink;
+            clicked => { Store.favorite-clip(root.card.id,!root.card.favorite); }
+        }
     }
     focus := FocusScope {
         x: 0px;
