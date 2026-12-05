@@ -7,8 +7,8 @@
 <p align="center">A local screen recorder and clip library for Windows.</p>
 
 <p align="center">
-  <img src=".github/assets/windows-x64.svg" alt="Windows 11 x64">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-F97316?style=flat-square" alt="License: GPLv3"></a>
+  <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-GPLv3-30A46C?style=flat-square" alt="License: GPLv3"></a>
+  <a href="https://github.com/ohne-b/clipp-rs/releases"><img src="https://img.shields.io/badge/Download-F97316?style=flat-square&amp;logo=github&amp;logoColor=white" alt="Download clipp-rs for Windows 11 x64"></a>
 </p>
 
 ![clipp-rs library with three recorded Freedoom levels](.github/assets/library.webp)
@@ -19,8 +19,8 @@ Closing the dashboard keeps the recorder running. Your library stays on your PC.
 
 ## Get started
 
-Run the Windows x64 setup EXE and open **clipp-rs** from Start. Choose a window
-or display in **Settings**, then turn on **Replay**. [Installation](docs/installation.md)
+Windows 11, x64. See [Releases](https://github.com/ohne-b/clipp-rs/releases)
+and the [installation guide](docs/installation.md).
 
 [Documentation](docs/README.md) covers recording, shortcuts, playback and backups.
 
@@ -29,15 +29,16 @@ or display in **Settings**, then turn on **Replay**. [Installation](docs/install
 <img src=".github/assets/ram-comparison.png" width="720" alt="Idle private working set with three clips: 14.1 MiB with the dashboard open and 2.0 MiB after closing it.">
 
 Median private working set on a private Windows desktop with three clips and
-capture off. [Measurements and recording benchmarks](docs/verification.md)
+capture off.
 
 ## Contributing
 
 See [Contributing](docs/CONTRIBUTING.md) for the Windows build and tests.
+[Report a bug](https://github.com/ohne-b/clipp-rs/issues) with your version and steps to reproduce it.
 
 ## License and credits
 
-clipp-rs is licensed under the [GNU General Public License, version 3 only](LICENSE).
+clipp-rs is licensed under the [GNU General Public License, version 3 only](LICENSE.md).
 The green play logo adapts the Rust Foundation’s gear. The dashboard uses Slint,
 Manrope and Tabler Icons. [Artwork and third-party licenses](NOTICE.md)
 

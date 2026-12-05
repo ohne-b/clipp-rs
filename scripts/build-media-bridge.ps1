@@ -1,11 +1,11 @@
 $ErrorActionPreference = 'Stop'
-$media = Join-Path $PSScriptRoot 'media'
+$media = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../target/media'))
 $sdk = Join-Path $media 'sdk'
 $source = Join-Path $PSScriptRoot '../apps/engine/src/capture/media.c'
 $dll = Join-Path $media 'clipp-media.dll'
 $stamp = Join-Path $sdk 'clipp-media.sha256'
 . (Join-Path $PSScriptRoot 'media-sdk.ps1')
-if (!(Test-MediaSdk $sdk)) { throw 'The FFmpeg SDK differs from the pinned headers and import libraries. Run tools/fetch-media.ps1.' }
+if (!(Test-MediaSdk $sdk)) { throw 'The FFmpeg SDK differs from the pinned headers and import libraries. Run scripts/fetch-media.ps1.' }
 $inputs = ((Get-FileHash -LiteralPath $source,$PSCommandPath -Algorithm SHA256).Hash -join ' ') + ' ' + $mediaSdkHash
 if ((Test-Path -LiteralPath $dll) -and (Test-Path -LiteralPath $stamp)) {
     $current = $inputs + ' ' + (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash

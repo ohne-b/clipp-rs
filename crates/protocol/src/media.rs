@@ -15,9 +15,8 @@ pub fn media_dir() -> anyhow::Result<PathBuf> {
     }
     if let Some(target) = exe.parent().and_then(Path::parent)
         && target.file_name().is_some_and(|s| s == "target")
-        && let Some(repo) = target.parent()
     {
-        let dev = repo.join("tools/media");
+        let dev = target.join("media");
         if dev.join("ffmpeg.exe").is_file() {
             return Ok(dev);
         }

@@ -114,10 +114,10 @@ mod tests {
 
     #[test]
     fn screenshot_lifecycle_preserves_recordings_and_original_bytes() {
-        let media = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/media");
+        let media = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/media");
         let ffmpeg = media.join("ffmpeg.exe");
         if !ffmpeg.is_file() {
-            eprintln!("Screenshot lifecycle test requires tools/media/ffmpeg.exe");
+            eprintln!("Screenshot lifecycle test requires target/media/ffmpeg.exe");
             return;
         }
         let dir = tempfile::tempdir().unwrap();

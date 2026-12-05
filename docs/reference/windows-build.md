@@ -1,6 +1,6 @@
 # Windows build
 
-The distribution contains separate launcher, application, updater, and recorder binaries. Authenticode validation on this machine reported Medal B.V. for both `Medal.exe` files, `Update.exe`, and the recorder executable. Artifact sizes, hashes, publisher observations, and REA record IDs are in the [build evidence](../../evidence/build.json).
+The distribution contains separate launcher, application, updater, and recorder binaries. Authenticode validation on this machine reported Medal B.V. for both `Medal.exe` files, `Update.exe`, and the recorder executable.
 
 ## Installed layout
 
