@@ -42,7 +42,6 @@ Use the release build for playback, recording and performance tests.
 cargo fmt --all -- --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
-./scripts/test-installer.ps1 -ArtifactDirectory dist
 ./scripts/test-deployment.ps1 -ArtifactDirectory dist
 ```
 
@@ -53,7 +52,8 @@ check workspace lints, build the release package and exercise the installer.
 To test packaging before a merge, dispatch Validation on the PR branch.
 
 Run the PowerShell checks from a 64-bit shell after packaging. The deployment
-check uses the cached NSIS and WiX tools and a unique per-user installer identity.
+check verifies the portable package and setup, then exercises a unique per-user
+installer identity with the cached NSIS and WiX tools.
 Use synthetic media and disposable recorder scopes for interactive checks. Keep
 machine-local runners and raw captures outside Git. Remove generated clips,
 test scopes and one-off build caches when the run finishes.
