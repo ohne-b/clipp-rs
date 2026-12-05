@@ -96,7 +96,7 @@ component Tile inherits Rectangle {
     accessible-action-default => { if root.card.id != "" { root.activate(); } }
     forward-focus: focus;
     private property <bool> video: Store.page != 5 && root.card.duration != "";
-    private property <bool> show-controls: root.video && (mouse.has-hover || root.focus-visible || sound.focus-visible || expand.focus-visible);
+    private property <bool> show-controls: root.video && (mouse.has-hover || root.focus-visible || sound.hovered || sound.focus-visible || expand.hovered || expand.focus-visible);
     private property <string> hovered-clip: root.show-controls && root.visible ? root.card.id : "";
     changed hovered-clip => { Store.hover-clip(root.card.id, self.hovered-clip != ""); }
     private property <bool> previewing: Store.preview-id == root.card.id && root.card.id != "" && Store.preview-frame.width > 0;
@@ -155,9 +155,12 @@ component Tile inherits Rectangle {
                 }
                 sound := CardButton {
                     x: root.control-inset; y: parent.height - self.height - root.control-inset;
-                    visible: root.show-controls && (!root.previewing || Store.preview-has-audio);
-                    label: Store.preview-muted ? "Unmute preview" : "Mute preview";
-                    symbol: Store.preview-muted ? @image-url("../../../../assets/icons/volume-off.svg") : @image-url("../../../../assets/icons/volume.svg");
+                    // Keep the hit target in place while Windows activates the window or the first frame arrives.
+                    visible: root.video && (!root.previewing || Store.preview-has-audio);
+                    opacity: root.show-controls ? 1 : 0;
+                    private property <bool> muted: Store.preview-id != root.card.id || Store.preview-muted;
+                    label: self.muted ? "Unmute preview" : "Mute preview";
+                    symbol: self.muted ? @image-url("../../../../assets/icons/volume-off.svg") : @image-url("../../../../assets/icons/volume.svg");
                     clicked => { Store.toggle-preview-sound(root.card.id); }
                 }
                 if root.show-controls && root.previewing && !Store.preview-has-audio: Rectangle {
@@ -169,7 +172,7 @@ component Tile inherits Rectangle {
                 }
                 expand := CardButton {
                     x: parent.width - self.width - root.control-inset; y: parent.height - self.height - root.control-inset;
-                    visible: root.show-controls;
+                    visible: root.video; opacity: root.show-controls ? 1 : 0;
                     label: "Play fullscreen";
                     symbol: @image-url("../../../../assets/icons/fullscreen.svg");
                     clicked => { root.opened(root.card.id, true); }

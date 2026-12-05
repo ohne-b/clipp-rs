@@ -19,9 +19,13 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         }
         if store.get_preview_id() == id {
             let muted = !store.get_preview_muted();
-            match owner.borrow().preview.as_ref().map(|p| p.set_muted(muted)) {
+            let mut state = owner.borrow_mut();
+            match state.preview.as_ref().map(|p| p.set_muted(muted)) {
                 Some(Err(e)) => super::message(&ui, format!("Could not change preview audio. {e}")),
-                _ => store.set_preview_muted(muted),
+                _ => {
+                    state.audible_preview = (!muted).then_some(id);
+                    store.set_preview_muted(muted);
+                }
             }
         }
     });
@@ -58,6 +62,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         if clip.duration_ms == 0 {
             return;
         }
+        store.set_preview_muted(state.audible_preview.as_ref() != Some(&id));
         store.set_preview_id(id.clone());
         let weak = ui.as_weak();
         let owner = Rc::downgrade(&owner);
