@@ -57,10 +57,10 @@ def game_process(lab, number, name, color):
         assert u.FindWindowW("Static", title) == hwnd
         yield title, exe
     finally:
-        exe.with_suffix(".stop").touch()
         try:
+            exe.with_suffix(".stop").touch()
             process.wait(3)
-        except sp.TimeoutExpired:
+        except (OSError, sp.TimeoutExpired):
             process.kill()
             process.wait()
 
@@ -95,12 +95,10 @@ if ($colors.Count -lt 2) {throw 'Fixture has no recognizable colored icon'}
 
 def verify(bin_dir):
     lab = ScopedEngine(bin_dir)
-    lab.root.mkdir(parents=True)
     settings = dict(target="window:0", replay_enabled=False, desktop_audio="", microphone="",
                     recording_options=dict(capture_cursor=False), encoder="software", fps=15,
                     width=320, height=180, bitrate_kbps=1400, replay_seconds=2)
     settings.update({f"{action}_hotkey": "" for action in ("save", "session", "bookmark", "screenshot")})
-    (lab.root / "settings.json").write_text(json.dumps(settings))
     games = [("Orbit Circuit", 0x2840C8), ("Moon Rally", 0x4AB72A)]
     ffmpeg = lab.bin / "media/ffmpeg.exe"
     if not ffmpeg.is_file():
@@ -111,6 +109,8 @@ def verify(bin_dir):
                        limit=limit, query="", oldest_first=False)
 
     try:
+        lab.root.mkdir(parents=True)
+        (lab.root / "settings.json").write_text(json.dumps(settings))
         with ExitStack() as stack:
             fixtures = [stack.enter_context(game_process(lab, i, name, color))
                         for i, (name, color) in enumerate(games, 1)]
@@ -166,6 +166,8 @@ def verify(bin_dir):
 
 
 if __name__ == "__main__":
+    if not __debug__:
+        raise SystemExit("Run game-library verification without Python optimization.")
     if sys.argv[1:2] == ["--fixture"]:
         fixture_window(sys.argv[2], int(sys.argv[3]))
     else:
