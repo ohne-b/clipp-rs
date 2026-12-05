@@ -67,7 +67,7 @@ class LocalMainTest(unittest.TestCase):
         self.library = Path(self.env["LOCALAPPDATA"]) / "clipp-rs-tests" / scope
         self.library.mkdir(parents=True)
         self.engine = self.library / "engine.lock"
-        self.assertEqual(self.stage, self.repo / "target/dev-dashboard")
+        self.assertTrue(self.stage.samefile(self.repo / "target/dev-dashboard"))
 
     def git(self, root, *args):
         return dev.git(root, "-c", "user.name=Watcher Fixture", "-c", "user.email=fixture@example.invalid",
