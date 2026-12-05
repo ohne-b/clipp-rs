@@ -104,7 +104,7 @@ the executable that displays the game, and confirm its name. You can also use
 **Add a game** in the recorder menu. Registering the same executable again
 updates its name for future recordings.
 
-Click a card’s game badge to see that game’s clips. **Library → Games** groups clips by game with a cover and clip count. Star a recording to keep it under **Favorites**. Select **Largest first** to find large files, or **Sessions → No bookmarks** to find unmarked recordings. **Filter by game** works across
+Click the game icon beside a clip’s title to see that game’s clips. **Library → Games** groups clips by game with a cover and clip count. Click the star to add a recording to **Favorites**. A filled star marks a favorite. Select **Largest first** to find large files, or **Sessions → No bookmarks** to find unmarked recordings. **Filter by game** works across
 all pages and combines with search and clip type. Sessions keep the first
 recognized game. A replay uses the game shown for the longest time in the
 saved interval, including time spent outside games. Older untagged clips
