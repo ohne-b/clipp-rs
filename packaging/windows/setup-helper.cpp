@@ -730,7 +730,11 @@ int run(const std::vector<wstring>& args) {
         return 0;
     }
     if ((action == L"install" && args.size() == 10) || (action == L"verify" && args.size() == 5)) {
-        const fs::path msi = args[3];
+        // NSIS can inherit an 8.3 alias for its extraction directory from TEMP.
+        wchar_t payload[MAX_PATH]{};
+        auto length = GetLongPathNameW(args[3].c_str(), payload, ARRAYSIZE(payload));
+        if (!length || length >= ARRAYSIZE(payload)) fail(L"Could not expand the embedded MSI path.");
+        const fs::path msi = payload;
         auto msi_pin = open_checked(msi,false,GENERIC_READ,FILE_SHARE_READ);
         if (!eq(digest(msi_pin.get()),args[4])) fail(L"The embedded Windows Installer package failed SHA-256 verification.",ERROR_CRC);
         Package pkg(msi);
