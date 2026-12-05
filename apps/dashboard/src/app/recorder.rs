@@ -5,7 +5,6 @@ use crate::{
     platform::client::{Browse, Job},
 };
 use clipp_protocol::{Command, Sources, Status};
-
 use slint::ComponentHandle;
 
 impl App {
@@ -51,8 +50,14 @@ impl App {
         store.set_supports_games(status.capture["game_detection"].as_bool().unwrap_or(false));
         if game != store.get_detected_game().as_str() {
             store.set_detected_game(game.into());
-            let icon = status.capture["game_icon"].as_str().and_then(|p| slint::Image::load_from_path(std::path::Path::new(p)).ok());
-            store.set_detected_game_icon(if game.is_empty() { slint::Image::default() } else { icon.unwrap_or_else(|| store.get_fallback_game_icon()) });
+            let icon = status.capture["game_icon"]
+                .as_str()
+                .and_then(|p| slint::Image::load_from_path(std::path::Path::new(p)).ok());
+            store.set_detected_game_icon(if game.is_empty() {
+                slint::Image::default()
+            } else {
+                icon.unwrap_or_else(|| store.get_fallback_game_icon())
+            });
         }
         let recording = status.capture["recording"].as_bool().unwrap_or(false);
         let replay = status.settings.replay_enabled;

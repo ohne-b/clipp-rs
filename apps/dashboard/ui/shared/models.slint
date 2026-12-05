@@ -55,11 +55,11 @@ export global Store {
     callback toggle-fullscreen;
     in property <bool> connected;
     in property <bool> connecting;
+    in property <bool> has-screenshot-support;
 
     // Library
     in property <image> fallback-game-icon: @image-url("../../../../assets/icons/device-gamepad.svg");
     in property <[string]> game-options: ["All games"];
-    in property <bool> has-screenshot-support;
     in-out property <int> game-index;
     in-out property <bool> focus-search;
     in-out property <bool> library-collapsed;
@@ -80,12 +80,12 @@ export global Store {
     in property <string> selected-subtitle;
     in property <image> selected-thumbnail;
     in property <bool> selected-has-thumbnail;
+    in property <bool> selected-screenshot;
+    in property <image> selected-image;
     in property <bool> playback-ready;
     in property <string> playback-error;
     callback retry-playback;
     in property <bool> playing;
-    in property <bool> selected-screenshot;
-    in property <image> selected-image;
     in property <bool> muted;
     in property <float> play-position;
     in property <float> clip-duration;

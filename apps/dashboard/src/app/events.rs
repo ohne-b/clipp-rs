@@ -14,7 +14,9 @@ use std::{cell::RefCell, ffi::OsStr, rc::Rc};
 pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     let game_ui = ui.as_weak();
     ui.global::<crate::Store>().on_add_custom_game(move || {
-        let Some(ui) = game_ui.upgrade() else { return; };
+        let Some(ui) = game_ui.upgrade() else {
+            return;
+        };
         if !ui.global::<crate::Store>().get_supports_games() {
             message(&ui, "Connect a recorder with game recognition");
             return;
@@ -22,8 +24,14 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         match dialogs::game_executable(&ui) {
             Ok(Some(exe)) => {
                 let stem = exe.file_stem().and_then(OsStr::to_str).unwrap_or_default();
-                let title = stem.strip_suffix("-Win64-Shipping").unwrap_or(stem).replace(['_', '-'], " ");
-                ui.invoke_name_custom_game(exe.to_string_lossy().as_ref().into(), title.trim().into());
+                let title = stem
+                    .strip_suffix("-Win64-Shipping")
+                    .unwrap_or(stem)
+                    .replace(['_', '-'], " ");
+                ui.invoke_name_custom_game(
+                    exe.to_string_lossy().as_ref().into(),
+                    title.trim().into(),
+                );
             }
             Ok(None) => {}
             Err(error) => message(&ui, error.to_string()),
@@ -78,7 +86,15 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
             message(&ui, "Enter a game name of up to 256 bytes");
             return;
         }
-        app.borrow().request(&ui, Command::RegisterGame { path: path.as_str().into(), name: name.into() }, "Custom game saved", "Saving custom game…");
+        app.borrow().request(
+            &ui,
+            Command::RegisterGame {
+                path: path.as_str().into(),
+                name: name.into(),
+            },
+            "Custom game saved",
+            "Saving custom game…",
+        );
     });
     on!(on_navigate, |app, ui, page| {
         app.borrow_mut().navigate(&ui, page);
@@ -216,7 +232,12 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
                     {
                         app.close_clip(&ui);
                     }
-                    app.request(&ui, Command::Purge { id: clip.id }, "", "Deleting library item…");
+                    app.request(
+                        &ui,
+                        Command::Purge { id: clip.id },
+                        "",
+                        "Deleting library item…",
+                    );
                 }
                 Ok(false) => {}
                 Err(error) => message(&ui, format!("Could not open the confirmation. {error}")),
@@ -277,7 +298,8 @@ impl App {
                     ui.set_connecting(false);
                     ui.set_connected(false);
                     ui.global::<crate::Store>().set_detected_game("".into());
-                    ui.global::<crate::Store>().set_detected_game_icon(slint::Image::default());
+                    ui.global::<crate::Store>()
+                        .set_detected_game_icon(slint::Image::default());
                     ui.set_status_title("Recorder offline".into());
                     ui.set_buffer_active(false);
                     ui.set_session_active(false);

@@ -110,7 +110,11 @@ fn card(clip: &Clip, include_date: bool) -> ClipCard {
     }
     ClipCard {
         game: clip.game.as_deref().unwrap_or_default().into(),
-        game_icon: clip.game_icon.as_deref().and_then(|path| Image::load_from_path(path).ok()).unwrap_or_default(),
+        game_icon: clip
+            .game_icon
+            .as_deref()
+            .and_then(|path| Image::load_from_path(path).ok())
+            .unwrap_or_default(),
         id: clip.id.as_str().into(),
         title: clip.title.as_str().into(),
         subtitle: subtitle.into(),

@@ -26,10 +26,17 @@ pub fn game_executable(ui: &Dashboard) -> Result<Option<PathBuf>> {
     unsafe {
         let dialog: IFileDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
         dialog.SetTitle(w!("Choose the game executable"))?;
-        dialog.SetOptions(FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR | FOS_PATHMUSTEXIST | FOS_FILEMUSTEXIST)?;
-        dialog.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("Game executables"), pszSpec: w!("*.exe") }])?;
+        dialog.SetOptions(
+            FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR | FOS_PATHMUSTEXIST | FOS_FILEMUSTEXIST,
+        )?;
+        dialog.SetFileTypes(&[COMDLG_FILTERSPEC {
+            pszName: w!("Game executables"),
+            pszSpec: w!("*.exe"),
+        }])?;
         if let Err(error) = dialog.Show(Some(hwnd(ui)?)) {
-            if error.code() == ERROR_CANCELLED.to_hresult() { return Ok(None); }
+            if error.code() == ERROR_CANCELLED.to_hresult() {
+                return Ok(None);
+            }
             return Err(error.into());
         }
         let selected = dialog.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?;
