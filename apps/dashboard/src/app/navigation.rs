@@ -117,6 +117,7 @@ impl App {
     }
 
     fn begin_navigation(&mut self, ui: &Dashboard) {
+        self.submit_preset(ui, false, false);
         self.stop_preview(ui);
         self.search_timer.stop();
         self.pending_clip = None;

@@ -261,6 +261,7 @@ impl App {
             .find(|p| executable_key(&p.executable) == key);
         let store = ui.global::<Store>();
         store.set_existing_preset(existing.is_some());
+        let create = existing.is_none();
         let editor = Editor::new(
             existing.cloned().unwrap_or(GamePreset {
                 executable: path,
@@ -271,6 +272,75 @@ impl App {
         );
         editor.show(&store);
         self.preset_editor = Some(editor);
+        if create {
+            self.submit_preset(ui, false, true);
+        }
+    }
+
+    pub(super) fn submit_preset(&mut self, ui: &Dashboard, remove: bool, create: bool) {
+        let store = ui.global::<Store>();
+        let Some(editor) = &self.preset_editor else {
+            return;
+        };
+        let preset = editor.read(&store);
+        let cmd = if remove {
+            Command::RemoveGamePreset {
+                executable: preset.executable.clone(),
+            }
+        } else {
+            if !create && preset == editor.preset {
+                return;
+            }
+            if let Err(e) = preset.validate() {
+                message(ui, e.to_string());
+                store.set_preset_name(editor.preset.name.as_str().into());
+                return;
+            }
+            Command::SaveGamePreset {
+                preset: Box::new(preset.clone()),
+            }
+        };
+        if self.send(ui, Job::Preset(cmd)) {
+            self.preset_editor.as_mut().unwrap().preset = preset;
+            self.pending_presets += 1;
+            store.set_preset_pending(true);
+        } else {
+            editor.show(&store);
+        }
+    }
+
+    pub(super) fn preset_result(
+        &mut self,
+        ui: &Dashboard,
+        path: PathBuf,
+        removed: bool,
+        result: Result<(), String>,
+    ) {
+        self.pending_presets -= 1;
+        let store = ui.global::<Store>();
+        store.set_preset_pending(self.pending_presets != 0);
+        let current = self
+            .preset_editor
+            .as_ref()
+            .is_some_and(|e| e.preset.executable == path);
+        if let Err(e) = result {
+            message(ui, e);
+            if current && self.pending_presets == 0 {
+                if let Some(saved) = self.presets.iter().find(|p| p.executable == path) {
+                    let editor = Editor::new(saved.clone(), &self.sources);
+                    editor.show(&store);
+                    self.preset_editor = Some(editor);
+                } else {
+                    self.preset_editor = None;
+                    store.set_preset_path("".into());
+                }
+            }
+        } else if current && removed {
+            self.preset_editor = None;
+            store.set_preset_path("".into());
+        } else if current {
+            store.set_existing_preset(true);
+        }
     }
 }
 
@@ -306,7 +376,9 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     let state = app.clone();
     store.on_close_preset(move || {
         if let Some(ui) = weak.upgrade() {
-            state.borrow_mut().preset_editor = None;
+            let mut app = state.borrow_mut();
+            app.submit_preset(&ui, false, false);
+            app.preset_editor = None;
             ui.global::<Store>().set_preset_path("".into());
         }
     });
@@ -314,28 +386,8 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     let state = app.clone();
     store.on_submit_preset(move |remove| {
         let Some(ui) = weak.upgrade() else { return };
-        let store = ui.global::<Store>();
-        let app = state.borrow();
-        let Some(editor) = &app.preset_editor else {
-            return;
-        };
-        if store.get_preset_pending() {
-            return;
+        if let Ok(mut app) = state.try_borrow_mut() {
+            app.submit_preset(&ui, remove, false);
         }
-        let cmd = if remove {
-            Command::RemoveGamePreset {
-                executable: editor.preset.executable.clone(),
-            }
-        } else {
-            let preset = editor.read(&store);
-            if let Err(e) = preset.validate() {
-                message(&ui, e.to_string());
-                return;
-            }
-            Command::SaveGamePreset {
-                preset: Box::new(preset),
-            }
-        };
-        store.set_preset_pending(app.send(&ui, Job::Preset(cmd)));
     });
 }

@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 pub enum Job {
     Connect,
     Microphone(String),
+    Settings(Box<(clipp_protocol::Settings, clipp_protocol::Settings)>),
     Favorite(String, bool),
     Preset(Command),
     SaveShortcuts(Shortcuts),
@@ -49,7 +50,8 @@ pub enum Update {
     Offline(String),
     Status(Box<Status>),
     UpdaterResult(Result<(), String>),
-    PresetResult(Result<(), String>),
+    PresetResult(std::path::PathBuf, bool, Result<(), String>),
+    SettingsResult(Result<(), String>),
     ShortcutsResult(Result<(), String>),
     Library {
         browse: Browse,
@@ -63,10 +65,11 @@ pub enum Update {
     Message(String),
 }
 
-pub fn start(ui: slint::Weak<Dashboard>) -> Result<(SyncSender<Job>, Receiver<Update>)> {
+type Client = (SyncSender<Job>, Receiver<Update>, thread::JoinHandle<()>);
+pub fn start(ui: slint::Weak<Dashboard>) -> Result<Client> {
     let (job_tx, jobs) = mpsc::sync_channel(16);
     let (updates, update_rx) = mpsc::sync_channel(16);
-    thread::Builder::new()
+    let worker = thread::Builder::new()
         .name("dashboard-ipc".into())
         .spawn(move || {
             run(jobs, move |update| {
@@ -75,7 +78,7 @@ pub fn start(ui: slint::Weak<Dashboard>) -> Result<(SyncSender<Job>, Receiver<Up
                 }
             });
         })?;
-    Ok((job_tx, update_rx))
+    Ok((job_tx, update_rx, worker))
 }
 
 fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
@@ -110,9 +113,25 @@ fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
         let mut updater_result = None;
         let mut shortcuts_result = None;
         let mut preset_result = None;
+        let mut settings_result = None;
         match job {
             Some(Job::Stop) => return,
             Some(Job::Connect) => send(Update::Connecting),
+            Some(Job::Settings(edit)) => {
+                let (before, after) = *edit;
+                settings_result = Some(
+                    status()
+                        .and_then(|current| {
+                            let mut settings = current.settings;
+                            crate::features::settings::apply_edit(&mut settings, &before, after);
+                            request(&Command::Configure {
+                                settings: Box::new(settings),
+                            })
+                            .map(|_| ())
+                        })
+                        .map_err(|e| e.to_string()),
+                );
+            }
             Some(Job::Microphone(id)) => {
                 if let Err(error) = status().and_then(|current| {
                     let mut settings = current.settings;
@@ -156,7 +175,16 @@ fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
                 send(Update::Favorite(id, result));
             }
             Some(Job::Preset(command)) => {
-                preset_result = Some(request(&command).map(|_| ()).map_err(|e| e.to_string()));
+                let (path, removed) = match &command {
+                    Command::SaveGamePreset { preset } => (preset.executable.clone(), false),
+                    Command::RemoveGamePreset { executable } => (executable.clone(), true),
+                    _ => unreachable!(),
+                };
+                preset_result = Some(Update::PresetResult(
+                    path,
+                    removed,
+                    request(&command).map(|_| ()).map_err(|e| e.to_string()),
+                ));
             }
             Some(Job::Updater(command)) => {
                 updater_result = Some(
@@ -242,11 +270,14 @@ fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
                 send(Update::Offline(error.to_string()));
             }
         }
+        if let Some(result) = settings_result {
+            send(Update::SettingsResult(result));
+        }
         if let Some(result) = updater_result {
             send(Update::UpdaterResult(result));
         }
         if let Some(result) = preset_result {
-            send(Update::PresetResult(result));
+            send(result);
         }
         if let Some(result) = shortcuts_result {
             send(Update::ShortcutsResult(result));

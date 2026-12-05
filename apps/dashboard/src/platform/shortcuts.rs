@@ -153,6 +153,7 @@ impl Recorder {
                         }
                         self.cancel(&ui);
                         ui.set_shortcut_draft(draft);
+                        ui.global::<crate::Store>().invoke_save_shortcuts();
                     } else {
                         ui.set_message(
                             "Use a letter, digit or F1–F24 (except F12), or press Esc to cancel."

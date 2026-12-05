@@ -36,7 +36,10 @@ pub(crate) const SCREENSHOTS: i32 = 4;
 struct App {
     jobs: SyncSender<Job>,
     updates: Receiver<Update>,
+    client_thread: Option<std::thread::JoinHandle<()>>,
     settings: Option<Settings>,
+    submitted_settings: Option<Settings>,
+    pending_settings: usize,
     executable: Option<PathBuf>,
     registered_directory: Option<PathBuf>,
     update: UpdateStatus,
@@ -48,6 +51,7 @@ struct App {
     sources: Sources,
     presets: Vec<clipp_protocol::GamePreset>,
     preset_editor: Option<presets::Editor>,
+    pending_presets: usize,
     history: History,
     pending_clip: Option<String>,
     next_detail: u64,
@@ -94,6 +98,7 @@ pub(crate) fn run() -> Result<()> {
     let mut marker = Some(marker);
     let weak = ui.as_weak();
     use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
+    let closing = app.clone();
     ui.window().on_winit_window_event(move |window, event| {
         if matches!(
             event,
@@ -119,12 +124,20 @@ pub(crate) fn run() -> Result<()> {
         let _keep_alive = &instance;
         EventResult::Propagate
     });
-    ui.run()?;
+    let result = ui.run();
+    let mut app = closing.borrow_mut();
+    // Closing immediately after an edit must still let the recorder acknowledge it.
+    app.updates = std::sync::mpsc::channel().1;
+    let _ = app.jobs.send(Job::Stop);
+    if let Some(worker) = app.client_thread.take() {
+        let _ = worker.join();
+    }
+    result?;
     Ok(())
 }
 
 fn attach(ui: &Dashboard, pending_clip: Option<String>) -> Result<Rc<RefCell<App>>> {
-    let (jobs, updates) = client::start(ui.as_weak())?;
+    let (jobs, updates, client_thread) = client::start(ui.as_weak())?;
     let executable = std::env::current_exe()
         .and_then(|path| path.canonicalize())
         .ok();
@@ -138,7 +151,10 @@ fn attach(ui: &Dashboard, pending_clip: Option<String>) -> Result<Rc<RefCell<App
     let app = Rc::new(RefCell::new(App {
         jobs,
         updates,
+        client_thread: Some(client_thread),
         settings: None,
+        submitted_settings: None,
+        pending_settings: 0,
         executable,
         registered_directory,
         update,
@@ -150,6 +166,7 @@ fn attach(ui: &Dashboard, pending_clip: Option<String>) -> Result<Rc<RefCell<App
         sources: Sources::default(),
         presets: Vec::new(),
         preset_editor: None,
+        pending_presets: 0,
         history: History::new(),
         pending_clip,
         next_detail: 0,

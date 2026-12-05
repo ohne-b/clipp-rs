@@ -96,6 +96,11 @@ export component Dashboard inherits Window {
     callback navigate(int);
     callback open-repository <=> rail.open-repository;
     in-out property <string> message;
+    notice-timer := Timer {
+        interval: 8s; running: root.message != "";
+        triggered => { root.message = ""; }
+    }
+    changed message => { if root.message != "" { notice-timer.restart(); } }
     callback dispatch;
     callback reopen(string);
 
@@ -169,7 +174,6 @@ export component Dashboard inherits Window {
     in property capture-row <=> Store.capture-row;
     in property shortcuts-pending <=> Store.shortcuts-pending;
     callback refresh-sources;
-    callback save-settings;
     callback check-for-updates;
     callback set-auto-check(bool);
     callback set-prereleases(bool);
@@ -218,7 +222,6 @@ export component Dashboard inherits Window {
                 if root.page == 3 && !root.shortcuts-page && !root.player-open: SectionHeader {
                     height: root.section-height;
                     refresh-sources => { root.refresh-sources(); }
-                    save-settings => { root.save-settings(); }
                 }
                 if root.player-open: Player {
                     overlay-changed(bounds) => { root.fullscreen-overlay = bounds; }
@@ -264,7 +267,7 @@ export component Dashboard inherits Window {
             Tooltip { text: @markdown("\{root.message}"); }
         }
         Action {
-            x: parent.width - self.width - 4px; y: 4px; width: 30px; min-width: 30px; height: 30px;
+            x: parent.width - self.width - 4px; y: 4px; width: 30px; height: 30px;
             label: "Dismiss message"; icon-only: true; icon-size: 14px; quiet: true;
             symbol: @image-url("../../../assets/icons/x.svg"); clicked => { root.message = ""; }
         }

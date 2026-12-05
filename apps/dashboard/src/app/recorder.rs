@@ -8,15 +8,11 @@ use clipp_protocol::{Command, Sources, Status};
 use slint::ComponentHandle;
 
 impl App {
-    pub(super) fn toggle_buffer(&self, ui: &Dashboard) {
-        if let Some(mut settings) = self.settings.clone() {
-            settings.replay_enabled = !settings.replay_enabled;
-            self.request(
-                ui,
-                Command::Configure {
-                    settings: Box::new(settings),
-                },
-            );
+    pub(super) fn toggle_buffer(&mut self, ui: &Dashboard) {
+        if let Some(base) = self.submitted_settings.as_ref().or(self.settings.as_ref()) {
+            let mut next = base.clone();
+            next.replay_enabled = !base.replay_enabled;
+            self.submit_settings(ui, next);
         }
     }
 
@@ -159,30 +155,7 @@ impl App {
                 self.open(ui, &id);
             }
         }
-        if !status.last_event.is_empty()
-            && status.last_event != self.last_event
-            && !matches!(
-                status.last_event.as_str(),
-                "Ready"
-                    | "Capture settings saved"
-                    | "Saving replay"
-                    | "Session bookmarked"
-                    | "Session bookmarked. Saving replay"
-                    | "Taking screenshot"
-                    | "Session recording"
-                    | "Finalizing session"
-                    | "Library job queued"
-                    | "Favorites updated"
-                    | "Moved to Trash"
-                    | "Restored from Trash"
-                    | "Deleted from Trash"
-                    | "Original file exported"
-                    | "Import complete"
-                    | "Already in the library"
-            )
-            && !(status.last_event.starts_with("Saved ")
-                && !status.last_event.contains("Storage limit"))
-        {
+        if status.last_event != self.last_event && needs_notice(&status.last_event) {
             message(ui, status.last_event.as_str());
         }
         if warn_now {
@@ -200,6 +173,7 @@ impl App {
             settings::populate_shortcuts(ui, &status.settings, shortcuts);
         }
         if let Some(old) = &mut self.settings
+            && self.pending_settings == 0
             && old.microphone != status.settings.microphone
         {
             let store = ui.global::<crate::Store>();
@@ -217,7 +191,11 @@ impl App {
             });
         let current = self.settings.insert(status.settings);
         if refresh_settings {
-            settings::populate(ui, current, &mut self.sources);
+            if self.pending_settings == 0 {
+                settings::populate(ui, current, &mut self.sources);
+            } else {
+                settings::capture_caption(ui, current, &self.sources);
+            }
         }
         if let Some(n) = status.capture["effective_replay_seconds"].as_u64() {
             ui.set_replay_duration(n as i32);
@@ -233,20 +211,41 @@ impl App {
         }
     }
 
-    pub(super) fn save_settings(&self, ui: &Dashboard) {
-        let Some(settings) = self.settings.clone() else {
+    pub(super) fn save_settings(&mut self, ui: &Dashboard) {
+        if let Some(base) = self.submitted_settings.as_ref().or(self.settings.as_ref()) {
+            self.submit_settings(ui, settings::read(ui, base.clone(), &self.sources));
+        }
+    }
+
+    fn submit_settings(&mut self, ui: &Dashboard, next: clipp_protocol::Settings) {
+        let Some(base) = self.submitted_settings.as_ref().or(self.settings.as_ref()) else {
             return;
         };
-        let settings = settings::read(ui, settings, &self.sources);
-        if let Err(error) = settings.validate() {
-            message(ui, error.to_string());
-        } else {
-            self.request(
-                ui,
-                Command::Configure {
-                    settings: Box::new(settings),
-                },
-            );
+        if *base == next {
+            return;
+        }
+        if let Err(e) = next.validate() {
+            message(ui, e.to_string());
+        } else if self.send(ui, Job::Settings(Box::new((base.clone(), next.clone())))) {
+            self.pending_settings += 1;
+            self.submitted_settings = Some(next);
+            return;
+        }
+        settings::populate(ui, base, &mut self.sources);
+    }
+
+    pub(super) fn settings_result(&mut self, ui: &Dashboard, result: Result<(), String>) {
+        self.pending_settings -= 1;
+        if self.pending_settings == 0 {
+            let submitted = self.submitted_settings.take();
+            if let Some(current) = &self.settings
+                && (result.is_err() || Some(current) != submitted.as_ref())
+            {
+                settings::populate(ui, current, &mut self.sources);
+            }
+        }
+        if let Err(e) = result {
+            message(ui, e);
         }
     }
 
@@ -255,4 +254,29 @@ impl App {
             ui.set_shortcuts_pending(self.send(ui, Job::SaveShortcuts(ui.get_shortcut_draft())));
         }
     }
+}
+
+fn needs_notice(event: &str) -> bool {
+    if event.starts_with("Saved ") {
+        return event.contains("Storage limit");
+    }
+    !matches!(
+        event,
+        "" | "Ready"
+            | "Capture settings saved"
+            | "Saving replay"
+            | "Session bookmarked"
+            | "Session bookmarked. Saving replay"
+            | "Taking screenshot"
+            | "Session recording"
+            | "Finalizing session"
+            | "Library job queued"
+            | "Favorites updated"
+            | "Moved to Trash"
+            | "Restored from Trash"
+            | "Deleted from Trash"
+            | "Original file exported"
+            | "Import complete"
+            | "Already in the library"
+    )
 }

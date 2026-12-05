@@ -30,11 +30,17 @@ component GroupLabel inherits Text {
     height: 36px; vertical-alignment: center;
 }
 
+component SettingChoice inherits DropDown {
+    enabled: Store.connected;
+    selected => { Store.save-settings(); }
+}
+
 component RecordingLevel inherits HorizontalLayout {
     in-out property <float> value <=> slider.value;
     in property <string> label;
     spacing: 10px;
     slider := Slider {
+        released => { Store.save-settings(); }
         minimum: 0; maximum: 100; step: 1;
         horizontal-stretch: 1; accessible-label: root.label;
     }
@@ -131,6 +137,7 @@ export component Settings inherits Rectangle {
         x: sidebar.width; width: parent.width - self.x; height: parent.height;
         content-width: self.visible-width;
         horizontal-scrollbar-policy: always-off;
+        enabled: Store.connected || root.about || root.updates;
         VerticalLayout {
             x: 0px; width: min(800px, settings-scroll.visible-width); padding: 24px;
             spacing: 12px;
@@ -164,7 +171,7 @@ export component Settings inherits Rectangle {
             }
             if root.presets && Store.preset-path != "": VerticalLayout {
                 spacing: 10px;
-                Text { text: Store.existing-preset ? "Edit game preset" : "New game preset"; color: Theme.ink; font-size: 19px; font-weight: 650; }
+                Text { text: "Game preset"; color: Theme.ink; font-size: 19px; font-weight: 650; }
                 Text { text: Store.preset-path; color: Theme.soft; font-size: 12px; overflow: elide; }
                 SettingsGroup {
                     SettingRow {
@@ -173,6 +180,8 @@ export component Settings inherits Rectangle {
                             border-radius: Theme.radius; background: Theme.field;
                             TextInput {
                                 x: 10px; width: parent.width - 20px; height: parent.height; vertical-alignment: center;
+                                accepted => { Store.submit-preset(false); }
+                                changed has-focus => { if !self.has-focus { Store.submit-preset(false); } }
                                 text <=> Store.preset-name; single-line: true; color: Theme.ink; font-size: 12px; accessible-label: "Preset game name";
                             }
                         }
@@ -186,8 +195,7 @@ export component Settings inherits Rectangle {
                             label: field.label; last: i == group.fields.length - 1;
                             DropDown {
                                 accessible-label: "Preset " + field.label; model: field.options; current-index: field.index;
-                                enabled: !Store.preset-pending;
-                                selected(value) => { field.index = value; }
+                                selected(value) => { field.index = value; Store.submit-preset(false); }
                             }
                         }
                     }
@@ -201,13 +209,13 @@ export component Settings inherits Rectangle {
             if root.capture: SettingsGroup {
                 SettingRow {
                     label: "Capture mode";
-                    DropDown { model: ["Desktop","Game","Window"]; current-index <=> Store.source-mode; accessible-label: "Capture mode"; selected => { Store.select-mode(self.current-index); } }
+                    DropDown { model: ["Desktop","Game","Window"]; current-index <=> Store.source-mode; accessible-label: "Capture mode"; selected => { Store.select-mode(self.current-index); if Store.target-index >= 0 { Store.save-settings(); } } }
                 }
                 SettingRow {
                     label: Store.source-mode == 0 ? "Display" : Store.source-mode == 1 ? "Game" : "Window";
                     if Store.mode-targets.length > 0: DropDown {
                         model: Store.mode-targets; current-index <=> Store.mode-index; accessible-label: "Capture target";
-                        selected => { Store.target-index = Store.mode-indices[self.current-index]; }
+                        selected => { Store.target-index = Store.mode-indices[self.current-index]; Store.save-settings(); }
                     }
                     if Store.mode-targets.length == 0: Text {text:Store.source-mode == 1 ? "Open a game or add it below" : "No available windows"; color:Theme.soft;vertical-alignment:center;}
                 }
@@ -218,19 +226,19 @@ export component Settings inherits Rectangle {
             }
             if root.audio: GroupLabel { text: "AUDIO SOURCES"; }
             if root.audio: SettingsGroup {
-                SettingRow { label: "System audio"; DropDown { model: Store.system-options; current-index <=> Store.system-index; accessible-label: "System audio"; } }
-                SettingRow { label: "Microphone"; last: true; DropDown { model: Store.mic-options; current-index <=> Store.mic-index; accessible-label: "Microphone"; } }
+                SettingRow { label: "System audio"; SettingChoice { model: Store.system-options; current-index <=> Store.system-index; accessible-label: "System audio"; } }
+                SettingRow { label: "Microphone"; last: true; SettingChoice { model: Store.mic-options; current-index <=> Store.mic-index; accessible-label: "Microphone"; } }
             }
             if root.quality: GroupLabel { text: "VIDEO AND REPLAY"; }
             if root.quality: SettingsGroup {
-                SettingRow { label: "Resolution"; DropDown { model: Store.size-options; current-index <=> Store.size-index; accessible-label: "Resolution"; } }
-                SettingRow { label: "Frame rate"; DropDown { model: Store.fps-options; current-index <=> Store.fps-index; accessible-label: "Frame rate"; } }
-                SettingRow { label: "Encoder"; DropDown { model: ["Automatic", "Software", "NVIDIA NVENC", "Intel Quick Sync", "AMD AMF"]; current-index <=> Store.encoder-index; accessible-label: "Encoder"; } }
-                SettingRow { label: "Video bitrate"; DropDown { model: Store.quality-options; current-index <=> Store.quality-index; accessible-label: "Video bitrate"; } }
-                SettingRow { label: "Replay buffer"; last: !Store.has-recording-options; DropDown { model: Store.buffer-options; current-index <=> Store.buffer-index; accessible-label: "Replay buffer"; } }
+                SettingRow { label: "Resolution"; SettingChoice { model: Store.size-options; current-index <=> Store.size-index; accessible-label: "Resolution"; } }
+                SettingRow { label: "Frame rate"; SettingChoice { model: Store.fps-options; current-index <=> Store.fps-index; accessible-label: "Frame rate"; } }
+                SettingRow { label: "Encoder"; SettingChoice { model: ["Automatic", "Software", "NVIDIA NVENC", "Intel Quick Sync", "AMD AMF"]; current-index <=> Store.encoder-index; accessible-label: "Encoder"; } }
+                SettingRow { label: "Video bitrate"; SettingChoice { model: Store.quality-options; current-index <=> Store.quality-index; accessible-label: "Video bitrate"; } }
+                SettingRow { label: "Replay buffer"; last: !Store.has-recording-options; SettingChoice { model: Store.buffer-options; current-index <=> Store.buffer-index; accessible-label: "Replay buffer"; } }
                 if Store.has-recording-options: SettingRow {
                     label: "Record mouse cursor"; last: true; control-width: 40px;
-                    SettingSwitch { label: "Record mouse cursor"; checked: Store.capture-cursor; clicked => { Store.capture-cursor = !self.checked; } }
+                    SettingSwitch { label: "Record mouse cursor"; checked: Store.capture-cursor; clicked => { Store.capture-cursor = !self.checked; Store.save-settings(); } }
                 }
             }
             if root.audio && Store.has-recording-options: GroupLabel { text: "AUDIO MIX"; }
@@ -239,24 +247,24 @@ export component Settings inherits Rectangle {
                 SettingRow { label: "Microphone level"; RecordingLevel { label: "Microphone level"; value <=> Store.mic-volume; } }
                 SettingRow {
                     label: "Mono microphone"; last: true; control-width: 40px;
-                    SettingSwitch { label: "Mono microphone"; checked: Store.mono-mic; clicked => { Store.mono-mic = !self.checked; } }
+                    SettingSwitch { label: "Mono microphone"; checked: Store.mono-mic; clicked => { Store.mono-mic = !self.checked; Store.save-settings(); } }
                 }
             }
             if root.quality && Store.has-preferences: GroupLabel { text: "SECOND REPLAY SHORTCUT"; }
             if root.quality && Store.has-preferences: SettingsGroup {
                 SettingRow { label: "Shortcut"; Action { label: "Edit second replay shortcut"; display-text: Store.saved-shortcuts.alternate == "" ? "Set shortcut" : Store.saved-shortcuts.alternate; symbol: @image-url("../../../../assets/icons/keyboard.svg"); clicked => { root.visit-settings(SettingsSection.shortcuts); } } }
-                SettingRow { label: "Save the last"; last:true; DropDown { model:["15 seconds","30 seconds","60 seconds","2 minutes","3 minutes","5 minutes"]; current-index <=> Store.alternate-index; } }
+                SettingRow { label: "Save the last"; last:true; SettingChoice { model:["15 seconds","30 seconds","60 seconds","2 minutes","3 minutes","5 minutes"]; current-index <=> Store.alternate-index; } }
             }
             if Store.settings-section == SettingsSection.storage: GroupLabel { text:"RECORDING LIBRARY"; }
             if Store.settings-section == SettingsSection.storage: SettingsGroup {
                 SettingRow { label:"Saved media"; Text { text:Store.storage-usage;color:Theme.ink;vertical-alignment:center; } }
-                SettingRow { label:"Library location"; HorizontalLayout {spacing:6px; Action {label:"Choose folder"; clicked=>{Store.choose-folder();}} Action {label:"Use default";quiet:true;clicked=>{Store.storage-folder="";}} } }
+                SettingRow { label:"Library location"; HorizontalLayout {spacing:6px; Action {label:"Choose folder"; clicked=>{Store.choose-folder(); Store.save-settings();}} Action {label:"Use default";quiet:true;clicked=>{Store.storage-folder=""; Store.save-settings();}} } }
                 VerticalLayout {
                     padding-top: 9px; padding-bottom: 10px; spacing: 4px;
                     Text { text: Store.storage-folder == "" ? "Default library" : Store.storage-folder; color: Theme.ink; font-size: 12px; wrap: word-wrap; }
                     Text { text: "The new location opens after the recorder restarts. Existing clips stay in their current folder."; color: Theme.soft; font-size: 12px; wrap: word-wrap; }
                 }
-                SettingRow {label:"Recording storage limit";last:true; DropDown {model:["Unlimited","5 GiB","10 GiB","25 GiB","50 GiB","100 GiB","250 GiB","500 GiB"];current-index <=> Store.budget-index;} }
+                SettingRow {label:"Recording storage limit";last:true; SettingChoice {model:["Unlimited","5 GiB","10 GiB","25 GiB","50 GiB","100 GiB","250 GiB","500 GiB"];current-index <=> Store.budget-index;} }
             }
             if Store.settings-section == SettingsSection.storage && Store.storage-warning != "": Text {
                 text: Store.storage-warning; color: Theme.live; font-size:12px; wrap: word-wrap;
@@ -273,35 +281,35 @@ export component Settings inherits Rectangle {
                     }
                     Action {label:Store.testing-mic ? "Stop test" : "Test microphone"; enabled:Store.mic-index>0; clicked=>{Store.test-mic();}}
                 } }
-                SettingRow {label:"Push to talk";DropDown {model:["Open microphone","Hold right Ctrl","Hold right Alt","Hold middle mouse"];current-index <=> Store.talk-index;} }
+                SettingRow {label:"Push to talk";SettingChoice {model:["Open microphone","Hold right Ctrl","Hold right Alt","Hold middle mouse"];current-index <=> Store.talk-index;} }
                 SettingRow {label:"Separate system and microphone tracks";last:true;control-width:40px;
-                    SettingSwitch {label:"Separate audio tracks";checked:Store.separate-tracks;clicked=>{Store.separate-tracks=!self.checked;}} }
+                    SettingSwitch {label:"Separate audio tracks";checked:Store.separate-tracks;clicked=>{Store.separate-tracks=!self.checked; Store.save-settings();}} }
             }
             if root.audio && Store.has-preferences && Store.system-options[Store.system-index] == "Specific applications": GroupLabel {text:"RECORDED APPLICATIONS";}
             if root.audio && Store.has-preferences && Store.system-options[Store.system-index] == "Specific applications": SettingsGroup {
                 SettingRow { label: "Include game audio"; control-width:40px;
-                    SettingSwitch { label:"Include game audio"; checked:Store.include-game-audio; clicked=>{Store.include-game-audio=!self.checked;} }
+                    SettingSwitch { label:"Include game audio"; checked:Store.include-game-audio; clicked=>{Store.include-game-audio=!self.checked; Store.save-settings();} }
                 }
                 if Store.include-game-audio: SettingRow { label: "Game audio level"; RecordingLevel { label:"Game audio level"; value <=> Store.game-volume; } }
                 if Store.audio-apps.length < 8: SettingRow { label: "Apps playing sound";
                     HorizontalLayout { spacing:6px;
                         DropDown { model:Store.playing-apps; current-index:0; accessible-label:"Apps playing sound";
-                            selected=>{if self.current-index>0 {Store.add-playing-app(self.current-index - 1);self.current-index=0;}}
+                            selected=>{if self.current-index>0 {Store.add-playing-app(self.current-index - 1);self.current-index=0; Store.save-settings();}}
                         }
                         Action {label:"Refresh running apps";icon-only:true;quiet:true;symbol:@image-url("../../../../assets/icons/refresh.svg");clicked=>{Store.refresh-sources();}}
                     }
                 }
                 for app[i] in Store.audio-apps: SettingRow {label:app.name;
                     HorizontalLayout {spacing:8px; RecordingLevel {label:app.name + " level"; value <=> app.volume;}
-                        Action {label:"Remove " + app.name;icon-only:true;quiet:true;symbol:@image-url("../../../../assets/icons/x.svg");clicked=>{Store.remove-audio-app(i);}} }
+                        Action {label:"Remove " + app.name;icon-only:true;quiet:true;symbol:@image-url("../../../../assets/icons/x.svg");clicked=>{Store.remove-audio-app(i); Store.save-settings();}} }
                 }
-                SettingRow { label:"Include an application"; last:true; Action {label:"Choose application";enabled:Store.audio-apps.length<8;clicked=>{Store.add-audio-app();}} }
+                SettingRow { label:"Include an application"; last:true; Action {label:"Choose application";enabled:Store.audio-apps.length<8;clicked=>{Store.add-audio-app(); Store.save-settings();}} }
             }
             if root.alerts && Store.has-recording-options: GroupLabel { text: "NOTIFICATIONS"; }
             if root.alerts && Store.has-recording-options: SettingsGroup {
                 SettingRow {
                     label: "Sound on session start and recording save"; last: true; control-width: 40px;
-                    SettingSwitch { label: "Sound on session start and recording save"; checked: Store.recording-sounds; clicked => { Store.recording-sounds = !self.checked; } }
+                    SettingSwitch { label: "Sound on session start and recording save"; checked: Store.recording-sounds; clicked => { Store.recording-sounds = !self.checked; Store.save-settings(); } }
                 }
             }
             if root.about: GroupLabel { text: "ABOUT"; }

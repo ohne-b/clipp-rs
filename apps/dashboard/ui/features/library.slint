@@ -162,7 +162,7 @@ component Tile inherits Rectangle {
                 }
                 if root.show-controls && root.previewing && !Store.preview-has-audio: Rectangle {
                     x: root.control-inset; y: parent.height - self.height - root.control-inset;
-                    height: 26px; width: caption.preferred-width + 16px;
+                    height: 32px; width: caption.preferred-width + 16px;
                     border-radius: Theme.radius; background: #202022;
                     caption := Text { text: "No audio"; color: Theme.soft; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
                     TouchArea {}

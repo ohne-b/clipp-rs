@@ -337,7 +337,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         app.borrow().send(&ui, Job::Sources);
     });
     on!(on_toggle_buffer, |app, ui| {
-        app.borrow().toggle_buffer(&ui);
+        app.borrow_mut().toggle_buffer(&ui);
     });
     on!(on_save_clip, |app, ui| {
         app.borrow().save_clip(&ui);
@@ -351,8 +351,12 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     on!(on_add_bookmark, |app, ui| {
         app.borrow().request(&ui, Command::Bookmark);
     });
-    on!(on_save_settings, |app, ui| {
-        app.borrow().save_settings(&ui);
+    let weak = ui.as_weak();
+    let state = app.clone();
+    ui.global::<crate::Store>().on_save_settings(move || {
+        if let Some(ui) = weak.upgrade() {
+            state.borrow_mut().save_settings(&ui);
+        }
     });
     on!(on_check_for_updates, |app, ui| {
         app.borrow().request_update(&ui, Command::CheckForUpdates);
@@ -468,7 +472,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
             let mut app = app.borrow_mut();
             app.stop_preview(&ui);
             app.stop_player(&ui);
-            let _ = app.jobs.try_send(Job::Stop);
+            app.submit_preset(&ui, false, false);
         }
         slint::CloseRequestResponse::HideWindow
     });
@@ -494,28 +498,18 @@ impl App {
                     ui.set_can_save(false);
                     message(ui, error);
                 }
+                Update::SettingsResult(result) => self.settings_result(ui, result),
                 Update::Status(status) => self.update_status(ui, *status),
-                Update::PresetResult(result) => {
-                    let store = ui.global::<crate::Store>();
-                    store.set_preset_pending(false);
-                    match result {
-                        Ok(()) => {
-                            self.preset_editor = None;
-                            store.set_preset_path("".into());
-                            message(ui, "Game presets updated");
-                        }
-                        Err(e) => message(ui, e),
-                    }
+                Update::PresetResult(path, removed, result) => {
+                    self.preset_result(ui, path, removed, result)
                 }
                 Update::UpdaterResult(result) => self.update_result(ui, result),
                 Update::ShortcutsResult(result) => {
                     ui.set_shortcuts_pending(false);
-                    message(
-                        ui,
-                        result
-                            .map(|()| "Shortcuts saved".to_owned())
-                            .unwrap_or_else(|e| e),
-                    );
+                    if let Err(e) = result {
+                        ui.set_shortcut_draft(ui.get_saved_shortcuts());
+                        message(ui, e);
+                    }
                 }
                 Update::Favorite(id, result) => {
                     if let Some((count, _)) = self.pending_favorites.get_mut(&id) {

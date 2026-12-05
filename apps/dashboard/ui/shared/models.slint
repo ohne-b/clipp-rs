@@ -184,6 +184,7 @@ export global Store {
     in property <bool> shortcuts-pending;
     callback record-shortcut(int);
     callback save-shortcuts;
+    callback save-settings;
     callback default-shortcuts;
     changed saved-shortcuts => { self.shortcut-draft = self.saved-shortcuts; }
     private property <bool> editing-shortcuts: self.connected && self.page == 3 && self.settings-section == SettingsSection.shortcuts && !self.player-open;
