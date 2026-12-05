@@ -38,11 +38,23 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         let store = ui.global::<Store>();
         let mut state = owner.borrow_mut();
         if !entered {
-            if store.get_preview_id() == id {
-                state.stop_preview(&ui);
+            if store.get_preview_id() == id && !id.is_empty() {
+                let weak = ui.as_weak();
+                let owner = Rc::downgrade(&owner);
+                // Windows can briefly report a leave as the pointer crosses a card control.
+                state.preview_leave.start(
+                    TimerMode::SingleShot,
+                    Duration::from_millis(100),
+                    move || {
+                        if let (Some(ui), Some(owner)) = (weak.upgrade(), owner.upgrade()) {
+                            owner.borrow_mut().stop_preview(&ui);
+                        }
+                    },
+                );
             }
             return;
         }
+        state.preview_leave.stop();
         if store.get_preview_id() == id {
             return;
         }
@@ -116,6 +128,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
 
 impl App {
     pub(super) fn stop_preview(&mut self, ui: &Dashboard) {
+        self.preview_leave.stop();
         self.preview_timer.stop();
         self.preview = None;
         let store = ui.global::<Store>();
