@@ -65,14 +65,23 @@ can discard it. It can start one keyframe interval before the requested time.
 Sessions pin the same stream until stopped. The exporter remuxes those segments
 to MP4 without re-encoding. An export intent and the completed segments survive
 a crash. On restart the engine can finish through the last complete segment.
-Window targets must be selected again because Windows can reuse their handles.
 [Spool](../apps/engine/src/capture/spool.rs) · [Recovery](../apps/engine/src/capture/recovery.rs)
 
+The tray invalidates source-list entries when Windows destroys their windows.
+Before publishing the list or accepting a selection, the engine waits for earlier
+destruction events to arrive. Each new binding gets its own window property value.
+The recording worker checks that value after the first WGC frame and before
+encoding. If the window closes, selecting its replacement creates a new binding,
+even when Windows recycles the HWND in the same process. Restarting the engine
+also requires selecting the window again. Legacy clients may still configure
+a raw HWND and receive the bound numeric source ID in Status. Windows blocks
+property changes on higher-integrity windows, so those selections fail.
+
 A screenshot uses a one-shot Windows Graphics Capture job with the same
-selected source. The capture job publishes a PNG at the source resolution and
-hands it to the library worker for indexing and thumbnail generation. The
-recorder waits for an accepted screenshot job when quitting or installing an
-update.
+selected source. For window screenshots the job verifies its binding again before
+publishing the native-resolution PNG for indexing and thumbnail generation.
+Startup discards unverified frames. The recorder waits for an accepted screenshot
+job when quitting or installing an update.
 
 ## Library and settings
 

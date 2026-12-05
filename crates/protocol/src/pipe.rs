@@ -33,6 +33,9 @@ pub fn scope() -> Result<String> {
     );
     Ok(s)
 }
+pub fn current_user_sid() -> Result<String> {
+    sid(unsafe { GetCurrentProcess() })
+}
 
 fn endpoint(me: &str) -> Result<String> {
     Ok(format!(r"\\.\pipe\ClippRS-v{VERSION}-{}-{}", me, scope()?))
@@ -66,7 +69,7 @@ async fn connect(name: &str) -> Result<NamedPipeClient> {
 pub fn request(cmd: &Command) -> Result<Value> {
     let rt = Builder::new_current_thread().enable_all().build()?;
     rt.block_on(async {
-        let me = sid(unsafe { GetCurrentProcess() })?;
+        let me = current_user_sid()?;
         let mut pipe = connect(&endpoint(&me)?).await?;
         unsafe {
             let mut pid = 0;
@@ -96,7 +99,7 @@ pub type Response = oneshot::Sender<Result<Value, String>>;
 pub fn serve(dispatch: impl Fn(Command, Response) + Send + Sync + 'static) -> Result<()> {
     let rt = Builder::new_current_thread().enable_all().build()?;
     rt.block_on(async {
-        let me = sid(unsafe { GetCurrentProcess() })?;
+        let me = current_user_sid()?;
         let endpoint = endpoint(&me)?;
         let descriptor = Descriptor::new(&me)?;
         let mut listener = descriptor.listen(&endpoint, true)?;

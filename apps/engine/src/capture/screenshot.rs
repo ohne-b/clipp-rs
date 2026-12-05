@@ -1,17 +1,27 @@
+use super::Selector;
 use crate::media_process::{invoke_until, media_command};
 use std::{fs, path::Path, time::Duration};
 
-pub(super) fn selector(pinned: Option<&str>, target: &str) -> anyhow::Result<String> {
-    match pinned {
-        Some(selector) => Ok(selector.into()),
-        None => super::windows::selector(target),
+pub(super) fn selector(pinned: Option<Selector>, target: &str) -> anyhow::Result<Selector> {
+    if let Some(selector) = pinned {
+        selector.check()?;
+        return Ok(selector);
     }
+    Selector::resolve(target)
 }
 
-pub(crate) fn take(ffmpeg: &Path, selector: &str, path: &Path) -> Result<(), String> {
+pub(crate) fn take(ffmpeg: &Path, selector: Selector, path: &Path) -> Result<(), String> {
     if path.try_exists().map_err(|error| error.to_string())? {
         return Err("Screenshot staging file already exists".into());
     }
+    selector.check().map_err(|e| e.to_string())?;
+    // Recovery may publish a .part file even if the engine dies before indexing it.
+    let pending = path.with_extension("capture");
+    let output = if matches!(selector, Selector::Window(_)) {
+        &pending
+    } else {
+        path
+    };
     // Let Windows Graphics Capture choose the native size. Preserve the RGB frame through PNG.
     let graph = format!(
         "gfxcapture={selector}:capture_cursor=0:display_border=1:premultiplied=1,hwdownload,format=bgra,format=rgb24"
@@ -31,15 +41,22 @@ pub(crate) fn take(ffmpeg: &Path, selector: &str, path: &Path) -> Result<(), Str
                 "-atomic_writing",
                 "1",
             ])
-            .arg(path),
+            .arg(output),
         "Windows Graphics Capture",
         Duration::from_secs(5),
-        || path.is_file(),
+        || output.is_file(),
     );
-    if path.is_file() {
+    if output.is_file() {
+        if output == pending {
+            if let Err(stale) = selector.check() {
+                fs::remove_file(output).map_err(|e| e.to_string())?;
+                return Err(stale.to_string());
+            }
+            crate::storage::publish_new(output, path).map_err(|e| e.to_string())?;
+        }
         return Ok(());
     }
-    let _ = fs::remove_file(path.with_extension("part.tmp"));
+    let _ = fs::remove_file(output.with_added_extension("tmp"));
     result.and(Err("No screenshot frame was captured".into()))
 }
 
@@ -52,8 +69,8 @@ mod tests {
         let target = "display:4294967295";
         assert!(selector(None, target).is_err());
         assert_eq!(
-            selector(Some("hmonitor=42"), target).unwrap(),
-            "hmonitor=42"
+            selector(Some(Selector::Display(42)), target).unwrap(),
+            Selector::Display(42)
         );
     }
 }

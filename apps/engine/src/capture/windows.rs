@@ -1,13 +1,13 @@
-use anyhow::{Context, Result, ensure};
+use super::target::WindowId;
+use super::{Binding, Selector, WindowOffers};
+use anyhow::{Context, Result};
 use clipp_protocol::Choice;
 use std::{mem::size_of, os::windows::ffi::OsStrExt, path::Path, ptr};
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, RECT},
     Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO},
     Storage::FileSystem::GetDiskFreeSpaceExW,
-    UI::WindowsAndMessaging::{
-        EnumWindows, GetWindowTextW, IsWindow, IsWindowVisible, MONITORINFOF_PRIMARY,
-    },
+    UI::WindowsAndMessaging::{EnumWindows, GetWindowTextW, IsWindowVisible, MONITORINFOF_PRIMARY},
 };
 
 struct Monitor {
@@ -47,19 +47,25 @@ fn monitors() -> Vec<Monitor> {
 
 unsafe extern "system" fn window_cb(window: HWND, data: LPARAM) -> i32 {
     if unsafe { IsWindowVisible(window) } != 0 {
+        let (offers, selected, result) = unsafe {
+            &mut *(data as *mut (&WindowOffers, Option<&Binding>, Vec<(WindowId, String)>))
+        };
+        let hwnd = window as usize as u32;
         let mut title = [0; 512];
+        let selected = selected
+            .filter(|binding| binding.mark.id.hwnd() == hwnd)
+            .map(|binding| binding.mark)
+            .or_else(|| Binding::live_mark(hwnd));
+        let id = offers.offer(hwnd, selected);
         let n = unsafe { GetWindowTextW(window, title.as_mut_ptr(), title.len() as i32) };
         if n > 0 {
-            unsafe { &mut *(data as *mut Vec<Choice>) }.push(Choice {
-                id: format!("window:{}", window as usize),
-                label: String::from_utf16_lossy(&title[..n as usize]),
-            });
+            result.push((id, String::from_utf16_lossy(&title[..n as usize])));
         }
     }
     1
 }
 
-pub(super) fn targets() -> Vec<Choice> {
+pub(super) fn targets(offers: &WindowOffers, selected: Option<&Binding>) -> Result<Vec<Choice>> {
     let mut result: Vec<_> = monitors()
         .iter()
         .enumerate()
@@ -73,31 +79,38 @@ pub(super) fn targets() -> Vec<Choice> {
             ),
         })
         .collect();
-    let mut windows: Vec<Choice> = Vec::new();
-    unsafe {
-        EnumWindows(Some(window_cb), &mut windows as *mut _ as isize);
+    if !offers.watching() {
+        return Ok(result);
     }
-    windows.sort_by_key(|w| w.label.to_lowercase());
-    result.extend(windows);
-    result
+    offers.sync()?;
+    for pass in 0..2 {
+        let mut windows = (offers, selected, Vec::<(WindowId, String)>::new());
+        unsafe {
+            EnumWindows(Some(window_cb), &mut windows as *mut _ as isize);
+        }
+        offers.sync()?;
+        let count = windows.2.len();
+        windows.2.retain(|(id, _)| offers.contains(*id));
+        if pass == 0 && count != windows.2.len() {
+            // A window changed during enumeration. Read its replacement's title and offer together.
+            continue;
+        }
+        windows.2.sort_by_key(|(_, title)| title.to_lowercase());
+        result.extend(windows.2.into_iter().map(|(id, label)| Choice {
+            id: format!("window:{}", id.0),
+            label,
+        }));
+        break;
+    }
+    Ok(result)
 }
 
-pub(super) fn window_exists(hwnd: usize) -> bool {
-    unsafe { IsWindow(hwnd as HWND) != 0 }
-}
-pub(super) fn selector(target: &str) -> Result<String> {
-    let (kind, value) = target.split_once(':').context("Invalid target")?;
-    let id: usize = value.parse()?;
-    if kind == "window" {
-        ensure!(window_exists(id), "The selected window has closed");
-        return Ok(format!("hwnd={id}"));
-    }
-    ensure!(kind == "display", "Unknown target");
+pub(super) fn display(id: usize) -> Result<Selector> {
     let handle = monitors()
         .get(id)
         .context("The selected display is disconnected")?
         .handle;
-    Ok(format!("hmonitor={handle}"))
+    Ok(Selector::Display(handle))
 }
 
 pub(crate) fn available_space(dir: &Path) -> Result<u64> {

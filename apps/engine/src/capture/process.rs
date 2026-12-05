@@ -1,4 +1,4 @@
-use super::audio::Audio;
+use super::{Selector, audio::Audio};
 use crate::media_process::{media_command, supervise};
 use anyhow::{Context, Result, bail};
 use clipp_protocol::Settings;
@@ -74,7 +74,7 @@ pub(super) struct Encoder {
 }
 
 impl Encoder {
-    pub fn spawn(dir: &Path, settings: &Settings, source: &str, name: &str) -> Result<Self> {
+    pub fn spawn(dir: &Path, settings: &Settings, source: Selector, name: &str) -> Result<Self> {
         let sound = !settings.desktop_audio.is_empty() || !settings.microphone.is_empty();
         let cutoff = StopClock::open(dir, true)?;
         let origin = Instant::now();
@@ -83,7 +83,7 @@ impl Encoder {
         cmd.current_dir(dir)
             .args([
                 "--capture-worker",
-                source,
+                &serde_json::to_string(&source)?,
                 name,
                 &settings.width.to_string(),
                 &settings.height.to_string(),

@@ -1,4 +1,5 @@
-use super::{executable, icon_path, recognize};
+use super::{icon_path, recognize};
+use crate::capture::Selector;
 use std::{
     collections::{BTreeMap, VecDeque},
     path::{Path, PathBuf},
@@ -19,7 +20,7 @@ pub(in crate::capture) struct Detector {
     discard_lookup: bool,
     revision: u64,
     cache: VecDeque<(PathBuf, Instant, Option<Game>)>,
-    sample: Option<(String, Instant, Option<PathBuf>)>,
+    sample: Option<(Selector, Instant, Option<PathBuf>)>,
 }
 
 impl Detector {
@@ -41,7 +42,7 @@ impl Detector {
         self.discard_lookup = self.lookup.is_some();
     }
 
-    pub fn sample(&mut self, selector: &str) -> Option<PathBuf> {
+    pub fn sample(&mut self, selector: Selector) -> Option<PathBuf> {
         let revision = super::registration::REVISION.load(std::sync::atomic::Ordering::Acquire);
         if self.revision != revision {
             self.invalidate();
@@ -62,9 +63,9 @@ impl Detector {
             }
         }
         if self.sample.as_ref().is_none_or(|(target, time, _)| {
-            target != selector || time.elapsed() >= Duration::from_millis(350)
+            *target != selector || time.elapsed() >= Duration::from_millis(350)
         }) {
-            self.sample = Some((selector.into(), Instant::now(), executable(selector)));
+            self.sample = Some((selector, Instant::now(), selector.executable()));
         }
         let exe = self.sample.as_ref()?.2.as_ref()?;
         self.cache
