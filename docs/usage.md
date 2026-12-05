@@ -7,6 +7,11 @@ you want. Select **Save settings**, then click **Replay OFF** to start buffering
 Press **F8** or click **Clip 30s** to save. The button shows your chosen
 duration. If the buffer is still filling, you get the footage recorded so far.
 
+Click the game or capture source in the title bar to open the recorder menu.
+It shows the current source, recording quality and audio devices. Use the
+microphone selector there to switch inputs, or open **Recorder settings** for
+the full capture controls.
+
 ## Record a session
 
 Click **Long recording** or press **Alt+F7** to start. Press the shortcut again
@@ -81,7 +86,8 @@ recognized game. A replay uses the game shown for the longest time in the
 saved interval, including time spent outside games. Older untagged clips
 remain visible under **All games**.
 
-Click a thumbnail to play it. Search by title, or use **All types** to filter
+Hover over a video card for a muted preview. Move away to stop it, or click
+the card to open the full player. Search by title, or use **All types** to filter
 for replays or sessions. The magnifying glass in the title bar opens library
 search from any view. The arrows return to earlier views, including playback.
 

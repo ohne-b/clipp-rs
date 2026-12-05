@@ -25,7 +25,7 @@ In **Settings**, choose a display or window and click **Save settings**. Click *
 
 ## Updates
 
-Open **Settings > Updates & installation**. **Check for updates on launch** checks GitHub when the installed dashboard opens. Turn it off to check manually. Stable releases are the default. **Include prereleases** also offers newer alpha, beta and release candidates.
+Open **Settings > Updates**. **Check for updates on launch** checks GitHub when the installed dashboard opens. Turn it off to check manually. Stable releases are the default. **Include prereleases** also offers newer alpha, beta and release candidates.
 
 Choose **Download**, then **Install and restart** when you're ready. The recorder checks signatures on the release information and setup EXE. An update finishes an active recording before installing into the current folder. The recorder and dashboard reopen afterward. If Setup requests a Windows restart, restart Windows before opening clipp-rs.
 
@@ -33,7 +33,7 @@ Run a newer setup to update offline. Choose **Quit clipp-rs** in the notificatio
 
 ## Uninstall
 
-Open **Settings > Updates & installation > Uninstall…** in clipp-rs or use Windows **Settings > Apps > Installed apps**. Leave **Delete my recordings and settings** unchecked to keep your videos, bookmarks and settings for a later install. [Back up the library](data-and-privacy.md#back-up-and-restore) before choosing to remove it.
+Open **Settings > Updates > Uninstall…** in clipp-rs or use Windows **Settings > Apps > Installed apps**. Leave **Delete my recordings and settings** unchecked to keep your videos, bookmarks and settings for a later install. [Back up the library](data-and-privacy.md#back-up-and-restore) before choosing to remove it.
 
 If you chose to delete recordings and another program has a clip open, close it.
 Run the same setup EXE with `/UNINSTALL` to reopen the uninstaller and finish cleanup.
@@ -42,3 +42,7 @@ The same command can finish removing a desktop shortcut after an interrupted uni
 ## Portable ZIP
 
 Extract **clipp-rs-windows-x64.zip** and open **clipp-dashboard.exe**. Keep the two executables and the **media** folder together. The portable and installed builds use the same library for your Windows account. Quit from the tray before switching between them.
+
+**Settings > Updates** shows the portable version and release notes. To update,
+quit from the tray and extract the next portable ZIP. **Settings > About**
+contains the source link, credits and third-party notices for either build.
