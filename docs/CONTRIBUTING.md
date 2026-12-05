@@ -42,8 +42,8 @@ Use the release build for playback, recording and performance tests.
 cargo fmt --all -- --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
-py -3 scripts/verify-package.py dist/clipp-rs dist/clipp-rs-windows-x64.zip
-py -3 scripts/test-installer.py --transactions-only --out target/installer-ci
+./scripts/test-installer.ps1 -ArtifactDirectory dist
+./scripts/test-deployment.ps1 -ArtifactDirectory dist
 ```
 
 Mark a PR ready when you want CI to run. Ready PRs check formatting and run
@@ -52,10 +52,11 @@ Draft pushes skip the Windows job. Validation on `main` and manual runs also
 check workspace lints, build the release package and exercise the installer.
 To test packaging before a merge, dispatch Validation on the PR branch.
 
-The verification scripts need Python 3.11 or later. Use synthetic media and
-disposable recorder scopes for interactive checks. Keep machine-local runners
-and raw captures outside Git. Remove generated clips, test scopes and one-off
-build caches when the run finishes.
+Run the PowerShell checks from a 64-bit shell after packaging. The deployment
+check uses the cached NSIS and WiX tools and a unique per-user installer identity.
+Use synthetic media and disposable recorder scopes for interactive checks. Keep
+machine-local runners and raw captures outside Git. Remove generated clips,
+test scopes and one-off build caches when the run finishes.
 
 ## Pull requests and merges
 

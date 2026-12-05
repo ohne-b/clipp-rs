@@ -64,8 +64,8 @@ To sign a locally built release from a **clean Git checkout**, use new staging a
 
 ```powershell
 .\scripts\package-windows.ps1 -Offline
-python scripts/verify-package.py dist/clipp-rs dist/clipp-rs-windows-x64.zip
-python scripts/test-installer.py --out target/installer-ci
+.\scripts\test-installer.ps1 -ArtifactDirectory dist
+.\scripts\test-deployment.ps1 -ArtifactDirectory dist
 $commit = git rev-parse HEAD
 $version = node scripts/release.mjs version
 node scripts/release.mjs stage target/local-validated $commit

@@ -5,7 +5,7 @@ use std::time::Instant;
 
 // The private-desktop verifier supplies two fixture clips and starts its own recorder.
 #[test]
-#[ignore = "run scripts/verify-hover.py on Windows"]
+#[ignore = "requires a private Windows desktop and a recorder with two fixture clips"]
 fn hover_two_cards_and_leave() -> anyhow::Result<()> {
     anyhow::ensure!(clipp_protocol::scope()?.starts_with("verify-"));
     let _com = ComApartment::init()?;
