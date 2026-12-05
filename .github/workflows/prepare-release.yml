@@ -35,7 +35,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -- Cargo.toml Cargo.lock assets/clipp.rc CHANGELOG.md
           git diff --cached --check
-          git commit -m "chore(release): prepare v$env:VERSION"
+          git commit -m "chore(release): prepare $env:VERSION"
       - name: Open a draft for review
         shell: pwsh
         env:
@@ -47,5 +47,10 @@ jobs:
           gh auth setup-git
           git push origin "HEAD:refs/heads/feat/release-$env:VERSION"
           $notesFile = Join-Path $env:RUNNER_TEMP 'release-body.md'
-          node scripts/release.mjs body $env:VERSION $notesFile
-          gh pr create --draft --base main --head "feat/release-$env:VERSION" --title "chore(release): prepare v$env:VERSION" --body-file $notesFile
+          $template = Get-Content -Raw -LiteralPath .github/pull_request_template.md
+          $head = git rev-parse HEAD
+          $description = "Prepare clipp-rs v$env:VERSION. Review the [changelog](https://github.com/$env:GITHUB_REPOSITORY/blob/$head/CHANGELOG.md), Cargo version and Windows resources."
+          $body = $template.Replace('<!-- Describe the problem and what changes for the user. See docs/CONTRIBUTING.md. -->', $description)
+          $body = $body.Replace('Canonical main commit incorporated:', "Canonical main commit incorporated: $env:GITHUB_SHA")
+          [IO.File]::WriteAllText($notesFile, $body)
+          gh pr create --draft --base main --head "feat/release-$env:VERSION" --title "chore(release): prepare $env:VERSION" --body-file $notesFile

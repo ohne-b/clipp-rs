@@ -47,13 +47,32 @@ Install Python's Tcl/Tk component for the animated capture window.
 
 ## Changes and review
 
-Keep related changes in one pull request, with a Conventional Commit for each
-change that can be reviewed on its own. Include the Windows checks you ran.
+Fetch canonical `ohne-b/clipp-rs` and start a descriptive `feat/` or `fix/`
+branch from its current `main`. On a fork, use `upstream/main` for the base.
+Submit all changes through pull requests against `main`. Keep commits focused
+and use conventional subjects for each commit and the PR, for example
+`fix(player): restore the paused frame after resize`.
+
+Before final validation and an authorized merge, fetch canonical main again.
+If it advanced, merge it into the topic branch and rerun the affected checks.
+Preserve other contributors' changes and published history. For maintainer
+commits use the public GitHub identity and verified noreply address.
+
+Open a draft while implementation, checks or review are pending. Fill in the
+[PR template](../.github/pull_request_template.md) with the incorporated main
+and tested head SHAs, commands, results, CI links, and outstanding limitations.
 For a UI change, show the full window. For a capture change, include a playable
 sample or the measurements that reproduce the issue.
 
-Use a separate read-only reviewer for changes to recording, storage and process
-lifetime. Preserve existing settings, libraries and unfinished saves. Keep
+Every PR, including documentation changes, needs a separate human or read-only
+reviewer who did not author the changes. Supply the acceptance criteria,
+revision and test evidence. Record findings, resolutions and any recheck of
+substantive fixes. Required GitHub approvals still apply.
+
+Merge only with authorization. Use a merge commit with the conventional PR
+title and number, for example `fix(player): restore the paused frame after resize (#123)`.
+Publish releases through the separate manual release workflow. Preserve
+existing settings, libraries and unfinished saves. Keep
 personal recordings, machine paths and credentials out of review attachments.
 The original Medal distribution is a read-only reference. [Reference notes](reference/README.md)
 
