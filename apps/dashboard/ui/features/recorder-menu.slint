@@ -54,7 +54,7 @@ export component RecorderMenu inherits Rectangle {
                 VerticalLayout {
                     alignment: center; spacing: 3px; horizontal-stretch: 1;
                     Text { text: root.window-source && Store.detected-game != "" ? Store.detected-game : root.source-name; color: Theme.ink; font-size: 14px; font-weight: 600; overflow: elide; }
-                    Text { text: Store.automatic-game ? "Automatic game capture" : root.window-source ? (Store.detected-game == "" ? "Window capture" : "Game capture") : Store.detected-game != "" ? "Desktop · " + Store.detected-game : "Desktop capture"; color: Theme.soft; font-size: 12px; }
+                    if !Store.automatic-game: Text { text: root.window-source ? (Store.detected-game == "" ? "Window capture" : "Game capture") : Store.detected-game != "" ? "Desktop · " + Store.detected-game : "Desktop capture"; color: Theme.soft; font-size: 12px; }
                 }
                 if Store.supports-games: Rectangle {
                     width: 32px;
