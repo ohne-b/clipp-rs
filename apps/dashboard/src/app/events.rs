@@ -13,6 +13,7 @@ use std::{cell::RefCell, ffi::OsStr, rc::Rc};
 
 pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     use slint::{Model, ModelRc, VecModel};
+    super::presets::attach(ui, app);
     fn add_app(ui: &Dashboard, p: &std::path::Path) {
         let store = ui.global::<crate::Store>();
         let mut apps: Vec<_> = store.get_audio_apps().iter().collect();
@@ -151,13 +152,34 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         }
     });
     ui.global::<crate::Store>()
+        .on_game_is_selected(|games, name| games.iter().any(|g| g == name));
+    let weak = ui.as_weak();
+    ui.global::<crate::Store>()
+        .on_toggle_game_filter(move |game| {
+            let Some(ui) = weak.upgrade() else { return };
+            let store = ui.global::<crate::Store>();
+            let mut selected: Vec<_> = store.get_selected_games().iter().collect();
+            if let Some(index) = selected.iter().position(|g| g == &game) {
+                selected.remove(index);
+            } else {
+                if store.get_game_filter_limit() == 1 {
+                    selected.clear();
+                }
+                if selected.len() >= store.get_game_filter_limit() as usize {
+                    return;
+                }
+                selected.push(game);
+            }
+            store.set_selected_games(ModelRc::new(VecModel::from(selected)));
+            ui.invoke_browse_current();
+        });
+    ui.global::<crate::Store>()
         .on_matching_games(|options, query| {
             let query = query.to_lowercase();
             ModelRc::new(VecModel::from(
                 options
                     .iter()
                     .enumerate()
-                    .skip(1)
                     .filter(|(_, name)| name.to_lowercase().contains(&query))
                     .map(|(i, _)| i as i32)
                     .collect::<Vec<_>>(),
@@ -496,6 +518,18 @@ impl App {
                     message(ui, error);
                 }
                 Update::Status(status) => self.update_status(ui, *status),
+                Update::PresetResult(result) => {
+                    let store = ui.global::<crate::Store>();
+                    store.set_preset_pending(false);
+                    match result {
+                        Ok(()) => {
+                            self.preset_editor = None;
+                            store.set_preset_path("".into());
+                            message(ui, "Game presets updated");
+                        }
+                        Err(e) => message(ui, e),
+                    }
+                }
                 Update::UpdaterResult(result) => self.update_result(ui, result),
                 Update::ShortcutsResult(result) => {
                     ui.set_shortcuts_pending(false);

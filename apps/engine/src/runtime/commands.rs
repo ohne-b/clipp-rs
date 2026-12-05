@@ -34,12 +34,25 @@ impl Engine {
             .is_some_and(|p| !p.is_dir())
             .into();
         capture["library_folder"] = json!(self.library_root);
+        capture["max_filter_games"] = json!(clipp_protocol::MAX_FILTER_GAMES);
         capture["library_bytes"] = json!(
             self.media
                 .used_bytes
                 .load(std::sync::atomic::Ordering::Acquire)
         );
+        let live_window = self.selected_window.as_deref().filter(|w| w.alive());
+        let (effective, mode) = super::effective(&self.settings, live_window);
+        capture["preset_mode"] = json!(mode);
+        capture["effective_replay_seconds"] = json!(effective.replay_seconds);
+        capture["effective_quality"] =
+            json!(format!("{}p · {} FPS", effective.height, effective.fps));
+        if let Some(p) = settings.preset_for(live_window.and_then(|w| w.executable.as_deref())) {
+            capture["active_preset"] = json!(p.name);
+            capture["preset_microphone"] = json!(p.microphone);
+            capture["preset_system_audio"] = json!(p.desktop_audio);
+        }
         Status {
+            game_presets: Some(std::mem::take(&mut settings.game_presets)),
             preferences: Some(settings.preferences.take().unwrap_or_default()),
             pid: std::process::id(),
             settings,
@@ -74,7 +87,20 @@ impl Engine {
         if let Some(window) = &self.selected_window {
             window.normalize(&mut next.target);
         }
-        let mut old_capture = self.settings.clone();
+        let keep_auto =
+            next.target == clipp_protocol::AUTO_GAME && next.target == self.settings.target;
+        let selected_window = if keep_auto {
+            self.selected_window.clone().filter(|w| w.alive())
+        } else {
+            crate::capture::Binding::prepare(
+                &mut next.target,
+                self.selected_window.as_ref(),
+                &self.tray.windows,
+            )?
+        };
+        let (mut old_capture, old_mode) =
+            super::effective(&self.settings, self.selected_window.as_deref());
+        let (next_capture, next_mode) = super::effective(&next, selected_window.as_deref());
         let graph_options = |s: &Settings| {
             let p = s.preferences.clone().unwrap_or_default();
             (
@@ -89,13 +115,13 @@ impl Engine {
                 },
             )
         };
-        let graph_changed = graph_options(&old_capture) != graph_options(&next);
-        old_capture.preferences = next.preferences.clone();
+        let graph_changed = graph_options(&old_capture) != graph_options(&next_capture);
+        old_capture.preferences = next_capture.preferences.clone();
         let options_changed = !old_capture
             .recording_options
             .unwrap_or_default()
-            .same_capture(next.recording_options.unwrap_or_default());
-        old_capture.recording_options = next.recording_options;
+            .same_capture(next_capture.recording_options.unwrap_or_default());
+        old_capture.recording_options = next_capture.recording_options;
         old_capture.save_hotkey.clone_from(&next.save_hotkey);
         old_capture.session_hotkey.clone_from(&next.session_hotkey);
         old_capture
@@ -109,37 +135,40 @@ impl Engine {
         let active = status["active"].as_bool().unwrap_or(false);
         let restart = graph_changed
             || options_changed
-            || old_capture != next
+            || old_mode != next_mode
+            || old_capture != next_capture
             || (next.replay_enabled && !active && next == self.settings);
         ensure!(
             !restart || !recording,
             "Stop the current session before changing capture settings"
         );
-        let keep_auto =
-            next.target == clipp_protocol::AUTO_GAME && next.target == self.settings.target;
-        let selected_window = if keep_auto {
-            self.selected_window.clone().filter(|w| w.alive())
-        } else {
-            crate::capture::Binding::prepare(
-                &mut next.target,
-                self.selected_window.as_ref(),
-                &self.tray.windows,
-            )?
-        };
         self.tray.bind(&next)?;
         let apply = (|| -> Result<()> {
+            let arm = restart
+                && next.replay_enabled
+                && next_mode != clipp_protocol::GameMode::Off
+                && (next.target != clipp_protocol::AUTO_GAME || selected_window.is_some());
             if restart {
                 if active {
                     self.capture.stop_input()?;
                     self.collect();
                 }
-                if next.replay_enabled
-                    && (next.target != clipp_protocol::AUTO_GAME || selected_window.is_some())
-                {
-                    self.capture.start(&next, selected_window.as_deref())?;
+                if arm {
+                    self.capture
+                        .start(&next_capture, selected_window.as_deref())?;
                 }
             }
-            store_settings(&self.root, &next)
+            store_settings(&self.root, &next)?;
+            if arm
+                && next_mode == clipp_protocol::GameMode::Session
+                && let Err(error) = self.capture.start_session()
+            {
+                store_settings(&self.root, &self.settings).map_err(|rollback| {
+                    anyhow::anyhow!("{error:#}. Could not restore saved settings: {rollback:#}")
+                })?;
+                return Err(error);
+            }
+            Ok(())
         })();
         if let Err(e) = apply {
             let _ = self.tray.bind(&self.settings);
@@ -147,9 +176,9 @@ impl Engine {
                 let _ = self.capture.stop_input();
                 self.collect();
                 if active && self.settings.replay_enabled {
-                    let _ = self
-                        .capture
-                        .start(&self.settings, self.selected_window.as_deref());
+                    let (old, _) =
+                        super::effective(&self.settings, self.selected_window.as_deref());
+                    let _ = self.capture.start(&old, self.selected_window.as_deref());
                 }
             }
             return Err(e);
@@ -170,7 +199,10 @@ impl Engine {
         self.media
             .budget_gib
             .store(limit, std::sync::atomic::Ordering::Release);
-        if next.target != self.settings.target {
+        if next.game_presets != self.settings.game_presets {
+            self.capture.set_presets(&next.game_presets);
+        }
+        if next.target != self.settings.target || next.game_presets != self.settings.game_presets {
             self.game_finder = Default::default();
         }
         self.settings = next;
@@ -192,12 +224,40 @@ impl Engine {
             Command::CancelUpdate => self.updates.cancel()?,
             Command::InstallUpdate => self.updates.install()?,
             Command::Sources => {
-                return Ok(serde_json::to_value(
-                    self.capture
-                        .sources(&self.tray.windows, self.selected_window.as_deref())?,
-                )?);
+                return Ok(serde_json::to_value(self.capture.sources(
+                    &self.tray.windows,
+                    self.selected_window.as_deref(),
+                    &self.settings,
+                )?)?);
             }
-            Command::Configure { settings } => self.configure(*settings)?,
+            Command::Configure { mut settings } => {
+                settings
+                    .game_presets
+                    .clone_from(&self.settings.game_presets);
+                self.configure(*settings)?;
+            }
+            Command::SaveGamePreset { preset } => {
+                preset.validate()?;
+                let mut next = self.settings.clone();
+                let key = clipp_protocol::executable_key(&preset.executable);
+                if let Some(saved) = next
+                    .game_presets
+                    .iter_mut()
+                    .find(|p| clipp_protocol::executable_key(&p.executable) == key)
+                {
+                    *saved = *preset;
+                } else {
+                    next.game_presets.push(*preset);
+                }
+                self.configure(next)?;
+            }
+            Command::RemoveGamePreset { executable } => {
+                let mut next = self.settings.clone();
+                let key = clipp_protocol::executable_key(&executable);
+                next.game_presets
+                    .retain(|p| clipp_protocol::executable_key(&p.executable) != key);
+                self.configure(next)?;
+            }
             Command::RegisterGame { path, name } => {
                 crate::capture::games::register(&self.library_root, &path, &name)?;
                 self.game_finder = Default::default();
@@ -205,7 +265,7 @@ impl Engine {
             }
             Command::Save { seconds } => {
                 ensure!(
-                    seconds > 0 && seconds <= self.settings.replay_seconds,
+                    seconds > 0 && seconds <= self.replay_length(),
                     "Replay length exceeds configured buffer"
                 );
                 self.capture.save(seconds)?;
@@ -229,10 +289,20 @@ impl Engine {
             }
             Command::StartSession => {
                 self.find_game()?;
-                let started = self.capture.status()["active"] != true;
+                let (settings, mode) =
+                    super::effective(&self.settings, self.selected_window.as_deref());
+                ensure!(
+                    mode != clipp_protocol::GameMode::Off,
+                    "Recording is off in this game’s preset"
+                );
+                let state = self.capture.status();
+                if state["recording"] == true {
+                    return Ok(json!({"accepted":true}));
+                }
+                let started = state["active"] != true;
                 if started {
                     self.capture
-                        .start(&self.settings, self.selected_window.as_deref())?;
+                        .start(&settings, self.selected_window.as_deref())?;
                 }
                 if let Err(e) = self.capture.start_session() {
                     if started {

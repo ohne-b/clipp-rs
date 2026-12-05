@@ -100,7 +100,7 @@ impl App {
         self.select_route(
             ui,
             Route::Browse(Browse {
-                game,
+                games: vec![game],
                 ..Default::default()
             }),
             None,
@@ -312,7 +312,7 @@ mod tests {
             number: 2,
             kind_index: 1,
             query: "test".into(),
-            game: "Example".into(),
+            games: vec!["Example".into(), "Second game".into()],
             oldest_first: true,
             largest_first: false,
         };

@@ -2,6 +2,7 @@ mod events;
 mod library;
 mod navigation;
 mod playback;
+mod presets;
 mod previews;
 mod recorder;
 mod updates;
@@ -12,7 +13,7 @@ use crate::{
         ComApartment,
         client::{self, Browse, Job, Page, Update},
         frame,
-        player::Player,
+        player::{MediaFoundation, Player},
     },
 };
 use anyhow::{Result, ensure};
@@ -44,12 +45,15 @@ struct App {
     browse: Browse,
     page: Page,
     sources: Sources,
+    presets: Vec<clipp_protocol::GamePreset>,
+    preset_editor: Option<presets::Editor>,
     history: History,
     pending_clip: Option<String>,
     next_detail: u64,
     requested_clip: Option<DetailRequest>,
     selected: Option<Clip>,
     player: Option<Player>,
+    media: Option<MediaFoundation>,
     player_timer: Timer,
     preview: Option<crate::platform::preview::Preview>,
     preview_timer: Timer,
@@ -142,12 +146,15 @@ fn attach(ui: &Dashboard, pending_clip: Option<String>) -> Result<Rc<RefCell<App
         browse: Browse::default(),
         page: Page::default(),
         sources: Sources::default(),
+        presets: Vec::new(),
+        preset_editor: None,
         history: History::new(),
         pending_clip,
         next_detail: 0,
         requested_clip: None,
         selected: None,
         player: None,
+        media: None,
         player_timer: Timer::default(),
         preview: None,
         preview_timer: Timer::default(),

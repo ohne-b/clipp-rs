@@ -679,6 +679,8 @@ def isolated_install(desktop, setup, newer, token, locations, expected, report, 
 def main():
     if not __debug__:
         raise RuntimeError("Run installer QA without Python optimization so its assertions are enabled.")
+    # Windows PowerShell loads its own modules, even when CI starts Python from PowerShell 7.
+    os.environ.pop("PSModulePath", None)
     with (REPO / "Cargo.toml").open("rb") as cargo:
         version = tomllib.load(cargo)["workspace"]["package"]["version"]
     parser = argparse.ArgumentParser(description=__doc__)
@@ -703,8 +705,11 @@ def main():
         report["setup_sha256"] = sha(production)
         build = [POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                  REPO / "scripts/build-setup.ps1", "-QaNamespace", token]
-        sp.run(build, cwd=REPO, check=True, creationflags=NO_WINDOW)
-        sp.run([*build, "-QaVersion", upgrade_version], cwd=REPO, check=True, creationflags=NO_WINDOW)
+        for command in (build, [*build, "-QaVersion", upgrade_version]):
+            result = sp.run(command, cwd=REPO, stdout=sp.PIPE, stderr=sp.STDOUT, creationflags=NO_WINDOW)
+            if result.returncode:
+                sys.stderr.buffer.write(result.stdout)
+                result.check_returncode()
         report["qa_setup_sha256"] = sha(setup)
         report["qa_upgrade_setup_sha256"] = sha(newer)
         local = Path(os.environ["LOCALAPPDATA"]).resolve()

@@ -194,33 +194,7 @@ pub(super) fn same_path(a: &Path, b: &Path) -> bool {
     path_key(a) == path_key(b)
 }
 
-fn path_key(path: &Path) -> String {
-    normalized_path(path).to_string_lossy().to_lowercase()
-}
-
-fn normalized_path(path: &Path) -> PathBuf {
-    let mut key = PathBuf::new();
-    for component in path.components() {
-        match component {
-            Component::Prefix(prefix) => match prefix.kind() {
-                Prefix::VerbatimDisk(letter) | Prefix::Disk(letter) => {
-                    key.push(format!("{}:", letter as char))
-                }
-                _ => key.push(prefix.as_os_str()),
-            },
-            Component::ParentDir
-                if matches!(key.components().next_back(), Some(Component::Normal(_))) =>
-            {
-                key.pop();
-            }
-            Component::ParentDir if !key.has_root() => key.push(".."),
-            Component::ParentDir | Component::CurDir => {}
-            Component::RootDir => key.push(r"\"),
-            Component::Normal(part) => key.push(part),
-        }
-    }
-    key
-}
+use clipp_protocol::{executable_key as path_key, normalized_path};
 
 fn title_key(title: &str) -> String {
     title

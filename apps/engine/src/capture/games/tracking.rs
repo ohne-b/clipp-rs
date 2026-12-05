@@ -17,6 +17,7 @@ type Lookup = (PathBuf, thread::JoinHandle<Option<Game>>);
 pub(in crate::capture) struct Detector {
     root: PathBuf,
     lookup: Option<Lookup>,
+    presets: BTreeMap<String, String>,
     discard_lookup: bool,
     revision: u64,
     display_game: Option<super::DisplayGame>,
@@ -29,11 +30,28 @@ impl Detector {
         Self {
             root,
             lookup: None,
+            presets: BTreeMap::new(),
             discard_lookup: false,
             revision: 0,
             display_game: None,
             cache: VecDeque::new(),
             sample: None,
+        }
+    }
+
+    pub fn set_presets(&mut self, presets: &[clipp_protocol::GamePreset]) {
+        let names = presets
+            .iter()
+            .map(|p| {
+                (
+                    clipp_protocol::executable_key(&p.executable),
+                    p.name.clone(),
+                )
+            })
+            .collect();
+        if self.presets != names {
+            self.presets = names;
+            self.invalidate();
         }
     }
 
@@ -97,10 +115,18 @@ impl Detector {
         if self.lookup.is_none() && !self.cache.iter().any(|(path, _, _)| path == exe) {
             let root = self.root.clone();
             let path = exe.clone();
+            let custom = self
+                .presets
+                .get(&clipp_protocol::executable_key(&path))
+                .cloned();
             if let Ok(job) = thread::Builder::new()
                 .name("game metadata".into())
                 .spawn(move || {
-                    let name = recognize(&root, &path)?;
+                    let name = recognize(&root, &path).or_else(|| {
+                        let name = custom?;
+                        let _ = super::icon::cache(&root, &name, &path);
+                        Some(name)
+                    })?;
                     let icon = icon_path(&root, &name);
                     Some(Game {
                         name,

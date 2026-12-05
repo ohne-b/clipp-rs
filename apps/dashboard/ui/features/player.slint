@@ -39,11 +39,27 @@ export component Player inherits FocusScope {
             label: "Back"; hint: "Back to library"; quiet: true; icon-only: true;
             symbol: @image-url("../../../../assets/icons/arrow-left.svg"); clicked => { root.close-player(); }
         }
-        VerticalLayout {
-            min-width: 0px; horizontal-stretch: 1; alignment: center; spacing: 1px;
-            Text { text: Store.selected-title; font-size: 19px; font-weight: 650; color: Theme.ink; overflow: elide; }
-            Text { text: Store.selected-subtitle; font-size: 12px; color: Theme.soft; overflow: elide; }
+        if Store.selected-clip.game != "": Image {
+            width: 26px; height: 26px; y: (parent.height - self.height) / 2; image-fit: contain;
+            source: Store.selected-clip.game-icon.width > 0 ? Store.selected-clip.game-icon : Store.fallback-game-icon;
+            accessible-role: image; accessible-label: Store.selected-clip.game;
+            Tooltip { text: @markdown("\{Store.selected-clip.game}"); }
         }
+        Text {
+            text: Store.selected-clip.title; font-size: 17px; font-weight: 650; color: Theme.ink;
+            min-width: 0px; overflow: elide; vertical-alignment: center;
+        }
+        if Store.selected-when != "": Text {
+            text: Store.selected-when; color: Theme.soft; font-size: 12px; vertical-alignment: center;
+        }
+        if Store.selected-screenshot && root.image-width > 0px: Text {
+            text: "\{Store.selected-image.width} × \{Store.selected-image.height}";
+            color: Theme.soft; font-size: 12px; vertical-alignment: center;
+        }
+        if Store.selected-clip.file-size != "": Text {
+            text: Store.selected-clip.file-size; color: Theme.soft; font-size: 12px; vertical-alignment: center;
+        }
+        Rectangle { horizontal-stretch: 1; }
         if Store.selected-screenshot && root.image-width > 0px: Action {
             label: root.actual-size ? "Fit to window" : "Actual size";
             clicked => { root.actual-size = !root.actual-size; }
@@ -74,9 +90,9 @@ export component Player inherits FocusScope {
             mouse-cursor: pointer;
             clicked => { root.focus(); root.play-toggle(); }
         }
-        if !Store.selected-screenshot && Store.selected-has-thumbnail && Store.playback-error == "" && !Store.playback-ready: Image {
+        if !Store.selected-screenshot && Store.selected-clip.has-thumbnail && Store.playback-error == "" && !Store.playback-ready: Image {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
-            source: Store.selected-thumbnail; image-fit: contain; opacity: 0.4;
+            source: Store.selected-clip.thumbnail; image-fit: contain; opacity: 0.4;
         }
         if !Store.selected-screenshot && !Store.playback-ready: VerticalLayout {
             width: min(parent.width - 48px, 480px); alignment: center; spacing: 10px;
@@ -100,7 +116,7 @@ export component Player inherits FocusScope {
         if Store.selected-screenshot && root.image-width > 0px && !root.actual-size: Image {
             width: parent.width; height: parent.height;
             source: Store.selected-image; image-fit: contain;
-            accessible-role: image; accessible-label: Store.selected-title;
+            accessible-role: image; accessible-label: Store.selected-clip.title;
         }
         if Store.selected-screenshot && root.image-width > 0px && root.actual-size: ScrollView {
             width: parent.width; height: parent.height;
@@ -110,7 +126,7 @@ export component Player inherits FocusScope {
                 x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
                 width: root.image-width; height: root.image-height;
                 source: Store.selected-image; image-fit: fill;
-                accessible-role: image; accessible-label: Store.selected-title;
+                accessible-role: image; accessible-label: Store.selected-clip.title;
             }
         }
     }

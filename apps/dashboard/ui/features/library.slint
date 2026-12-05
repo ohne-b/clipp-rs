@@ -1,21 +1,16 @@
 import { ListView } from "std-widgets.slint";
 import { Theme } from "../shared/tokens.slint";
 import { Action, SearchField } from "../shared/controls.slint";
-import { DropDown, DropdownViewport } from "../shared/dropdown.slint";
+import { DropDown, DropdownViewport, MenuGlyph } from "../shared/dropdown.slint";
 import { ClipCard, Store } from "../shared/models.slint";
 
 component GameFilter inherits Action {
-    callback changed-filter;
     property <string> query;
     property <[int]> matches:Store.matching-games(Store.game-options,root.query);
-    property <string> name: Store.game-index>0 ? Store.game-options[Store.game-index] : "";
-    property <image> game-image:Store.game-art(Store.library-path,root.name);
-    label: root.name == "" ? "Filter by game" : root.name;
-    selected: Store.game-index > 0;
-    max-text-width: 115px;
-    symbol:root.game-image.width > 0 ? root.game-image : Store.fallback-game-icon;
-    preserve-icon-colors:true;
-    clicked=>{root.query="";popup.show();}
+    label: "Filter by game"; icon-only: true; quiet: true; width: 46px;
+    MenuGlyph { symbol: Store.fallback-game-icon; active: Store.selected-games.length > 0; expanded: popup.is-open; }
+    public function open-menu() { root.query = ""; popup.show(); }
+    clicked => { root.open-menu(); }
     popup := PopupWindow {
         x: clamp(root.absolute-position.x, 4px, DropdownViewport.width - self.width - 4px) - root.absolute-position.x;
         y: root.height + 4px;
@@ -32,10 +27,44 @@ component GameFilter inherits Action {
                     for idx in root.matches: Action {
                         property <image> art:Store.game-art(Store.library-path,Store.game-options[idx]);
                         label:Store.game-options[idx];symbol:self.art.width>0 ? self.art : Store.fallback-game-icon;
-                        height:34px;width:parent.width;quiet:true;align-left:true;preserve-icon-colors:true;selected:Store.game-index==idx;
-                        clicked=>{Store.game-index=idx;popup.close();root.changed-filter();}
+                        height:34px;width:parent.width;quiet:true;align-left:true;preserve-icon-colors:true;
+                        selected: Store.game-is-selected(Store.selected-games, self.label);
+                        accessible-checkable: true; accessible-checked: self.selected;
+                        trailing-icon: @image-url("../../../../assets/icons/check.svg"); show-trailing-icon: self.selected;
+                        max-text-width: parent.width - 80px;
+                        enabled: self.selected || Store.game-filter-limit == 1 || Store.selected-games.length < Store.game-filter-limit;
+                        clicked => { Store.toggle-game-filter(self.label); if Store.game-filter-limit == 1 { popup.close(); } }
                     }
                 }
+            }
+        }
+    }
+}
+
+component SelectedGames inherits Rectangle {
+    callback show-all;
+    horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; clip: true;
+    private property <bool> overflow: chips.preferred-width > root.width;
+    private property <length> available: root.width - (root.overflow ? 52px : 0px);
+    chips := HorizontalLayout {
+        x: 0px; width: self.preferred-width; height: parent.height; spacing: 5px;
+        for game[index] in Store.selected-games: slot := Rectangle {
+            width: chip.preferred-width;
+            property <bool> fits: self.x + self.width <= root.available;
+            chip := Action {
+                x: 0px; y: (parent.height - self.height) / 2; height: 26px; visible: slot.fits;
+                label: "Remove " + game + " filter"; display-text: game; hint: self.label;
+                property <image> art: Store.game-art(Store.library-path, game);
+                symbol: self.art.width > 0 ? self.art : Store.fallback-game-icon;
+                preserve-icon-colors: true; icon-size: 15px; inset: 8px; max-text-width: 136px;
+                trailing-icon: @image-url("../../../../assets/icons/x.svg");
+                clicked => { Store.toggle-game-filter(game); }
+            }
+            if !slot.fits && (index == 0 || slot.x <= root.available + chips.spacing): Action {
+                x: 0px; y: (parent.height - self.height) / 2; height: 26px; width: self.preferred-width; inset: 8px;
+                label: "Show all selected games"; hint: self.label;
+                display-text: "+" + (Store.selected-games.length - index);
+                clicked => { root.show-all(); }
             }
         }
     }
@@ -60,101 +89,105 @@ component Tile inherits Rectangle {
     changed hovered-clip => { Store.hover-clip(root.card.id, self.hovered-clip != ""); }
     private property <bool> previewing: Store.preview-id == root.card.id && root.card.id != "" && Store.preview-frame.width > 0;
 
-    mouse := TouchArea { mouse-cursor: pointer; clicked => { root.pointer-focus = true; focus.focus(); root.activate(); } }
-    VerticalLayout {
-        padding: 1px; spacing: 0px;
-        Rectangle {
-            border-top-left-radius: Theme.group-radius - 1px; border-top-right-radius: Theme.group-radius - 1px;
-            vertical-stretch: 1;
-            background: #141414;
-            clip: true;
-            if root.card.has-thumbnail || root.previewing: Image {
-                x: 0px;
-                y: 0px;
-                width: parent.width;
-                height: parent.height;
-                source: root.previewing ? Store.preview-frame : root.card.thumbnail;
-                image-fit: cover;
+    mouse := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.pointer-focus = true; focus.focus(); root.activate(); }
+        VerticalLayout {
+            padding: 1px; spacing: 0px;
+            Rectangle {
+                border-top-left-radius: Theme.group-radius - 1px; border-top-right-radius: Theme.group-radius - 1px;
+                vertical-stretch: 1;
+                background: #141414;
+                clip: true;
+                if root.card.has-thumbnail || root.previewing: Image {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                    source: root.previewing ? Store.preview-frame : root.card.thumbnail;
+                    image-fit: cover;
+                }
+                if !root.card.has-thumbnail && !root.previewing: Image {
+                    width: 28px; height: 28px;
+                    source: root.card.duration == "" ? @image-url("../../../../assets/icons/photo-video.svg")
+                        : @image-url("../../../../assets/icons/player-play.svg");
+                    colorize: Theme.soft;
+                }
+                if root.previewing: Rectangle {
+                    x: 0px; y: parent.height - self.height; width: parent.width; height: 2px; background: #00000066;
+                    accessible-role: progress-indicator; accessible-label: "Previewing " + root.card.title;
+                    accessible-value: Store.preview-progress * 100; accessible-value-maximum: 100;
+                    Rectangle { x: 0px; y: 0px; width: parent.width * Store.preview-progress; height: parent.height; background: Theme.accent; }
+                }
+                if root.card.duration != "": Rectangle {
+                    x: parent.width - self.width - 9px;
+                    y: parent.height - self.height - 9px;
+                    width: time.preferred-width + 12px;
+                    height: 23px;
+                    border-radius: 5px;
+                    background: #111111e5;
+                    time := Text {
+                        text: root.card.duration;
+                        color: Theme.ink;
+                        font-size: 11px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
             }
-            if !root.card.has-thumbnail && !root.previewing: Image {
-                width: 28px; height: 28px;
-                source: root.card.duration == "" ? @image-url("../../../../assets/icons/photo-video.svg")
-                    : @image-url("../../../../assets/icons/player-play.svg");
-                colorize: Theme.soft;
-            }
-            if root.previewing: Rectangle {
-                x: 0px; y: parent.height - self.height; width: parent.width; height: 2px; background: #00000066;
-                accessible-role: progress-indicator; accessible-label: "Previewing " + root.card.title;
-                accessible-value: Store.preview-progress * 100; accessible-value-maximum: 100;
-                Rectangle { x: 0px; y: 0px; width: parent.width * Store.preview-progress; height: parent.height; background: Theme.accent; }
-            }
-            if root.card.duration != "": Rectangle {
-                x: parent.width - self.width - 9px;
-                y: parent.height - self.height - 9px;
-                width: time.preferred-width + 12px;
-                height: 23px;
-                border-radius: 5px;
-                background: #111111e5;
-                time := Text {
-                    text: root.card.duration;
-                    color: Theme.ink;
-                    font-size: 11px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+            HorizontalLayout {
+                height: 44px; padding-left: 10px; padding-right: 12px; spacing: 7px;
+                if root.card.game != "" && Store.page != 5: Action {
+                    y: (parent.height - self.height) / 2;
+                    width: 32px; height: 32px; icon-size: 26px; icon-only: true; quiet: true;
+                    label: root.card.game; hint: "Show clips from " + root.card.game;
+                    symbol: root.card.game-icon.width > 0 ? root.card.game-icon : Store.fallback-game-icon;
+                    preserve-icon-colors: true;
+                    clicked => { Store.open-game(root.card.game); }
+                }
+                if Store.page == 5 && root.card.game != "": Image {
+                    width: 32px; height: 32px; y: (parent.height - self.height) / 2; image-fit: contain;
+                    source: root.card.game-icon.width > 0 ? root.card.game-icon : Store.fallback-game-icon;
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 3px;
+                    Text {
+                        text: root.card.title;
+                        color: Theme.ink;
+                        font-size: 13px;
+                        font-weight: 600;
+                        overflow: elide;
+                    }
+                    if Store.page == 5: Text {
+                        text: root.card.subtitle; color: Theme.soft; font-size: 12px; overflow: elide;
+                    }
+                }
+                if Store.page != 5 && root.width >= 220px && root.card.file-size != "": Text {
+                    text: root.card.file-size; color: Theme.soft; font-size: 11px; vertical-alignment: center;
                 }
             }
         }
-        HorizontalLayout {
-            height: 44px; padding-left: 10px; padding-right: 12px; spacing: 7px;
-            if root.card.game != "" && Store.page != 5: Action {
-                y: (parent.height - self.height) / 2;
-                width: 32px; height: 32px; icon-size: 26px; icon-only: true; quiet: true;
-                label: root.card.game; hint: "Show clips from " + root.card.game;
-                symbol: root.card.game-icon.width > 0 ? root.card.game-icon : Store.fallback-game-icon;
-                preserve-icon-colors: true;
-                clicked => { Store.open-game(root.card.game); }
-            }
-            if Store.page == 5 && root.card.game != "": Image {
-                width: 32px; height: 32px; y: (parent.height - self.height) / 2; image-fit: contain;
-                source: root.card.game-icon.width > 0 ? root.card.game-icon : Store.fallback-game-icon;
-            }
-            VerticalLayout {
-                horizontal-stretch: 1;
-                alignment: center;
-                spacing: 3px;
-                Text {
-                    text: root.card.title;
-                    color: Theme.ink;
-                    font-size: 13px;
-                    font-weight: 600;
-                    overflow: elide;
-                }
-                if Store.page == 5: Text {
-                    text: root.card.subtitle; color: Theme.soft; font-size: 12px; overflow: elide;
-                }
-            }
-            if Store.page != 5 && root.width >= 220px && root.card.file-size != "": Text {
-                text: root.card.file-size; color: Theme.soft; font-size: 11px; vertical-alignment: center;
-            }
-        }
-    }
 
-    // Software clipping is rectangular. Cover the thumbnail up to the inside of the rounded outline.
-    Rectangle {
-        x: -Theme.group-radius; y: -Theme.group-radius;
-        width: root.width + 2 * Theme.group-radius; height: root.height + 2 * Theme.group-radius;
-        border-width: Theme.group-radius + root.border-width;
-        border-radius: 2 * Theme.group-radius; border-color: Theme.canvas;
-    }
-    Rectangle {
-        border-radius: Theme.group-radius; border-width: 1px; border-color: root.border-color;
-    }
-    if Store.page != 5 && Store.page != 2: Action {
-        x: parent.width - 34px; y: 6px; width: 28px; height: 28px; icon-only: true;
-        label: root.card.favorite ? "Remove from favorites" : "Add to favorites";
-        symbol: root.card.favorite ? @image-url("../../../../assets/icons/star-filled.svg") : @image-url("../../../../assets/icons/star.svg");
-        icon-ink: root.card.favorite ? Theme.accent : Theme.ink;
-        clicked => { Store.favorite-clip(root.card.id,!root.card.favorite); }
+        // Software clipping is rectangular. Cover the thumbnail up to the inside of the rounded outline.
+        Rectangle {
+            x: -Theme.group-radius; y: -Theme.group-radius;
+            width: root.width + 2 * Theme.group-radius; height: root.height + 2 * Theme.group-radius;
+            border-width: Theme.group-radius + root.border-width;
+            border-radius: 2 * Theme.group-radius; border-color: Theme.canvas;
+        }
+        Rectangle {
+            border-radius: Theme.group-radius; border-width: 1px; border-color: root.border-color;
+        }
+        if Store.page != 5 && Store.page != 2: Action {
+            x: parent.width - 34px; y: 6px; width: 28px; height: 28px; icon-only: true;
+            opacity: mouse.has-hover || root.focus-visible || self.focus-visible ? 1 : 0;
+            label: root.card.favorite ? "Remove from favorites" : "Add to favorites";
+            symbol: root.card.favorite ? @image-url("../../../../assets/icons/star-filled.svg") : @image-url("../../../../assets/icons/star.svg");
+            icon-ink: root.card.favorite ? Theme.accent : Theme.ink;
+            clicked => { Store.favorite-clip(root.card.id,!root.card.favorite); }
+        }
     }
     focus := FocusScope {
         x: 0px;
@@ -182,55 +215,73 @@ export component Library inherits Rectangle {
     callback open-clip(string);
     callback take-screenshot;
 
+    private property <bool> filter-kind: Store.page == 0 || Store.page == 1 || Store.page == 2;
+    private property <bool> filter-game: Store.page != 5 && (Store.game-options.length > 0 || root.game-selected);
+    private property <[string]> kinds: Store.page == 1 ? ["All sessions", "No bookmarks"]
+        : Store.page == 2 && Store.has-screenshot-support ? ["All types", "Replays", "Sessions", "Screenshots"]
+        : ["All types", "Replays", "Sessions"];
+    private property <bool> kind-selected: root.filter-kind && Store.kind-index > 0;
+    private property <bool> game-selected: Store.selected-games.length > 0;
+    function reset-filters() {
+        Store.search = ""; Store.kind-index = 0; Store.selected-games = [];
+        root.browse-current();
+    }
+
     toolbar := Rectangle {
-        x: 0px; y: 0px; width: parent.width; height: 68px;
+        x: sidebar.width; y: 0px; width: parent.width - self.x; height: 44px;
         HorizontalLayout {
-            y: 18px; height: 32px;
-            padding-left: Theme.edge; padding-right: Theme.edge; spacing: 12px;
-            clip-search := SearchField {
-                value <=> Store.search;
-                hint: Store.page == 5 ? "Search games" : Store.page == 4 ? "Search screenshots" : "Search clips";
-                edited(query) => { root.search-changed(query); }
-                cleared => { root.browse-current(); }
-            }
-            if Store.page == 1: DropDown {
-                width: 146px; height: 32px; model: ["All sessions","No bookmarks"]; current-index <=> Store.kind-index;
-                accessible-label: "Filter sessions"; selected => { root.browse-current(); }
-            }
-            if Store.page == 0 || Store.page == 2: DropDown {
-                width: 108px; height: 32px;
-                model: Store.page == 2 && Store.has-screenshot-support
-                    ? ["All types", "Replays", "Sessions", "Screenshots"] : ["All types", "Replays", "Sessions"];
-                current-index <=> Store.kind-index;
-                accessible-label: "Filter clip type"; selected => { root.browse-current(); }
-            }
-            if Store.page != 5 && (Store.game-options.length > 1 || Store.game-index > 0): GameFilter {
-                changed-filter => { root.browse-current(); }
-            }
-            if Store.game-index > 0: Action { label: "Clear game filter"; icon-only: true; quiet: true; symbol: @image-url("../../../../assets/icons/x.svg"); clicked => { Store.game-index=0; root.browse-current(); } }
-            if Store.page != 5: DropDown {
-                width: 130px; height: 32px;
-                model: ["Newest first", "Oldest first", "Largest first"];
-                current-index <=> Store.sort-index;
-                accessible-label: "Clip sort order";
-                selected => { root.browse-current(); }
-            }
+            y: (parent.height - self.height) / 2; height: 32px;
+            padding-left: Theme.edge; padding-right: Theme.edge; spacing: 8px;
             if Store.page == 4: Action {
-                label: "Take screenshot";
+                label: "Take screenshot"; icon-only: true; quiet: true;
                 hint: Store.saved-shortcuts.screenshot == "" ? self.label : self.label + " (" + Store.saved-shortcuts.screenshot + ")";
                 symbol: @image-url("../../../../assets/icons/photo-video.svg");
                 enabled: Store.connected;
                 clicked => { root.take-screenshot(); }
             }
+            if root.kind-selected: Action {
+                label: "Clear type filter"; display-text: root.kinds[Store.kind-index]; hint: "Remove type filter";
+                height: 26px; trailing-icon: @image-url("../../../../assets/icons/x.svg");
+                clicked => { Store.kind-index = 0; root.browse-current(); }
+            }
+            SelectedGames { show-all => { game-filter.open-menu(); } }
+            if Store.selected-games.length > 1 || (root.kind-selected && root.game-selected) || (Store.search != "" && (root.kind-selected || root.game-selected)): Action {
+                label: "Clear filters"; icon-only: true; quiet: true; symbol: @image-url("../../../../assets/icons/x.svg");
+                clicked => { root.reset-filters(); }
+            }
+            game-filter := GameFilter { visible: root.filter-game; }
+            if root.filter-kind: DropDown {
+                width: 46px; toolbar-icon: @image-url("../../../../assets/icons/movie.svg");
+                model: root.kinds; current-index <=> Store.kind-index;
+                accessible-label: Store.page == 1 ? "Filter sessions" : "Filter clip type";
+                selected => { root.browse-current(); }
+            }
+            if Store.page != 5: DropDown {
+                width: 46px; toolbar-icon: @image-url("../../../../assets/icons/sort.svg");
+                model: ["Newest first", "Oldest first", "Largest first"];
+                current-index <=> Store.sort-index; accessible-label: "Clip sort order";
+                selected => { root.browse-current(); }
+            }
+            clip-search := SearchField {
+                width: clamp(toolbar.width * 0.19, 144px, 184px); show-icon: true;
+                value <=> Store.search;
+                hint: Store.page == 5 ? "Search games" : Store.page == 4 ? "Search screenshots" : "Search clips";
+                edited(query) => { root.search-changed(query); }
+                cleared => { root.browse-current(); }
+            }
         }
-        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
     }
     sidebar := Rectangle {
-        x: 0px; y: toolbar.height; width: Store.library-collapsed ? 56px : Theme.sidebar-width;
-        height: parent.height - self.y; background: Theme.surface;
+        x: 0px; y: 0px; width: Store.library-collapsed ? 56px : Theme.sidebar-width;
+        height: parent.height; background: Theme.surface; border-top-left-radius: Theme.workspace-radius;
         Rectangle { x: parent.width - 1px; width: 1px; height: parent.height; background: Theme.line; }
+        if !Store.library-collapsed: Text {
+            x: Theme.edge; y: 0px; height: toolbar.height; text: "Library";
+            color: Theme.ink; font-size: 14px; font-weight: 600; vertical-alignment: center;
+        }
         VerticalLayout {
-            padding: Store.library-collapsed ? 8px : 12px; spacing: 4px; alignment: start;
+            y: toolbar.height; height: parent.height - self.y;
+            padding: Store.library-collapsed ? 8px : 12px; padding-top: 0px; spacing: 4px; alignment: start;
             for section[index] in ["All clips", "Sessions"]: Action {
                 height: 38px; horizontal-stretch: 1;
                 label: section; quiet: true; selected: Store.page == index;
@@ -260,9 +311,29 @@ export component Library inherits Rectangle {
                 clicked => { root.navigate(2); }
             }
         }
+        storage := VerticalLayout {
+            visible: !Store.library-collapsed && Store.connected && Store.storage-usage != "";
+            x: 14px; width: parent.width - 2 * self.x;
+            y: parent.height - self.height - 14px; height: self.preferred-height; spacing: 6px;
+            if Store.storage-fraction >= 0: Rectangle {
+                height: 4px; background: Theme.hover; border-radius: 2px;
+                accessible-role: progress-indicator; accessible-label: "Library storage";
+                accessible-description: Store.storage-usage;
+                accessible-value: Store.storage-fraction * 100; accessible-value-maximum: 100;
+                Rectangle {
+                    x: 0px; width: Store.storage-fraction > 0 ? max(2px, parent.width * Store.storage-fraction) : 0px;
+                    height: parent.height; border-radius: 2px; background: Theme.accent;
+                }
+            }
+            HorizontalLayout {
+                alignment: space-between;
+                Text { text: Store.storage-used; color: Theme.ink; font-size: 11px; }
+                Text { text: Store.storage-free; color: Theme.soft; font-size: 11px; }
+            }
+        }
         Action {
             x: parent.width - self.width - (Store.library-collapsed ? 12px : 10px); width: 32px;
-            y: parent.height - self.height - 12px;
+            y: (toolbar.height - self.height) / 2;
             label: Store.library-collapsed ? "Expand library sidebar" : "Collapse library sidebar";
             symbol: @image-url("../../../../assets/icons/layout-sidebar.svg");
             icon-only: true; quiet: true;
@@ -274,15 +345,9 @@ export component Library inherits Rectangle {
         x: sidebar.width; y: toolbar.height; width: parent.width - self.x; height: parent.height - self.y;
         VerticalLayout {
             width: parent.width; height: parent.height;
-            padding-left: 20px; padding-right: 20px; padding-top: 16px; padding-bottom: 4px;
+            padding-left: Theme.edge; padding-right: Theme.edge; padding-top: 4px; padding-bottom: 4px;
             spacing: 8px;
 
-            if Store.page != 5 && Store.game-index > 0: HorizontalLayout {
-                height: 38px; spacing: 10px; alignment: start;
-                Image { width:32px; height:32px; image-fit:contain; source:Store.filtered-game-icon.width > 0 ? Store.filtered-game-icon : Store.fallback-game-icon; }
-                Text { text: Store.game-options[Store.game-index]; color:Theme.ink; font-size:19px; font-weight:600; vertical-alignment:center; }
-                Text { text: Store.clip-count; color:Theme.soft; font-size:12px; vertical-alignment:center; }
-            }
             if Store.rows.length == 0: Rectangle {
                 vertical-stretch: 1;
                 VerticalLayout {
@@ -313,11 +378,8 @@ export component Library inherits Rectangle {
                         Action {
                             label: "Reset filters";
                             clicked => {
-                                Store.search = "";
-                                Store.kind-index = 0;
-                                Store.game-index = 0;
+                                root.reset-filters();
                                 clip-search.focus();
-                                root.browse-current();
                             }
                         }
                     }

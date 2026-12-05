@@ -2,6 +2,8 @@ mod artwork;
 pub use artwork::{artwork_path, icon_path};
 pub mod media;
 mod model;
+mod presets;
+pub use presets::{GameMode, GamePreset, executable_key, normalized_path};
 mod pipe;
 mod settings;
 
@@ -16,5 +18,6 @@ pub use settings::{
 };
 
 pub const MAX_FRAME: usize = 256 * 1024;
+pub const MAX_FILTER_GAMES: usize = 128;
 pub const VERSION: u16 = 1;
 pub mod installation;

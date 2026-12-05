@@ -12,7 +12,7 @@ import { Keybinds } from "features/keybinds.slint";
 import { Settings } from "features/settings.slint";
 import { RecorderMenu } from "features/recorder-menu.slint";
 
-export { AudioApp, ClipCard, ClipRow, SettingsSection, Shortcuts, Store, UpdateAction, UpdateView } from "shared/models.slint";
+export { AudioApp, ClipCard, ClipRow, PresetField, PresetGroup, PresetItem, SettingsSection, Shortcuts, Store, UpdateAction, UpdateView } from "shared/models.slint";
 
 export component Dashboard inherits Window {
     title: "clipp-rs";
@@ -40,6 +40,7 @@ export component Dashboard inherits Window {
     out property <length> recorder-menu-y: menu.y;
     out property <length> recorder-menu-width: menu.width;
     out property <length> recorder-menu-height: menu.height;
+    out property <length> recorder-menu-radius: menu.border-radius;
     out property <length> caption-button-width: Theme.caption-button-width;
     out property <length> caption-controls-x: titlebar.controls-x;
     out property <length> caption-controls-right: titlebar.controls-right;
@@ -54,7 +55,7 @@ export component Dashboard inherits Window {
     private property <length> player-inset: root.immersive ? 0px : Theme.edge;
     private property <length> bookmark-width: Store.bookmarks-open && mark-options.length > 0 ? clamp(root.width * 0.19, 186px, 250px) : 0px;
     out property <length> video-x: root.content-x + root.player-inset;
-    out property <length> video-y: root.content-y + (root.immersive ? 0px : 64px);
+    out property <length> video-y: root.content-y + (root.immersive ? 0px : root.section-height);
     out property <length> video-width: root.width - root.content-x - 2 * root.player-inset - root.bookmark-width;
     out property <length> video-height: max(1px, root.height - root.video-y - root.footer-height - (Store.selected-screenshot ? 0px : 68px) - (root.immersive ? 0px : 12px));
 
@@ -101,7 +102,6 @@ export component Dashboard inherits Window {
 
     // Library
     in property rows <=> Store.rows;
-    in property clip-count <=> Store.clip-count;
     in property library-ready <=> Store.library-ready;
     in property library-filtered <=> Store.library-filtered;
     in property previous-page <=> Store.previous-page;
@@ -125,10 +125,6 @@ export component Dashboard inherits Window {
 
     // Player
     in property selected-trashed <=> Store.selected-trashed;
-    in property selected-title <=> Store.selected-title;
-    in property selected-subtitle <=> Store.selected-subtitle;
-    in property selected-thumbnail <=> Store.selected-thumbnail;
-    in property selected-has-thumbnail <=> Store.selected-has-thumbnail;
     in property playback-ready <=> Store.playback-ready;
     in property playback-error <=> Store.playback-error;
     in property playing <=> Store.playing;
@@ -211,7 +207,7 @@ export component Dashboard inherits Window {
             background: Theme.canvas; border-top-left-radius: root.immersive ? 0px : Theme.workspace-radius; clip: true;
             VerticalLayout {
                 spacing: 0px;
-                if !root.shortcuts-page && !root.player-open: SectionHeader {
+                if root.page == 3 && !root.shortcuts-page && !root.player-open: SectionHeader {
                     height: root.section-height;
                     refresh-sources => { root.refresh-sources(); }
                     save-settings => { root.save-settings(); }
@@ -282,6 +278,7 @@ export component Dashboard inherits Window {
             width: 332px; height: self.menu-height;
             source-name: root.source-name;
             window-source: root.source-is-window; replay-enabled: root.buffer-active; recording: root.session-active;
+            presets => { root.recorder-menu-open = false; root.visit-settings(SettingsSection.presets); }
             quality => { root.recorder-menu-open = false; root.visit-settings(SettingsSection.quality); }
             audio => { root.recorder-menu-open = false; root.visit-settings(SettingsSection.audio); }
             settings => { root.recorder-menu-open = false; root.visit-settings(SettingsSection.capture); }
