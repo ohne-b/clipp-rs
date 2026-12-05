@@ -88,6 +88,8 @@ fn hover_two_cards_and_leave() -> anyhow::Result<()> {
             }
             5 if store.get_preview_progress() > 0. && store.get_preview_id() != first_id => {
                 assert!(store.get_preview_muted());
+                click(742., 349.);
+                assert!(!ui.get_player_open());
                 ui.window().dispatch_event(WindowEvent::PointerExited);
             }
             6 if store.get_preview_id().is_empty() && app.borrow().preview.is_none() => {
