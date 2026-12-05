@@ -10,7 +10,7 @@ use crate::{
     work::{Media, MediaJob},
 };
 use anyhow::{Result, ensure};
-use clipp_protocol::{Command, DEFAULT_SCREENSHOT_HOTKEY, Settings, UpdatePhase};
+use clipp_protocol::{Command, DEFAULT_SCREENSHOT_HOTKEY, Settings};
 use std::{fs, path::PathBuf, sync::mpsc, time::Duration};
 
 pub(crate) enum Event {
@@ -122,9 +122,6 @@ impl Engine {
 
 pub(crate) fn run() -> Result<()> {
     let root = data_root()?;
-    let dev_restart = cfg!(debug_assertions)
-        && clipp_protocol::scope()? != "app"
-        && std::env::var("CLIPP_DEV_WATCHER").as_deref() == Ok("1");
     fs::create_dir_all(&root)?;
     let lease = fs::OpenOptions::new()
         .read(true)
@@ -196,24 +193,24 @@ pub(crate) fn run() -> Result<()> {
         last,
     };
     ipc::serve(reader, events)?;
-    let keep_dashboard = loop {
+    loop {
         engine.collect();
         let state = engine.capture.status();
         let event = if state["active"] == true || state["jobs"].as_u64().unwrap_or(0) > 0 {
             match rx.recv_timeout(Duration::from_millis(100)) {
                 Ok(e) => e,
                 Err(mpsc::RecvTimeoutError::Timeout) => continue,
-                Err(_) => break false,
+                Err(_) => break,
             }
         } else {
             rx.recv()?
         };
         match event {
-            Event::Quit => break false,
+            Event::Quit => break,
             Event::Updated(result) => {
                 if let Some(ready) = engine.updates.finish(*result) {
                     match engine.commit_update(ready) {
-                        Ok(()) => break false,
+                        Ok(()) => break,
                         Err(error) => {
                             engine.updates.failed(&error);
                             engine.note(format!("Update stopped. {error:#}"));
@@ -222,25 +219,6 @@ pub(crate) fn run() -> Result<()> {
                 }
             }
             Event::Notice(s) => engine.note(s),
-            Event::Request(cmd, reply) if matches!(*cmd, Command::DevRestart { .. }) => {
-                let Command::DevRestart { pid } = *cmd else {
-                    unreachable!()
-                };
-                if !dev_restart || pid != std::process::id() {
-                    let _ = reply.send(Err("Dev restart unavailable".into()));
-                    continue;
-                }
-                // Decide on the controller that admits sessions and saves.
-                let idle = engine.media.pending_jobs() == 0
-                    && engine.capture.check_update_exports(true).is_ok()
-                    && !matches!(
-                        engine.updates.status().phase,
-                        UpdatePhase::Checking | UpdatePhase::Downloading | UpdatePhase::Installing
-                    );
-                if reply.send(Ok(serde_json::json!({"accepted":idle}))).is_ok() && idle {
-                    break true;
-                }
-            }
             Event::Request(cmd, reply) => {
                 if !reply.is_closed() {
                     let result = engine.command(*cmd).map_err(|e| format!("{e:#}"));
@@ -277,11 +255,11 @@ pub(crate) fn run() -> Result<()> {
                 }
             }
         }
-    };
+    }
     let stopped = engine.capture.stop();
     engine.collect();
     engine.media.finish();
-    engine.tray.close(keep_dashboard);
+    engine.tray.close();
     stopped
 }
 

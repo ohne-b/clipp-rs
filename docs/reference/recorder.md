@@ -1,6 +1,6 @@
 # Recorder and capture
 
-The distribution ships a separate recorder executable and managed pipeline assembly. The desktop requests recorder operations through Electron main's WebSocket handler. The managed recorder calls a native media engine for capture and output. File fingerprints and REA run identities are in the [build evidence](../../evidence/build.json).
+The distribution ships a separate recorder executable and managed pipeline assembly. The desktop requests recorder operations through Electron main's WebSocket handler. The managed recorder calls a native media engine for capture and output.
 
 ## Startup and process layout
 

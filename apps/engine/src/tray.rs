@@ -133,9 +133,9 @@ impl Tray {
             }
         }
     }
-    pub fn close(self, keep_dashboard: bool) {
+    pub fn close(self) {
         unsafe {
-            PostMessageW(self.hwnd as HWND, FINISHED, keep_dashboard as usize, 0);
+            PostMessageW(self.hwnd as HWND, FINISHED, 0, 0);
         }
         let _ = self.thread.join();
     }
@@ -225,9 +225,7 @@ pub fn spawn(events: SyncSender<Event>) -> Result<Tray> {
             while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
                 let action = match msg.message {
                     FINISHED => {
-                        if msg.wParam == 0 {
-                            close_dashboard();
-                        }
+                        close_dashboard();
                         break;
                     }
                     BIND => {

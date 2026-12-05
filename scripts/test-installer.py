@@ -374,7 +374,7 @@ def install_wizard(desktop, setup, folder, token, *, blocked_by=None, update=Fal
 
 
 def smoke_installed(desktop, tray, folder, report):
-    lab = ScopedEngine(folder)
+    lab = ScopedEngine()
     lab.root.mkdir(parents=True)
     try:
         (lab.root / "update-settings.json").write_text('{"auto_check":false}', encoding="utf-8")
@@ -685,7 +685,7 @@ def main():
     parser.add_argument("--setup", type=Path, default=DIST / f"clipp-rs-{version}-windows-x64-setup.exe",
                         help="production setup executable to verify and capture")
     parser.add_argument("--transactions-only", action="store_true", help="run silent installer transactions for CI")
-    parser.add_argument("--out", type=Path, default=REPO / "evidence/installer")
+    parser.add_argument("--out", type=Path, default=REPO / "target/installer-report")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     token = "qa-" + uuid.uuid4().hex[:12]

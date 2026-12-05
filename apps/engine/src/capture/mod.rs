@@ -127,7 +127,7 @@ impl Capture {
             tool.is_file()
                 && self.tools.join("ffprobe.exe").is_file()
                 && self.tools.join("clipp-media.dll").is_file(),
-            "Missing media tools. Run tools/fetch-media.ps1"
+            "Missing media tools. Run scripts/fetch-media.ps1"
         );
         let selected = [settings.encoder.as_str()];
         let candidates: &[&str] = match settings.encoder.as_str() {

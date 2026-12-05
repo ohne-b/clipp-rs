@@ -80,4 +80,4 @@ disabled microphone on upgrade.
 The local comparison follows dashboard settings through Configure, validation,
 the encoder worker, audio mixer and export. Earlier Windows fixture runs
 cover actual encoding, replay, playback, devices and Trash.
-[Recording and library traces](workflows.md) · [Windows fixture results](../verification.md) · [Build fingerprint](../../evidence/build.json)
+[Recording and library traces](workflows.md)

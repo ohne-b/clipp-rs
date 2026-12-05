@@ -6,7 +6,7 @@ The download for Windows 11 x64 is one versioned setup EXE containing the dashbo
 
 1. Write concise, user-visible bullets under **Unreleased** in the [changelog](../CHANGELOG.md). Use a conventional prefix such as `feat:` or `fix:` and end each PR-backed item with its linked number in parentheses. Changes made during the initial repository bootstrap have no PR number. Leave the comparison and issue-report links to the release generator.
 2. Before preparing a stable release, collect the user-visible changes since the previous stable release under **Unreleased**, including changes already announced in an alpha, beta or RC. Preserve the relevant PR links and remove duplicate bullets. From canonical `main`, run **Actions → Prepare release → Run workflow** and enter a bare version. The workflow moves those bullets under a dated, linked version heading, synchronizes Cargo, its lockfile and the Windows version resources, and opens a draft pull request.
-3. Keep the release PR in draft until its notes, Windows checks and independent review are complete. An authorized merge uses the conventional title `chore(release): prepare VERSION (#NUMBER)`. **Validation** must pass on the resulting `main` commit before publication. It builds with `scripts/build-release.ps1`, tests the workspace, verifies the portable payload, runs the setup's silent verification and isolated installation transactions, and uploads the tested installer with its build record. Use the manual Validation dispatch if automatic validation skipped a documentation-only revision.
+3. Keep the release PR in draft until its notes, Windows checks and independent review are complete. An authorized merge uses the conventional title `chore(release): prepare VERSION (#NUMBER)`. **Validation** must pass on the resulting `main` commit before publication. It builds with `scripts/package-windows.ps1`, tests the workspace, verifies the portable payload, runs the setup's silent verification and isolated installation transactions, and uploads the tested installer with its build record. Use the manual Validation dispatch if automatic validation skipped a documentation-only revision.
 
 Valid versions are `MAJOR.MINOR.PATCH` with an optional `-alpha.N`, `-beta.N` or `-rc.N`. Each of the three components fits in 16 bits and `N` ranges from 0 to 19999. The fourth Windows version component is `N` for alpha, `20000 + N` for beta, `40000 + N` for RC and `65535` for stable. The initial release can use the existing workspace version when the changelog has no published entries. Subsequent versions must increase. Stable notes compare with the previous stable release. Prerelease notes compare with the previous release of either kind.
 
@@ -63,9 +63,9 @@ $tool = & .\scripts\get-minisign.ps1 -Offline
 To sign a locally built release from a **clean Git checkout**, use new staging and output directories. Run the normal Windows validation against the build first. The signing command checks the current Git commit, resource version, compiled key, build-time record and local setup hash against the staged artifact before it uses the encrypted key.
 
 ```powershell
-.\scripts\build-release.ps1 -Offline
+.\scripts\package-windows.ps1 -Offline
 python scripts/verify-package.py dist/clipp-rs dist/clipp-rs-windows-x64.zip
-python scripts/verify-installer.py --out target/installer-ci
+python scripts/test-installer.py --out target/installer-ci
 $commit = git rev-parse HEAD
 $version = node scripts/release.mjs version
 node scripts/release.mjs stage target/local-validated $commit

@@ -108,9 +108,6 @@ pub enum Command {
         name: String,
     },
     Status,
-    DevRestart {
-        pid: u32,
-    },
     CheckForUpdates,
     SetUpdateChannel {
         allow_prereleases: bool,

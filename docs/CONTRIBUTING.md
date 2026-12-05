@@ -8,36 +8,24 @@ change that crosses both, start with the [architecture](architecture.md).
 Use Windows 11 x64, Rust 1.97.1 for MSVC, Visual Studio C++ Build Tools, and the
 Windows SDK. Run commands from the repository root.
 
-Run `py -3 scripts/dev-dashboard.py` from a checkout with the current launcher.
-It builds the native debug app from committed local `main`, including merges
-you have yet to push. You can switch the working checkout while it runs.
-Dashboard-only changes reopen the window on the same recorder and keep any
-recording active. A build failure leaves the last working window open. Close
-the window to stop watching.
-
-To start the current launcher while the original checkout is on another branch,
-create a dedicated launcher worktree from the original repository root.
+Build both executables and use a separate recorder scope for source builds.
 
 ```powershell
-git worktree add --detach target/dev-main-launcher refs/heads/main
-py -3 target/dev-main-launcher/scripts/dev-dashboard.py
+./scripts/fetch-media.ps1
+cargo build --locked --workspace
+$env:CLIPP_SCOPE = "source"
+./target/debug/clipp-dashboard.exe
+Remove-Item Env:CLIPP_SCOPE
 ```
 
-For an existing launcher worktree, use
-`git -C target/dev-main-launcher switch --detach refs/heads/main` before launch.
-
-The recorder uses `%LOCALAPPDATA%\clipp-rs-tests\dev-dashboard`. Recorder,
-shared protocol, and media changes build in the background. The watcher applies
-them automatically after the recorder finishes its session and pending work,
-then checks that the new recorder responds before refreshing the open
-dashboard. Closing the dashboard during a handoff leaves the new recorder
-running with the same settings and library. Display replay refills after the
-restart. Select any window capture source again.
+This scope stores its library in %LOCALAPPDATA%/clipp-rs-tests/source. The
+dashboard starts its sibling recorder. Choose **Quit clipp-rs** from its tray
+menu when you finish.
 
 Build and launch the packaged release with PowerShell.
 
 ```powershell
-.\scripts\build-release.ps1
+.\scripts\package-windows.ps1
 .\dist\clipp-rs\clipp-dashboard.exe
 ```
 
@@ -54,16 +42,14 @@ Use the release build for playback, recording and performance tests.
 cargo fmt --all -- --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
-py -3 -m unittest discover -s scripts/tests -p test_dev_dashboard.py
 py -3 scripts/verify-package.py dist/clipp-rs dist/clipp-rs-windows-x64.zip
-py -3 scripts/verify-installer.py --out target/installer-ci
+py -3 scripts/test-installer.py --transactions-only --out target/installer-ci
 ```
 
-The verification scripts need Python 3.11 or later. Use the private desktop test
-for dashboard changes. It imports three local videos into a separate library.
-Live capture and physical hotkey tests need an available interactive desktop.
-Install Python's Tcl/Tk component for the animated capture window.
-[Commands, fixtures and measured results](verification.md)
+The verification scripts need Python 3.11 or later. Use synthetic media and
+disposable recorder scopes for interactive checks. Keep machine-local runners
+and raw captures outside Git. Remove generated clips, test scopes and one-off
+build caches when the run finishes.
 
 ## Changes and review
 
