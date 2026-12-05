@@ -283,6 +283,17 @@ def production_setup(desktop, setup, out, report, default, *, screenshots):
         env = dict(os.environ, TMP=short_path.value, TEMP=short_path.value)
         code = quiet(desktop, setup, "/VERIFYONLY", env=env)
         assert code == 0, f"Setup verification exited with {code}"
+        child = long_path / "extraction folder"
+        child.mkdir()
+        # Deny directory listing on the disposable parent only. Children retain their own ACLs.
+        acl = ["icacls.exe", str(long_path)]
+        sp.run([*acl, "/deny", "*S-1-1-0:(RD)"], check=True, stdout=sp.DEVNULL)
+        try:
+            env = dict(os.environ, TMP=str(child), TEMP=str(child))
+            code = quiet(desktop, setup, "/VERIFYONLY", env=env)
+            assert code == 0, f"Setup verification under a traverse-only parent exited with {code}"
+        finally:
+            sp.run([*acl, "/remove:d", "*S-1-1-0"], check=True, stdout=sp.DEVNULL)
     assert registry(arp_key) == before and registry(run_key).get("clipp-rs") == startup
     report["checks"].append("The production setup verified its embedded payload.")
     if not screenshots:

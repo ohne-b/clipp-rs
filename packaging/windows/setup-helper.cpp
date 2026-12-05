@@ -733,8 +733,10 @@ int run(const std::vector<wstring>& args) {
         // NSIS can inherit an 8.3 alias for its extraction directory from TEMP.
         wchar_t payload[MAX_PATH]{};
         auto length = GetLongPathNameW(args[3].c_str(), payload, ARRAYSIZE(payload));
-        if (!length || length >= ARRAYSIZE(payload)) fail(L"Could not expand the embedded MSI path.");
-        const fs::path msi = payload;
+        if (length >= ARRAYSIZE(payload) || (!length && GetLastError() != ERROR_ACCESS_DENIED))
+            fail(L"Could not expand the embedded MSI path.");
+        // A traverse-only parent can prevent expansion of an already valid long path.
+        const fs::path msi = length ? fs::path(payload) : fs::path(args[3]);
         auto msi_pin = open_checked(msi,false,GENERIC_READ,FILE_SHARE_READ);
         if (!eq(digest(msi_pin.get()),args[4])) fail(L"The embedded Windows Installer package failed SHA-256 verification.",ERROR_CRC);
         Package pkg(msi);
