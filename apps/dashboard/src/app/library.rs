@@ -124,15 +124,6 @@ impl App {
         let store = ui.global::<crate::Store>();
         store.set_game_options(ModelRc::new(VecModel::from(options)));
         store.set_game_index(index as i32);
-        store.set_filtered_game_icon(
-            self.page
-                .clips
-                .iter()
-                .find(|c| c.game.as_deref() == Some(&self.browse.game))
-                .and_then(|c| c.game_icon.as_deref())
-                .and_then(|p| slint::Image::load_from_path(p).ok())
-                .unwrap_or_default(),
-        );
     }
 
     pub(super) fn change_page(&mut self, ui: &Dashboard, next: bool) {

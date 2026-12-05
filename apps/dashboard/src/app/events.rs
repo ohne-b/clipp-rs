@@ -12,6 +12,150 @@ use slint::ComponentHandle;
 use std::{cell::RefCell, ffi::OsStr, rc::Rc};
 
 pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
+    use slint::{Model, ModelRc, VecModel};
+    let weak = ui.as_weak();
+    ui.global::<crate::Store>().on_choose_folder(move || {
+        if let Some(ui) = weak.upgrade() {
+            match dialogs::pick_path(&ui, true) {
+                Ok(Some(p)) => ui
+                    .global::<crate::Store>()
+                    .set_storage_folder(p.to_string_lossy().as_ref().into()),
+                Err(e) => message(&ui, e.to_string()),
+                _ => {}
+            }
+        }
+    });
+    let weak = ui.as_weak();
+    ui.global::<crate::Store>().on_add_audio_app(move || {
+        if let Some(ui) = weak.upgrade() {
+            match dialogs::pick_path(&ui, false) {
+                Ok(Some(p)) => {
+                    let store = ui.global::<crate::Store>();
+                    let mut apps: Vec<_> = store.get_audio_apps().iter().collect();
+                    let path = p.to_string_lossy();
+                    if apps.len() < 8 && !apps.iter().any(|a| a.path.eq_ignore_ascii_case(&path)) {
+                        apps.push(crate::AudioApp {
+                            path: path.as_ref().into(),
+                            name: p
+                                .file_stem()
+                                .unwrap_or_default()
+                                .to_string_lossy()
+                                .as_ref()
+                                .into(),
+                            volume: 100.0,
+                        });
+                        store.set_audio_apps(ModelRc::new(VecModel::from(apps)));
+                    }
+                }
+                Err(e) => message(&ui, e.to_string()),
+                _ => {}
+            }
+        }
+    });
+    let weak = ui.as_weak();
+    ui.global::<crate::Store>().on_remove_audio_app(move |i| {
+        if let Some(ui) = weak.upgrade() {
+            let store = ui.global::<crate::Store>();
+            let mut apps: Vec<_> = store.get_audio_apps().iter().collect();
+            if (i as usize) < apps.len() {
+                apps.remove(i as usize);
+                store.set_audio_apps(ModelRc::new(VecModel::from(apps)));
+            }
+        }
+    });
+    let weak = ui.as_weak();
+    let state = Rc::downgrade(app);
+    ui.global::<crate::Store>().on_test_mic(move || {
+        let (Some(ui), Some(app)) = (weak.upgrade(), state.upgrade()) else {
+            return;
+        };
+        let store = ui.global::<crate::Store>();
+        let mut app = app.borrow_mut();
+        app.meter.take();
+        app.mic_timer.stop();
+        store.set_meter_level(0);
+        if store.get_testing_mic() {
+            store.set_testing_mic(false);
+            return;
+        }
+        let index = ui.get_mic_index();
+        let Some(device) = app.sources.microphones.get(index as usize) else {
+            return;
+        };
+        let meter = match crate::features::microphone::Meter::open(&device.id) {
+            Ok(m) => m,
+            Err(e) => {
+                message(&ui, format!("Microphone test: {e}"));
+                return;
+            }
+        };
+        let weak = ui.as_weak();
+        let timer_state = state.clone();
+        let start = std::time::Instant::now();
+        app.meter = Some(meter);
+        store.set_testing_mic(true);
+        app.mic_timer.start(
+            slint::TimerMode::Repeated,
+            std::time::Duration::from_millis(100),
+            move || {
+                let Some(ui) = weak.upgrade() else {
+                    return;
+                };
+                let store = ui.global::<crate::Store>();
+                let Some(app) = timer_state.upgrade() else {
+                    return;
+                };
+                let mut app = app.borrow_mut();
+                let level = app.meter.as_ref().and_then(|m| m.level());
+                if ui.get_page() != super::SETTINGS
+                    || ui.get_settings_section() != crate::SettingsSection::Audio
+                    || index != ui.get_mic_index()
+                    || start.elapsed().as_secs() >= 5
+                    || level.is_none()
+                {
+                    app.meter.take();
+                    store.set_testing_mic(false);
+                    store.set_meter_level(0);
+                    if level.is_none() {
+                        message(&ui, "The microphone disconnected");
+                    }
+                    app.mic_timer.stop();
+                } else {
+                    store.set_meter_level(level.unwrap_or_default() as i32);
+                }
+            },
+        );
+    });
+    let weak = ui.as_weak();
+    let state = Rc::downgrade(app);
+    ui.global::<crate::Store>().on_select_mode(move |mode| {
+        if let (Some(ui), Some(app)) = (weak.upgrade(), state.upgrade()) {
+            crate::features::settings::source_mode(&ui, &app.borrow().sources, mode, None);
+        }
+    });
+    ui.global::<crate::Store>()
+        .on_matching_games(|options, query| {
+            let query = query.to_lowercase();
+            ModelRc::new(VecModel::from(
+                options
+                    .iter()
+                    .enumerate()
+                    .skip(1)
+                    .filter(|(_, name)| name.to_lowercase().contains(&query))
+                    .map(|(i, _)| i as i32)
+                    .collect::<Vec<_>>(),
+            ))
+        });
+    ui.global::<crate::Store>().on_game_art(|folder, name| {
+        if folder.is_empty() || name.is_empty() {
+            return slint::Image::default();
+        }
+        slint::Image::load_from_path(&clipp_protocol::icon_path(
+            std::path::Path::new(folder.as_str()),
+            name.as_str(),
+        ))
+        .unwrap_or_default()
+    });
     let game_ui = ui.as_weak();
     ui.global::<crate::Store>().on_add_custom_game(move || {
         let Some(ui) = game_ui.upgrade() else {

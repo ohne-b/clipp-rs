@@ -13,6 +13,8 @@ const SIZES: [(u32, u32); 6] = [
 const FPS: [u32; 4] = [24, 30, 60, 120];
 const BUFFER: [u32; 6] = [15, 30, 60, 120, 180, 300];
 const BITRATE: [u32; 5] = [3000, 6000, 12000, 20000, 35000];
+const BUDGET: [u32; 8] = [0, 5, 10, 25, 50, 100, 250, 500];
+const TALK: [u16; 4] = [0, 0xA3, 0xA5, 4];
 const ENCODERS: [&str; 5] = ["auto", "software", "nvenc", "qsv", "amf"];
 
 impl From<&Settings> for Shortcuts {
@@ -53,6 +55,51 @@ pub(crate) fn populate_shortcuts(ui: &Dashboard, settings: &Settings, shortcuts:
 
 pub(crate) fn populate(ui: &Dashboard, settings: &Settings, sources: &mut Sources) {
     let store = ui.global::<Store>();
+    store.set_has_preferences(settings.preferences.is_some());
+    if let Some(p) = &settings.preferences {
+        store.set_storage_folder(
+            p.library_folder
+                .as_deref()
+                .and_then(|v| v.to_str())
+                .unwrap_or_default()
+                .into(),
+        );
+        store.set_budget_index(
+            BUDGET
+                .iter()
+                .position(|v| *v == p.budget_gib)
+                .map_or(-1, |i| i as i32),
+        );
+        store.set_alternate_key(p.alternate_key.as_str().into());
+        store.set_alternate_index(
+            BUFFER
+                .iter()
+                .position(|v| *v == p.alternate_seconds)
+                .unwrap_or(1) as i32,
+        );
+        store.set_talk_index(
+            TALK.iter()
+                .position(|v| *v == p.talk_key)
+                .unwrap_or_default() as i32,
+        );
+        store.set_separate_tracks(p.separate_tracks);
+        store.set_audio_apps(ModelRc::new(VecModel::from(
+            p.applications
+                .iter()
+                .map(|a| crate::AudioApp {
+                    path: a.executable.to_string_lossy().as_ref().into(),
+                    name: a
+                        .executable
+                        .file_stem()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .as_ref()
+                        .into(),
+                    volume: f32::from(a.volume),
+                })
+                .collect::<Vec<_>>(),
+        )));
+    }
     store.set_has_recording_options(settings.recording_options.is_some());
     if let Some(options) = settings.recording_options {
         store.set_capture_cursor(options.capture_cursor);
@@ -116,9 +163,13 @@ pub(crate) fn update_sources(
         ui.get_mic_index(),
         &settings.microphone,
     );
+    let pending_mode = (ui.get_target_index() < 0).then(|| ui.global::<Store>().get_source_mode());
     *current = sources;
     ui.set_capture_source(capture_source(&settings.target, &current.targets).into());
     populate_sources(ui, current, &target, &desktop, &mic);
+    if let Some(mode) = pending_mode {
+        source_mode(ui, current, mode, None);
+    }
     active_sources(ui, settings, current);
 }
 
@@ -137,6 +188,25 @@ pub(crate) fn active_sources(ui: &Dashboard, settings: &Settings, sources: &Sour
 }
 
 pub(crate) fn read(ui: &Dashboard, mut settings: Settings, sources: &Sources) -> Settings {
+    use slint::Model;
+    let store = ui.global::<Store>();
+    if let Some(p) = &mut settings.preferences {
+        let path = store.get_storage_folder();
+        p.library_folder = (!path.is_empty()).then(|| std::path::PathBuf::from(path.as_str()));
+        p.budget_gib = choice(&BUDGET, store.get_budget_index(), p.budget_gib);
+        p.alternate_key = store.get_alternate_key().trim().to_owned();
+        p.alternate_seconds = choice(&BUFFER, store.get_alternate_index(), p.alternate_seconds);
+        p.talk_key = choice(&TALK, store.get_talk_index(), p.talk_key);
+        p.separate_tracks = store.get_separate_tracks();
+        p.applications = store
+            .get_audio_apps()
+            .iter()
+            .map(|app| clipp_protocol::ApplicationAudio {
+                executable: app.path.as_str().into(),
+                volume: app.volume.round() as u8,
+            })
+            .collect();
+    }
     if let Some(options) = &mut settings.recording_options {
         let store = ui.global::<Store>();
         options.capture_cursor = store.get_capture_cursor();
@@ -168,10 +238,50 @@ pub(crate) fn read(ui: &Dashboard, mut settings: Settings, sources: &Sources) ->
     settings
 }
 
+fn mode(c: &Choice) -> i32 {
+    if c.id.starts_with("display:") {
+        0
+    } else if c.label.starts_with("Game · ") {
+        1
+    } else {
+        2
+    }
+}
+
+pub(crate) fn source_mode(ui: &Dashboard, sources: &Sources, selected: i32, current: Option<i32>) {
+    let store = ui.global::<Store>();
+    let (indices, labels): (Vec<i32>, Vec<SharedString>) = sources
+        .targets
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| mode(c) == selected)
+        .map(|(i, c)| {
+            (
+                i as i32,
+                c.label.strip_prefix("Game · ").unwrap_or(&c.label).into(),
+            )
+        })
+        .unzip();
+    let index = current
+        .and_then(|v| indices.iter().position(|&i| i == v))
+        .unwrap_or_default();
+    ui.set_target_index(indices.get(index).copied().unwrap_or(-1));
+    store.set_source_mode(selected);
+    store.set_mode_index(if indices.is_empty() { -1 } else { index as i32 });
+    store.set_mode_indices(ModelRc::new(VecModel::from(indices)));
+    store.set_mode_targets(ModelRc::new(VecModel::from(labels)));
+}
+
 fn populate_sources(ui: &Dashboard, sources: &mut Sources, target: &str, desktop: &str, mic: &str) {
     let (index, options) = source_options(&mut sources.targets, target, "Current target");
     ui.set_target_options(options);
     ui.set_target_index(index);
+    source_mode(
+        ui,
+        sources,
+        mode(&sources.targets[index as usize]),
+        Some(index),
+    );
     let (index, options) =
         source_options(&mut sources.desktop_audio, desktop, "Current system audio");
     ui.set_system_options(options);

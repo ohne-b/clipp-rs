@@ -39,6 +39,6 @@ export component SectionHeader inherits Rectangle {
             text: Store.clip-count; color: Theme.soft; font-size: 12px; vertical-alignment: center;
         }
         if root.capture || (Store.page == 3 && Store.settings-section == SettingsSection.audio): Action { label: "Refresh sources"; symbol: @image-url("../../../../assets/icons/refresh.svg"); quiet: true; enabled: Store.connected; clicked => { root.refresh-sources(); } }
-        if Store.page == 3 && (root.capture || Store.settings-section == SettingsSection.audio || Store.settings-section == SettingsSection.quality || Store.settings-section == SettingsSection.alerts): Action { label: "Save settings"; symbol: @image-url("../../../../assets/icons/device-floppy.svg"); primary: true; enabled: Store.connected; clicked => { root.save-settings(); } }
+        if Store.page == 3 && (root.capture || Store.settings-section == SettingsSection.audio || Store.settings-section == SettingsSection.quality || Store.settings-section == SettingsSection.alerts || Store.settings-section == SettingsSection.storage): Action { label: "Save settings"; symbol: @image-url("../../../../assets/icons/device-floppy.svg"); primary: true; enabled: Store.connected && Store.target-index >= 0; clicked => { root.save-settings(); } }
     }
 }

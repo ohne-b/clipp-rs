@@ -4,6 +4,40 @@ import { Action, SearchField } from "../shared/controls.slint";
 import { DropDown } from "../shared/dropdown.slint";
 import { ClipCard, Store } from "../shared/models.slint";
 
+component GameFilter inherits Action {
+    callback changed-filter;
+    property <string> query;
+    property <[int]> matches:Store.matching-games(Store.game-options,root.query);
+    property <string> name: Store.game-index>0 ? Store.game-options[Store.game-index] : "";
+    property <image> game-image:Store.game-art(Store.library-path,root.name);
+    label: root.name == "" ? "Filter by game" : root.name;
+    selected: Store.game-index > 0;
+    max-text-width: 115px;
+    symbol:root.game-image.width > 0 ? root.game-image : Store.fallback-game-icon;
+    preserve-icon-colors:true;
+    clicked=>{root.query="";popup.show();}
+    popup := PopupWindow {
+        y:root.height+4px;width:232px;height:53px+min(5,max(1,root.matches.length))*34px;
+        close-policy:close-on-click-outside;
+        forward-focus:search;
+        Rectangle {
+            border-radius:Theme.group-radius;border-width:1px;border-color:Theme.line;background:Theme.surface;
+            VerticalLayout {padding:8px;spacing:5px;
+                search := SearchField {hint:"Search games";value <=> root.query;}
+                if root.matches.length==0: Text {text:"No matching games";color:Theme.soft;font-size:12px;vertical-alignment:center;}
+                if root.matches.length>0: ListView {horizontal-scrollbar-policy:always-off;
+                    for idx in root.matches: Action {
+                        property <image> art:Store.game-art(Store.library-path,Store.game-options[idx]);
+                        label:Store.game-options[idx];symbol:self.art.width>0 ? self.art : Store.fallback-game-icon;
+                        height:34px;width:parent.width;quiet:true;align-left:true;preserve-icon-colors:true;selected:Store.game-index==idx;
+                        clicked=>{Store.game-index=idx;popup.close();root.changed-filter();}
+                    }
+                }
+            }
+        }
+    }
+}
+
 component Tile inherits Rectangle {
     in property <ClipCard> card;
     private property <bool> pointer-focus;
@@ -86,7 +120,7 @@ component Tile inherits Rectangle {
                         text: root.card.subtitle; color: Theme.soft; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1;
                     }
                     if root.card.game != "" && Store.page != 5: Rectangle { horizontal-stretch: 1; }
-                    if root.width >= 220px && root.card.file-size != "": Text {
+                    if Store.page != 5 && root.width >= 220px && root.card.file-size != "": Text {
                         text: root.card.file-size; color: Theme.soft; font-size: 11px; vertical-alignment: center;
                     }
                 }
@@ -105,6 +139,11 @@ component Tile inherits Rectangle {
         border-radius: Theme.group-radius; border-width: 1px; border-color: root.border-color;
     }
     mouse := TouchArea { mouse-cursor: pointer; clicked => { root.pointer-focus = true; focus.focus(); root.activate(); } }
+    if Store.page == 5 && root.card.game != "": Rectangle {
+        x: parent.width - self.width - 9px; y: parent.height - 44px;
+        height:34px; width:34px; border-radius:7px; background:Theme.surface;
+        Image {width:26px;height:26px;image-fit:contain;source:root.card.game-icon.width > 0 ? root.card.game-icon : Store.fallback-game-icon;}
+    }
     if Store.page != 5 && root.card.game != "": Action {
         x: 8px; y: parent.height - 27px; height: 23px; width: min(parent.width - 80px, self.preferred-width);
         inset: 4px; quiet: true; align-left: true; label: root.card.game; hint: "Show clips from " + root.card.game;
@@ -150,7 +189,7 @@ export component Library inherits Rectangle {
             padding-left: Theme.edge; padding-right: Theme.edge; spacing: 12px;
             clip-search := SearchField {
                 value <=> Store.search;
-                hint: Store.page == 4 ? "Search screenshots" : "Search clips";
+                hint: Store.page == 5 ? "Search games" : Store.page == 4 ? "Search screenshots" : "Search clips";
                 edited(query) => { root.search-changed(query); }
                 cleared => { root.browse-current(); }
             }
@@ -165,11 +204,8 @@ export component Library inherits Rectangle {
                 current-index <=> Store.kind-index;
                 accessible-label: "Filter clip type"; selected => { root.browse-current(); }
             }
-            if Store.page != 5 && (Store.game-options.length > 1 || Store.game-index > 0): Action {
-                label: Store.game-index > 0 ? Store.game-options[Store.game-index] : "Filter by game";
-                selected: Store.game-index > 0; max-text-width: 115px;
-                symbol: Store.filtered-game-icon.width > 0 ? Store.filtered-game-icon : Store.fallback-game-icon;
-                preserve-icon-colors: true; clicked => { root.navigate(5); }
+            if Store.page != 5 && (Store.game-options.length > 1 || Store.game-index > 0): GameFilter {
+                changed-filter => { root.browse-current(); }
             }
             if Store.game-index > 0: Action { label: "Clear game filter"; icon-only: true; quiet: true; symbol: @image-url("../../../../assets/icons/x.svg"); clicked => { Store.game-index=0; root.browse-current(); } }
             if Store.page != 5: DropDown {
@@ -245,6 +281,12 @@ export component Library inherits Rectangle {
             padding-left: 20px; padding-right: 20px; padding-top: 16px; padding-bottom: 4px;
             spacing: 8px;
 
+            if Store.page != 5 && Store.game-index > 0: HorizontalLayout {
+                height: 38px; spacing: 10px; alignment: start;
+                Image { width:32px; height:32px; image-fit:contain; source:Store.filtered-game-icon.width > 0 ? Store.filtered-game-icon : Store.fallback-game-icon; }
+                Text { text: Store.game-options[Store.game-index]; color:Theme.ink; font-size:19px; font-weight:600; vertical-alignment:center; }
+                Text { text: Store.clip-count; color:Theme.soft; font-size:12px; vertical-alignment:center; }
+            }
             if Store.rows.length == 0: Rectangle {
                 vertical-stretch: 1;
                 VerticalLayout {
@@ -261,6 +303,8 @@ export component Library inherits Rectangle {
                     }
                     Text {
                         text: !Store.library-ready ? (Store.connecting || Store.connected ? "Loading library…" : "Library unavailable")
+                            : Store.page == 5 ? (Store.library-filtered ? "No matching games" : "No recorded games yet")
+                            : Store.page == 6 && !Store.library-filtered ? "No favorites yet"
                             : Store.page == 4 ? (Store.library-filtered ? "No matching screenshots" : "No screenshots yet")
                             : Store.library-filtered ? "No matching clips" : Store.page == 0 ? "No clips yet" : Store.page == 1 ? "No sessions yet" : "Trash is empty";
                         color: Theme.ink;

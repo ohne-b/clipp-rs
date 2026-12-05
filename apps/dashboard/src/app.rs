@@ -54,6 +54,8 @@ struct App {
     preview: Option<crate::platform::preview::Preview>,
     preview_timer: Timer,
     search_timer: Timer,
+    mic_timer: Timer,
+    meter: Option<crate::features::microphone::Meter>,
 }
 
 pub(crate) fn run() -> Result<()> {
@@ -150,6 +152,8 @@ fn attach(ui: &Dashboard, pending_clip: Option<String>) -> Result<Rc<RefCell<App
         preview: None,
         preview_timer: Timer::default(),
         search_timer: Timer::default(),
+        mic_timer: Timer::default(),
+        meter: None,
     }));
 
     ui.set_app_version(env!("CARGO_PKG_VERSION").into());

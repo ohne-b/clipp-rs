@@ -22,17 +22,36 @@ use windows::Win32::{
 use windows::core::{PCWSTR, w};
 
 pub fn game_executable(ui: &Dashboard) -> Result<Option<PathBuf>> {
-    use windows::Win32::UI::Shell::{Common::COMDLG_FILTERSPEC, FOS_FILEMUSTEXIST, FileOpenDialog};
+    pick_path(ui, false)
+}
+
+pub fn pick_path(ui: &Dashboard, folder: bool) -> Result<Option<PathBuf>> {
+    use windows::Win32::UI::Shell::{
+        Common::COMDLG_FILTERSPEC, FOS_FILEMUSTEXIST, FOS_PICKFOLDERS, FileOpenDialog,
+    };
     unsafe {
         let dialog: IFileDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
-        dialog.SetTitle(w!("Choose the game executable"))?;
+        dialog.SetTitle(if folder {
+            w!("Choose a recording location")
+        } else {
+            w!("Choose an application executable")
+        })?;
         dialog.SetOptions(
-            FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR | FOS_PATHMUSTEXIST | FOS_FILEMUSTEXIST,
+            FOS_FORCEFILESYSTEM
+                | FOS_NOCHANGEDIR
+                | FOS_PATHMUSTEXIST
+                | if folder {
+                    FOS_PICKFOLDERS
+                } else {
+                    FOS_FILEMUSTEXIST
+                },
         )?;
-        dialog.SetFileTypes(&[COMDLG_FILTERSPEC {
-            pszName: w!("Game executables"),
-            pszSpec: w!("*.exe"),
-        }])?;
+        if !folder {
+            dialog.SetFileTypes(&[COMDLG_FILTERSPEC {
+                pszName: w!("Applications"),
+                pszSpec: w!("*.exe"),
+            }])?;
+        }
         if let Err(error) = dialog.Show(Some(hwnd(ui)?)) {
             if error.code() == ERROR_CANCELLED.to_hresult() {
                 return Ok(None);

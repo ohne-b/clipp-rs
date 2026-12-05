@@ -52,10 +52,10 @@ pub(crate) fn render_page(ui: &Dashboard, page: &Page, view: i32) {
                     id: g.name.as_str().into(),
                     title: g.name.as_str().into(),
                     game: g.name.as_str().into(),
-                    file_size: format!(
+                    subtitle: format!(
                         "{} {}",
                         g.count,
-                        if g.count == 1 { "item" } else { "items" }
+                        if g.count == 1 { "clip" } else { "clips" }
                     )
                     .into(),
                     game_icon: g
