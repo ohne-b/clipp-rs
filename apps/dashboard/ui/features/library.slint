@@ -88,7 +88,10 @@ component Tile inherits Rectangle {
                     Text {
                         text: (root.card.game == "" ? "" : root.card.game + " · ") + root.card.subtitle;
                         color: root.focus-visible ? Theme.ink : Theme.soft;
-                        font-size: 12px; vertical-alignment: center; overflow: elide;
+                        font-size: 12px; vertical-alignment: center; overflow: elide; min-width: 0px; horizontal-stretch: 1;
+                    }
+                    if root.width >= 220px && root.card.file-size != "": Text {
+                        text: root.card.file-size; color: Theme.soft; font-size: 11px; vertical-alignment: center;
                     }
                 }
             }

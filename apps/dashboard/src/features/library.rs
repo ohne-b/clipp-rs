@@ -60,12 +60,15 @@ pub(crate) fn render_details(ui: &Dashboard, clip: &Clip) {
     } else {
         None
     };
-    let subtitle = if let Some(image) = &image {
+    let mut subtitle = if let Some(image) = &image {
         let size = image.size();
         format!("{} · {} × {}", preview.subtitle, size.width, size.height).into()
     } else {
         preview.subtitle
     };
+    if !preview.file_size.is_empty() {
+        subtitle = format!("{subtitle} · {}", preview.file_size).into();
+    }
     store.set_selected_screenshot(screenshot);
     store.set_selected_image(image.unwrap_or_default());
     ui.set_selected_title(preview.title);
@@ -118,6 +121,7 @@ fn card(clip: &Clip, include_date: bool) -> ClipCard {
         id: clip.id.as_str().into(),
         title: clip.title.as_str().into(),
         subtitle: subtitle.into(),
+        file_size: file_size(clip.bytes).into(),
         duration: if clip.kind == "screenshot" {
             SharedString::default()
         } else {
@@ -125,6 +129,16 @@ fn card(clip: &Clip, include_date: bool) -> ClipCard {
         },
         has_thumbnail: image.is_some(),
         thumbnail: image.unwrap_or_default(),
+    }
+}
+
+fn file_size(bytes: u64) -> String {
+    match bytes {
+        0 => String::new(),
+        1..1000 => format!("{bytes} B"),
+        1000..1_000_000 => format!("{:.0} kB", bytes as f64 / 1000.),
+        1_000_000..1_000_000_000 => format!("{:.1} MB", bytes as f64 / 1e6),
+        _ => format!("{:.1} GB", bytes as f64 / 1e9),
     }
 }
 
@@ -192,6 +206,9 @@ mod tests {
 
     #[test]
     fn presents_safe_export_file_name_and_clip_duration() {
+        assert_eq!(file_size(54_900_000), "54.9 MB");
+        assert_eq!(file_size(3_200_000_000), "3.2 GB");
+        assert!(file_size(0).is_empty());
         assert_eq!(export_name("Test: 1/2", false), "clipp-rs - Test 12.mp4");
         assert_eq!(export_name("Screenshot", true), "clipp-rs - Screenshot.png");
         assert_eq!(timestamp(3661).as_str(), "1:01:01");
