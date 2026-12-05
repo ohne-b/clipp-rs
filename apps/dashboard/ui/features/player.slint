@@ -10,7 +10,6 @@ export component Player inherits FocusScope {
     in property <length> video-width;
     in property <length> video-height;
     in property <length> bookmark-width;
-    callback close-player;
     callback export-file;
     callback trash-clip;
     callback restore-clip;
@@ -35,10 +34,6 @@ export component Player inherits FocusScope {
     if !Store.player-fullscreen: HorizontalLayout {
         x: root.inset; y: (root.video-top - self.height) / 2; width: root.width - 2 * root.inset; height: 36px;
         spacing: 12px;
-        Action {
-            label: "Back"; hint: "Back to library"; quiet: true; icon-only: true;
-            symbol: @image-url("../../../../assets/icons/arrow-left.svg"); clicked => { root.close-player(); }
-        }
         if Store.selected-clip.game != "": Image {
             width: 26px; height: 26px; y: (parent.height - self.height) / 2; image-fit: contain;
             source: Store.selected-clip.game-icon.width > 0 ? Store.selected-clip.game-icon : Store.fallback-game-icon;

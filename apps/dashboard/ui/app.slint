@@ -134,7 +134,6 @@ export component Dashboard inherits Window {
     in property time-label <=> Store.time-label;
     in property mark-options <=> Store.mark-options;
     in-out property mark-index <=> Store.mark-index;
-    callback close-player;
     callback export-file;
     callback trash-clip;
     callback restore-clip;
@@ -226,7 +225,6 @@ export component Dashboard inherits Window {
                     bookmark-width: root.bookmark-width;
                     video-width: root.video-width;
                     video-height: root.video-height;
-                    close-player => { root.close-player(); }
                     export-file => { root.export-file(); }
                     trash-clip => { root.trash-clip(); }
                     restore-clip => { root.restore-clip(); }
