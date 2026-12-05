@@ -53,6 +53,7 @@ impl WindowMark {
 
 pub(crate) struct Binding {
     pub(super) mark: WindowMark,
+    pub(crate) executable: Option<PathBuf>,
 }
 // Only the selected window, an accepted screenshot and an in-progress settings change own bindings.
 static BINDINGS: Mutex<Vec<(WindowMark, Weak<Binding>)>> = Mutex::new(Vec::new());
@@ -121,7 +122,10 @@ impl Binding {
             ok != 0,
             "Cannot bind the selected window. It may have closed or have higher privileges"
         );
-        let binding = Arc::new(Self { mark });
+        let binding = Arc::new(Self {
+            mark,
+            executable: Selector::Window(mark).executable(),
+        });
         bindings.retain(|(other, _)| other.id.hwnd() != id.hwnd());
         bindings.push((mark, Arc::downgrade(&binding)));
         Ok(binding)

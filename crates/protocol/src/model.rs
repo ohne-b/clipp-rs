@@ -57,6 +57,8 @@ pub struct Sources {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Status {
     #[serde(default)]
+    pub game_presets: Option<Vec<crate::GamePreset>>,
+    #[serde(default)]
     pub preferences: Option<crate::Preferences>,
     pub pid: u32,
     pub settings: Settings,
@@ -127,6 +129,12 @@ pub enum Command {
     GameNames {
         trashed: bool,
         after: String,
+    },
+    SaveGamePreset {
+        preset: Box<crate::GamePreset>,
+    },
+    RemoveGamePreset {
+        executable: PathBuf,
     },
     RegisterGame {
         path: PathBuf,

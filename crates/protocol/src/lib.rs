@@ -2,6 +2,8 @@ mod artwork;
 pub use artwork::{artwork_path, icon_path};
 pub mod media;
 mod model;
+mod presets;
+pub use presets::{GameMode, GamePreset, executable_key, normalized_path};
 mod pipe;
 mod settings;
 
