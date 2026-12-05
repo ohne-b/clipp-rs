@@ -271,6 +271,14 @@ Run it on a composed Windows desktop with a local synthetic video.
 py -3 scripts/verify-screenshots.py --bin dist/clipp-rs --video C:\fixtures\test-bars.mp4 --out target/screenshot-window-qa.png
 ```
 
+The window selection test uses two owned windows on an inactive desktop and
+a separate library. It checks stale source-list choices, raw HWND callers,
+rollback after a settings write fails, and explicit reselection.
+
+```powershell
+py -3 scripts/verify-window-selection.py --bin dist/clipp-rs
+```
+
 ## Recording benchmark build
 
 The following measurements and fault tests exercised the earlier recording release on 2 December 2026. Its manifest also identifies the media adapter, portable ZIP and hardware. [Benchmark release and hardware](../evidence/release/build.json)

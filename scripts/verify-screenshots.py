@@ -61,9 +61,9 @@ def verify(bin_dir, recording, output):
     lab = ScopedEngine(bin_dir)
     lab.root.mkdir(parents=True)
     # Do not claim any desktop shortcuts in this scope.
-    (lab.root / "settings.json").write_text(json.dumps({
+    (lab.root / "settings.json").write_text(json.dumps(dict(target="window:0", **{
         f"{action}_hotkey": "" for action in ("save", "session", "bookmark", "screenshot")
-    }))
+    })))
     (lab.root / "custom-games.json").write_text(json.dumps({sys.executable: "Screenshot QA"}))
 
     def browse(kind, trashed=False):
@@ -94,6 +94,21 @@ def verify(bin_dir, recording, output):
             lab.cmd("configure", settings=dict(legacy["settings"], target=f"window:{hwnd}"))
             lab.cmd("screenshot")
             item = wait(screenshot, 12)
+            settings = lab.cmd("status")["settings"]
+            lab.cmd("configure", settings=dict(settings, replay_enabled=True, desktop_audio="", microphone="",
+                                               encoder="software", fps=24, width=640, height=360))
+        wait(lambda: not lab.cmd("status")["capture"]["active"])
+        status = lab.cmd("status")
+        assert status["settings"]["replay_enabled"]
+        # Both shortcut strings disable the key; changing the saved spelling claims no desktop input.
+        lab.cmd("configure", settings=dict(status["settings"], save_hotkey=" "))
+        status = lab.cmd("status")
+        assert not status["capture"]["active"] and status["settings"]["save_hotkey"] == " "
+        options = dict(status["recording_options"], recording_sounds=True)
+        lab.cmd("configure", settings=dict(status["settings"], recording_options=options))
+        status = lab.cmd("status")
+        assert not status["capture"]["active"] and status["recording_options"]["recording_sounds"]
+        lab.cmd("configure", settings=dict(status["settings"], replay_enabled=False))
         assert item["game"] == "Screenshot QA" and Path(item["thumbnail"]).is_file(), item
         assert struct.unpack_from(">II", Path(item["path"]).read_bytes(), 16) == (WIDTH, HEIGHT)
         lab.cmd("export", id=item["id"], path=str(output))
