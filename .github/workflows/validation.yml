@@ -1,6 +1,7 @@
 name: Validation
 on:
   pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
     paths:
       - '**'
       - '!**/*.md'
@@ -30,6 +31,7 @@ concurrency:
 
 jobs:
   windows:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: windows-2025
     timeout-minutes: 90
     env:
@@ -52,31 +54,34 @@ jobs:
           if ($LASTEXITCODE) { throw 'Could not determine which files changed.' }
           $other = $changed | Where-Object { $_ -notmatch '^(apps/dashboard/(src|ui)/|assets/icons/|docs/images/|docs/usage\.md$|CHANGELOG\.md$)' }
           "dashboard_only=$([int](-not $other))" >> $env:GITHUB_OUTPUT
+      - name: Check formatting
+        run: cargo fmt --all -- --check
       - name: Check release tools
-        if: steps.scope.outputs.dashboard_only != '1'
+        if: github.event_name != 'pull_request'
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           ./scripts/get-minisign.ps1
           node --test scripts/tests/release.test.mjs
       - name: Build and verify the Windows payload
-        if: steps.scope.outputs.dashboard_only != '1'
+        if: github.event_name != 'pull_request'
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           rustup component add rust-docs
           cargo fetch --locked
           ./scripts/package-windows.ps1
           python scripts/verify-package.py dist/clipp-rs dist/clipp-rs-windows-x64.zip
-      - name: Check formatting, lints and behavior
+      - name: Run Rust tests
         env:
           DASHBOARD_ONLY: ${{ steps.scope.outputs.dashboard_only }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           [string[]]$packages = if ($env:DASHBOARD_ONLY -eq '1') { '-p', 'clipp-dashboard' } else { '--workspace' }
-          cargo fmt --all -- --check
-          cargo clippy --locked @packages --all-targets -- -D warnings
           cargo test --locked @packages
+      - name: Check workspace lints
+        if: github.event_name != 'pull_request'
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Verify setup and isolated install, upgrade and uninstall
-        if: steps.scope.outputs.dashboard_only != '1'
+        if: github.event_name != 'pull_request'
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           python scripts/test-installer.py --transactions-only --out target/installer-ci

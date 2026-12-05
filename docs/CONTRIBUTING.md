@@ -46,9 +46,11 @@ py -3 scripts/verify-package.py dist/clipp-rs dist/clipp-rs-windows-x64.zip
 py -3 scripts/test-installer.py --transactions-only --out target/installer-ci
 ```
 
-Dashboard-only PRs run formatting, dashboard Clippy and dashboard tests.
-Changes outside the dashboard, icons and usage documentation run the full
-Windows job. Validation on `main` and manual runs always verify the installer.
+Mark a PR ready when you want CI to run. Ready PRs check formatting and run
+Rust tests for the dashboard or the workspace, depending on the changed files.
+Draft pushes skip the Windows job. Validation on `main` and manual runs also
+check workspace lints, build the release package and exercise the installer.
+To test packaging before a merge, dispatch Validation on the PR branch.
 
 The verification scripts need Python 3.11 or later. Use synthetic media and
 disposable recorder scopes for interactive checks. Keep machine-local runners
@@ -68,7 +70,7 @@ If it advanced, merge it into the topic branch and rerun the affected checks.
 Preserve other contributors' changes and published history. For maintainer
 commits use the public GitHub identity and verified noreply address.
 
-Open a draft while implementation or checks are pending. Fill in the
+Open a draft while implementation is in progress. Fill in the
 [PR template](../.github/pull_request_template.md) with the incorporated main
 and tested head SHAs, commands, results, CI links, and outstanding limitations.
 For a UI change, show the full window. For a capture change, include a playable
