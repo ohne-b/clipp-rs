@@ -26,8 +26,13 @@ pub(crate) fn load_settings(root: &Path) -> Result<Settings> {
 }
 pub(crate) fn store_settings(root: &Path, settings: &Settings) -> Result<()> {
     let tmp = root.join("settings.tmp");
+    let bytes = serde_json::to_vec_pretty(settings)?;
+    ensure!(
+        bytes.len() < 64 * 1024,
+        "Recording settings are too large to save"
+    );
     let mut file = fs::File::create(&tmp)?;
-    file.write_all(&serde_json::to_vec_pretty(settings)?)?;
+    file.write_all(&bytes)?;
     file.sync_all()?;
     drop(file);
     fs::rename(tmp, root.join("settings.json"))?;

@@ -23,11 +23,11 @@ impl App {
     }
 
     pub(super) fn save_clip(&self, ui: &Dashboard) {
-        if let Some(settings) = &self.settings {
+        if self.settings.is_some() {
             self.request(
                 ui,
                 Command::Save {
-                    seconds: settings.replay_seconds,
+                    seconds: ui.get_replay_duration() as u32,
                 },
                 "Replay requested",
                 "Saving replay…",
@@ -79,6 +79,12 @@ impl App {
         };
         let warn_now = !warning.is_empty() && store.get_storage_warning() != warning;
         store.set_storage_warning(warning.into());
+        store.set_game_filter_limit(
+            status.capture["max_filter_games"]
+                .as_u64()
+                .unwrap_or(1)
+                .clamp(1, clipp_protocol::MAX_FILTER_GAMES as u64) as i32,
+        );
         store.set_supports_games(status.capture["game_detection"].as_bool().unwrap_or(false));
         if game != store.get_detected_game().as_str() {
             store.set_detected_game(game.into());
@@ -91,6 +97,43 @@ impl App {
                 icon.unwrap_or_else(|| store.get_fallback_game_icon())
             });
         }
+        self.preset_status(ui, status.game_presets);
+        store.set_detected_executable(
+            status.capture["game_executable"]
+                .as_str()
+                .unwrap_or_default()
+                .into(),
+        );
+        store.set_active_preset(
+            status.capture["active_preset"]
+                .as_str()
+                .unwrap_or_default()
+                .into(),
+        );
+        let off = status.capture["preset_mode"] == "off";
+        store.set_preset_off(off);
+        let source_label = |key: &str, list: &[clipp_protocol::Choice]| {
+            status.capture[key]
+                .as_str()
+                .map_or_else(Default::default, |id| {
+                    list.iter()
+                        .find(|c| c.id == id)
+                        .map_or(
+                            if id.is_empty() {
+                                "Off"
+                            } else {
+                                "Preset device"
+                            },
+                            |c| c.label.as_str(),
+                        )
+                        .into()
+                })
+        };
+        store.set_preset_mic_label(source_label("preset_microphone", &self.sources.microphones));
+        store.set_preset_system_label(source_label(
+            "preset_system_audio",
+            &self.sources.desktop_audio,
+        ));
         let recording = status.capture["recording"].as_bool().unwrap_or(false);
         let replay = status.settings.replay_enabled;
         ui.set_connecting(false);
@@ -100,6 +143,8 @@ impl App {
         ui.set_can_save(active && (replay || recording));
         let title = if recording {
             "Recording session"
+        } else if off {
+            "Recording is off for this game"
         } else if active && replay {
             "Replay buffer active"
         } else if status.settings.target == clipp_protocol::AUTO_GAME && game.is_empty() {
@@ -160,6 +205,12 @@ impl App {
         let current = self.settings.insert(status.settings);
         if refresh_settings {
             settings::populate(ui, current, &mut self.sources);
+        }
+        if let Some(n) = status.capture["effective_replay_seconds"].as_u64() {
+            ui.set_replay_duration(n as i32);
+        }
+        if let Some(q) = status.capture["effective_quality"].as_str() {
+            store.set_recording_quality(q.into());
         }
     }
 

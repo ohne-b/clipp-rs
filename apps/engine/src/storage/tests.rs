@@ -36,7 +36,14 @@ fn game_filter_counts_before_paging_and_preserves_older_libraries() {
             .unwrap();
     }
     let page = lib
-        .browse(false, 1, 1, "replay", ("clip", "Game"), (true, false))
+        .browse(
+            false,
+            1,
+            1,
+            "replay",
+            ("clip", &["Game".into()]),
+            (true, false),
+        )
         .unwrap();
     assert_eq!(page.total, 3);
     assert_eq!(page.clips[0].id, "Clip-a-b-1");
@@ -47,21 +54,40 @@ fn game_filter_counts_before_paging_and_preserves_older_libraries() {
             .len(),
         2
     );
+    let combined = lib
+        .browse(
+            false,
+            2,
+            2,
+            "replay",
+            ("clip", &["Game".into(), "Game 004".into()]),
+            (true, false),
+        )
+        .unwrap();
+    assert_eq!(combined.total, 4);
+    assert_eq!(
+        combined
+            .clips
+            .iter()
+            .map(|clip| clip.id.as_str())
+            .collect::<Vec<_>>(),
+        ["Clip-a-b-2", "Clip-a-b-4"]
+    );
     lib.trash("Clip-a-b-1").unwrap();
     assert_eq!(
-        lib.browse(true, 0, 24, "", ("", "Game"), (false, false))
+        lib.browse(true, 0, 24, "", ("", &["Game".into()]), (false, false))
             .unwrap()
             .total,
         1
     );
     assert_eq!(
-        lib.browse(false, 0, 24, "", ("", "Game"), (false, false))
+        lib.browse(false, 0, 24, "", ("", &["Game".into()]), (false, false))
             .unwrap()
             .total,
         2
     );
     assert_eq!(
-        lib.browse(false, 0, 24, "", ("", ""), (false, false))
+        lib.browse(false, 0, 24, "", ("", &[]), (false, false))
             .unwrap()
             .total,
         132
@@ -102,21 +128,21 @@ fn pending_import_and_trash_survive_restart() {
     assert_eq!(recovered.duration_ms, 1000);
     assert_eq!(
         reader
-            .browse(false, 0, 24, "tEsT", ("", ""), (true, false))
+            .browse(false, 0, 24, "tEsT", ("", &[]), (true, false))
             .unwrap()
             .total,
         1
     );
     assert_eq!(
         reader
-            .browse(false, 0, 24, "", ("session", ""), (false, false))
+            .browse(false, 0, 24, "", ("session", &[]), (false, false))
             .unwrap()
             .total,
         0
     );
     assert_eq!(
         reader
-            .browse(false, 1, 24, "Test", ("import", ""), (false, false))
+            .browse(false, 1, 24, "Test", ("import", &[]), (false, false))
             .unwrap()
             .clips
             .len(),

@@ -69,6 +69,7 @@ pub(super) fn targets(
     offers: &WindowOffers,
     selected: Option<&Binding>,
     library: &Path,
+    settings: &clipp_protocol::Settings,
 ) -> Result<Vec<Choice>> {
     let mut result: Vec<_> = monitors()
         .iter()
@@ -93,8 +94,10 @@ pub(super) fn targets(
     let mut choices: Vec<_> = window_choices(offers, selected)?
         .into_iter()
         .map(|(id, title)| {
-            let game = super::games::executable(&format!("hwnd={}", id.hwnd()))
-                .and_then(|exe| super::games::recognize(library, &exe));
+            let game = super::games::executable(&format!("hwnd={}", id.hwnd())).and_then(|exe| {
+                super::games::recognize(library, &exe)
+                    .or_else(|| settings.preset_for(Some(&exe)).map(|p| p.name.clone()))
+            });
             let recognized = game.is_some();
             let label = game.map_or(title, |name| format!("Game · {name}"));
             (
@@ -144,6 +147,7 @@ impl GameFinder {
         &mut self,
         offers: &WindowOffers,
         library: &Path,
+        settings: &clipp_protocol::Settings,
     ) -> Result<Option<std::sync::Arc<Binding>>> {
         let now = std::time::Instant::now();
         if self.next_scan.is_some_and(|next| now < next) || !offers.watching() {
@@ -159,7 +163,9 @@ impl GameFinder {
             let Some(exe) = super::games::executable(&format!("hwnd={}", id.hwnd())) else {
                 continue;
             };
-            if super::games::recognize(library, &exe).is_some() {
+            if settings.preset_for(Some(&exe)).is_some()
+                || super::games::recognize(library, &exe).is_some()
+            {
                 let mut target = format!("window:{}", id.0);
                 if let Some(binding) = Binding::prepare(&mut target, None, offers)? {
                     return Ok(Some(binding));

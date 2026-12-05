@@ -56,6 +56,8 @@ pub struct ApplicationAudio {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub game_presets: Vec<crate::GamePreset>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preferences: Option<Preferences>,
     pub target: String,
@@ -79,6 +81,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            game_presets: Vec::new(),
             preferences: None,
             target: "display:0".into(),
             fps: 60,
@@ -99,8 +102,30 @@ impl Default for Settings {
     }
 }
 impl Settings {
+    pub fn preset_for(&self, exe: Option<&std::path::Path>) -> Option<&crate::GamePreset> {
+        if self.game_presets.is_empty() {
+            return None;
+        }
+        let key = crate::executable_key(exe?);
+        self.game_presets
+            .iter()
+            .find(|p| crate::executable_key(&p.executable) == key)
+    }
+
     pub fn validate(&self) -> anyhow::Result<()> {
         use anyhow::ensure;
+        ensure!(
+            self.game_presets.len() <= 32,
+            "You can save up to 32 game presets"
+        );
+        let mut games = std::collections::BTreeSet::new();
+        for preset in &self.game_presets {
+            preset.validate()?;
+            ensure!(
+                games.insert(crate::executable_key(&preset.executable)),
+                "A preset already exists for that executable"
+            );
+        }
         if let Some(p) = &self.preferences {
             let local = |path: &std::path::Path| {
                 path.is_absolute()

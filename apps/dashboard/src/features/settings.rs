@@ -2,7 +2,7 @@ use crate::{Dashboard, Shortcuts, Store};
 use clipp_protocol::{AUTO_GAME, Choice, DEFAULT_SCREENSHOT_HOTKEY, Settings, Sources};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
-const SIZES: [(u32, u32); 6] = [
+pub(crate) const SIZES: [(u32, u32); 6] = [
     (640, 360),
     (854, 480),
     (1280, 720),
@@ -10,12 +10,12 @@ const SIZES: [(u32, u32); 6] = [
     (2560, 1440),
     (3840, 2160),
 ];
-const FPS: [u32; 4] = [24, 30, 60, 120];
-const BUFFER: [u32; 6] = [15, 30, 60, 120, 180, 300];
-const BITRATE: [u32; 5] = [3000, 6000, 12000, 20000, 35000];
+pub(crate) const FPS: [u32; 4] = [24, 30, 60, 120];
+pub(crate) const BUFFER: [u32; 6] = [15, 30, 60, 120, 180, 300];
+pub(crate) const BITRATE: [u32; 5] = [3000, 6000, 12000, 20000, 35000];
 const BUDGET: [u32; 8] = [0, 5, 10, 25, 50, 100, 250, 500];
 const TALK: [u16; 4] = [0, 0xA3, 0xA5, 4];
-const ENCODERS: [&str; 5] = ["auto", "software", "nvenc", "qsv", "amf"];
+pub(crate) const ENCODERS: [&str; 5] = ["auto", "software", "nvenc", "qsv", "amf"];
 
 impl From<&Settings> for Shortcuts {
     fn from(settings: &Settings) -> Self {

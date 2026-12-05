@@ -55,7 +55,33 @@ struct Engine {
     last: String,
     updates: Updates,
 }
+fn effective(
+    settings: &Settings,
+    window: Option<&Binding>,
+) -> (Settings, clipp_protocol::GameMode) {
+    let preset = settings.preset_for(window.and_then(|w| w.executable.as_deref()));
+    let mut result = settings.clone();
+    result.game_presets.clear();
+    if let Some(preset) = preset {
+        preset.apply(&mut result);
+    }
+    (
+        result,
+        preset.map_or(clipp_protocol::GameMode::Clips, |p| p.mode),
+    )
+}
+
 impl Engine {
+    fn replay_length(&self) -> u32 {
+        self.settings
+            .preset_for(
+                self.selected_window
+                    .as_ref()
+                    .and_then(|w| w.executable.as_deref()),
+            )
+            .and_then(|p| p.replay_seconds)
+            .unwrap_or(self.settings.replay_seconds)
+    }
     fn find_game(&mut self) -> Result<()> {
         if self.settings.target != clipp_protocol::AUTO_GAME
             || self.capture.active()
@@ -63,12 +89,13 @@ impl Engine {
         {
             return Ok(());
         }
-        self.selected_window = self
-            .game_finder
-            .find(&self.tray.windows, &self.library_root)?;
+        self.selected_window =
+            self.game_finder
+                .find(&self.tray.windows, &self.library_root, &self.settings)?;
         if self.selected_window.is_some() && self.settings.replay_enabled {
+            let (settings, mode) = effective(&self.settings, self.selected_window.as_deref());
             self.capture
-                .start(&self.settings, self.selected_window.as_deref())?;
+                .start_armed(&settings, self.selected_window.as_deref(), mode)?;
         }
         Ok(())
     }
@@ -100,8 +127,9 @@ impl Engine {
             handoff.commit()
         })();
         if commit.is_err() && prior["active"] == true {
+            let (settings, _) = effective(&self.settings, self.selected_window.as_deref());
             self.capture
-                .start(&self.settings, self.selected_window.as_deref())?;
+                .start(&settings, self.selected_window.as_deref())?;
             if prior["recording"] == true {
                 self.capture.start_session()?;
             }
@@ -221,6 +249,7 @@ pub(crate) fn run() -> Result<()> {
         tray.notify(&last);
     }
     let mut capture = Capture::new(library_root.clone(), tools)?;
+    capture.set_presets(&settings.game_presets);
     if settings.replay_enabled
         && settings.target != clipp_protocol::AUTO_GAME
         && let Err(e) = capture.start(&settings, None)
@@ -291,14 +320,14 @@ pub(crate) fn run() -> Result<()> {
             Event::SaveAndBookmark => {
                 let message = shared_capture_key(
                     state["recording"] == true,
-                    engine.settings.replay_seconds,
+                    engine.replay_length(),
                     |command| engine.command(command),
                 );
                 engine.note(message);
             }
             action => {
                 let save = Command::Save {
-                    seconds: engine.settings.replay_seconds,
+                    seconds: engine.replay_length(),
                 };
                 let result = match action {
                     Event::Save => engine.command(save),

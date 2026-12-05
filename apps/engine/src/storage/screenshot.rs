@@ -167,9 +167,14 @@ mod tests {
         library
             .save_screenshot(&staging, Some("Test Game".into()))
             .unwrap();
-        let browse = |library: &Library, trashed, kind, game| {
+        let browse = |library: &Library, trashed, kind, game: &str| {
+            let games = if game.is_empty() {
+                vec![]
+            } else {
+                vec![game.to_owned()]
+            };
             library
-                .browse(trashed, 0, 24, "", (kind, game), (false, false))
+                .browse(trashed, 0, 24, "", (kind, &games), (false, false))
                 .unwrap()
         };
         assert_eq!(browse(&library, false, "", "").clips[0].id, "Clip-a");

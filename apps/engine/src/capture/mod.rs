@@ -83,12 +83,18 @@ pub struct Capture {
 }
 
 impl Capture {
-    pub fn sources(&self, offers: &WindowOffers, selected: Option<&Binding>) -> Result<Sources> {
+    pub fn sources(
+        &self,
+        offers: &WindowOffers,
+        selected: Option<&Binding>,
+        settings: &Settings,
+    ) -> Result<Sources> {
         Ok(Sources {
             targets: windows::targets(
                 offers,
                 selected,
                 self.media.parent().context("Missing library root")?,
+                settings,
             )?,
             desktop_audio: audio::choices(true),
             microphones: audio::choices(false),
@@ -122,6 +128,29 @@ impl Capture {
         };
         capture.recover()?;
         Ok(capture)
+    }
+
+    pub fn set_presets(&mut self, presets: &[clipp_protocol::GamePreset]) {
+        self.detector.set_presets(presets);
+    }
+
+    pub fn start_armed(
+        &mut self,
+        settings: &Settings,
+        selected: Option<&Binding>,
+        mode: clipp_protocol::GameMode,
+    ) -> Result<()> {
+        if mode == clipp_protocol::GameMode::Off {
+            return Ok(());
+        }
+        self.start(settings, selected)?;
+        if mode == clipp_protocol::GameMode::Session
+            && let Err(error) = self.start_session()
+        {
+            self.stop_input()?;
+            return Err(error);
+        }
+        Ok(())
     }
 
     pub fn active(&self) -> bool {
@@ -501,7 +530,8 @@ impl Capture {
         let mut status = self.status();
         status["game_detection"] = true.into();
         let selector = self.screenshot_selector(target, selected).ok();
-        if let Some((_, game)) = self.detector.status_game(selector) {
+        if let Some((exe, game)) = self.detector.status_game(selector) {
+            status["game_executable"] = json!(exe);
             status["game"] = json!(game.name);
             status["game_icon"] = json!(game.icon);
         }

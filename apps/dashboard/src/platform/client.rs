@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 pub enum Job {
     Connect,
     Microphone(String),
+    Preset(Command),
     SaveShortcuts(Shortcuts),
     Request {
         command: Command,
@@ -33,7 +34,7 @@ pub struct Browse {
     pub number: u32,
     pub kind_index: i32,
     pub query: String,
-    pub game: String,
+    pub games: Vec<String>,
     pub oldest_first: bool,
     pub largest_first: bool,
 }
@@ -43,7 +44,6 @@ pub struct Page {
     pub number: u32,
     pub clips: Vec<Clip>,
     pub has_next: bool,
-    pub total: u64,
     pub games: Vec<String>,
     pub catalog: Vec<clipp_protocol::GameSummary>,
 }
@@ -53,6 +53,7 @@ pub enum Update {
     Offline(String),
     Status(Box<Status>),
     UpdaterResult(Result<(), String>),
+    PresetResult(Result<(), String>),
     ShortcutsResult(Result<(), String>),
     Library {
         browse: Browse,
@@ -112,6 +113,7 @@ fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
         let connect = matches!(job, Some(Job::Connect));
         let mut updater_result = None;
         let mut shortcuts_result = None;
+        let mut preset_result = None;
         match job {
             Some(Job::Stop) => return,
             Some(Job::Connect) => send(Update::Connecting),
@@ -145,6 +147,9 @@ fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
                 Ok(_) => {}
                 Err(error) => send(Update::Message(error.to_string())),
             },
+            Some(Job::Preset(command)) => {
+                preset_result = Some(request(&command).map(|_| ()).map_err(|e| e.to_string()));
+            }
             Some(Job::Updater(command)) => {
                 updater_result = Some(
                     request(&command)
@@ -215,6 +220,9 @@ fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
         if let Some(result) = updater_result {
             send(Update::UpdaterResult(result));
         }
+        if let Some(result) = preset_result {
+            send(Update::PresetResult(result));
+        }
         if let Some(result) = shortcuts_result {
             send(Update::ShortcutsResult(result));
         }
@@ -224,6 +232,7 @@ fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
 fn same_status(old: &Status, new: &Status) -> bool {
     old.pid == new.pid
         && old.settings == new.settings
+        && old.game_presets == new.game_presets
         && old.capture == new.capture
         && old.last_event == new.last_event
         && old.library_revision == new.library_revision
@@ -304,7 +313,6 @@ fn read_page(browse: &Browse, screenshot_support: bool) -> Result<Page> {
             }
             return Ok(Page {
                 number,
-                total,
                 has_next: number < last,
                 catalog,
                 ..Page::default()
@@ -319,7 +327,15 @@ fn read_page(browse: &Browse, screenshot_support: bool) -> Result<Page> {
             offset: number.saturating_mul(SIZE),
             limit: SIZE,
             query: browse.query.clone(),
-            game: browse.game.clone(),
+            game: match browse.games.as_slice() {
+                [only] => only.clone(),
+                _ => String::new(),
+            },
+            games: if browse.games.len() > 1 {
+                browse.games.clone()
+            } else {
+                Vec::new()
+            },
             kind: match (browse.view, browse.kind_index) {
                 (crate::app::FAVORITES, _) => "favorites",
                 (SCREENSHOTS, _) | (TRASH, 3) => "screenshot",
@@ -354,7 +370,6 @@ fn read_page(browse: &Browse, screenshot_support: bool) -> Result<Page> {
             number,
             clips,
             has_next: number < last,
-            total,
             games,
             catalog: Vec::new(),
         });

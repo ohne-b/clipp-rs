@@ -3,8 +3,10 @@
 ## Unreleased
 
 - feat: Choose Desktop, Game or Window capture. Save automatic Game capture before launch and keep the selected game when switching apps.
+- feat: Give each game its own clip length, video and audio settings, and choose clips, automatic full sessions or recording off.
 - fix: Recognize games such as Rocket League when the store starts a separate launcher.
 - feat: Browse game collections, search the game filter, star recordings and find large files or sessions without bookmarks.
+- feat: Filter clips by several games at once. Selected games share one toolbar row with sort and search, with a count for selections that do not fit.
 - feat: Choose application audio, test the microphone, use push-to-talk and export separate audio tracks.
 - feat: Assign a second replay length and shortcut, choose a library folder and set an optional storage limit.
 

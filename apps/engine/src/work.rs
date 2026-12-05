@@ -270,16 +270,22 @@ pub(crate) fn library_reader(reader: Library) -> Result<SyncSender<(Command, Rep
                             query,
                             kind,
                             game,
+                            mut games,
                             oldest_first,
                             largest_first,
-                        } => serde_json::to_value(reader.browse(
-                            trashed,
-                            offset,
-                            limit,
-                            &query,
-                            (&kind, &game),
-                            (oldest_first, largest_first),
-                        )?),
+                        } => {
+                            if !game.is_empty() {
+                                games.push(game);
+                            }
+                            serde_json::to_value(reader.browse(
+                                trashed,
+                                offset,
+                                limit,
+                                &query,
+                                (&kind, &games),
+                                (oldest_first, largest_first),
+                            )?)
+                        }
                         _ => return Err("Invalid library query".into()),
                     }
                     .map_err(|e| e.to_string())

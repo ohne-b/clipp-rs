@@ -6,6 +6,8 @@ export component Action inherits Rectangle {
     in property <length> max-text-width: 700px;
     in property <[string]> keycaps;
     in property <string> suffix;
+    in property <image> trailing-icon;
+    in property <bool> show-trailing-icon: root.trailing-icon.width > 0;
     in property <image> symbol;
     in property <bool> preserve-icon-colors;
     in property <bool> icon-only;
@@ -43,7 +45,7 @@ export component Action inherits Rectangle {
 
     content := HorizontalLayout {
         padding-left: root.icon-only ? 0px : root.inset;
-        padding-right: root.icon-only ? 0px : root.inset;
+        padding-right: root.icon-only ? 0px : root.inset + (root.show-trailing-icon ? 20px : 0px);
         spacing: 8px;
         alignment: root.align-left ? start : center;
         if root.symbol.width > 0: Rectangle {
@@ -78,6 +80,12 @@ export component Action inherits Rectangle {
             font-size: 11px; font-weight: 700; vertical-alignment: center;
         }
     }
+    if root.show-trailing-icon: Image {
+        width: 14px; height: 14px;
+        x: parent.width - root.inset - self.width; y: (parent.height - self.height) / 2;
+        source: root.trailing-icon;
+        colorize: root.focus-visible ? Theme.ink : root.selected ? Theme.accent : Theme.soft;
+    }
     mouse := TouchArea {
         enabled: root.enabled;
         mouse-cursor: pointer;
@@ -102,17 +110,23 @@ export component Action inherits Rectangle {
 export component SearchField inherits Rectangle {
     in-out property <string> value <=> input.text;
     in property <string> hint: "Search clips";
+    in property <bool> show-icon;
     callback edited(string);
     callback cleared;
     forward-focus: input;
     height: 32px; min-width: 100px; horizontal-stretch: 1;
+    private property <length> text-left: root.show-icon ? 34px : 9px;
     border-radius: Theme.radius; background: input.has-focus ? Theme.focus-fill : Theme.field;
+    if root.show-icon: Image {
+        x: 11px; y: (parent.height - self.height) / 2; width: 15px; height: 15px;
+        source: @image-url("../../../../assets/icons/search.svg"); colorize: input.has-focus ? Theme.ink : Theme.soft;
+    }
     if root.value == "": Text {
-        x: 9px; height: parent.height;
+        x: root.text-left; height: parent.height;
         text: root.hint; font-size: 12px; color: input.has-focus ? Theme.ink : Theme.soft; vertical-alignment: center;
     }
     input := TextInput {
-        x: 9px; width: parent.width - (root.value == "" ? 18px : 43px); height: parent.height;
+        x: root.text-left; width: parent.width - self.x - (root.value == "" ? 9px : 34px); height: parent.height;
         single-line: true; color: Theme.ink; font-size: 12px; vertical-alignment: center;
         accessible-label: root.hint;
         selection-background-color: Theme.accent; selection-foreground-color: Theme.canvas;

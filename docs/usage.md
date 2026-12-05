@@ -15,6 +15,15 @@ It shows the current source, recording quality and audio devices. Use the
 microphone selector there to switch inputs, or open **Recorder settings** for
 the full capture controls. [Recorder menu](images/quick-recorder.png)
 
+## Game presets
+
+Open **Settings → Game presets** and select the detected game or choose its executable.
+Pick **Clips** to buffer recent footage, **Full session** to start a recording as soon as the game is captured, or **Off** to disable video recording for that game. Turn on Replay to arm automatic recording. With Replay off, **Alt+F7** can still start a session in Clips or Full session mode.
+
+Set a clip length, video quality, cursor or audio override and select **Save preset**. Fields set to **Use default** follow your current global settings. Game and Window capture use the preset for the selected executable through Alt+Tab. Desktop capture always uses your global settings. Finish an active session before changing its recording settings. You can edit other games during a session.
+
+![Game preset editor with Full session, 60-second clips and inherited video settings](images/game-presets.png)
+
 ## Record a session
 
 Click **Long recording** or press **Alt+F7** to start. Press the shortcut again
@@ -104,16 +113,20 @@ the executable that displays the game, and confirm its name. You can also use
 **Add a game** in the recorder menu. Registering the same executable again
 updates its name for future recordings.
 
-Click the game icon beside a clip’s title to see that game’s clips. **Library → Games** groups clips by game with a cover and clip count. Click the star to add a recording to **Favorites**. A filled star marks a favorite. Select **Largest first** to find large files, or **Sessions → No bookmarks** to find unmarked recordings. **Filter by game** works across
-all pages and combines with search and clip type. Sessions keep the first
+Click the game icon beside a clip’s title to see that game’s clips. **Library → Games** groups clips by game with a cover and clip count. Hover over a recording or tab to its star to add it to **Favorites**. A filled star marks a favorite. Select **Largest first** to find large files, or **Sessions → No bookmarks** to find unmarked recordings. **Filter by game** works across
+the media views and combines with search and clip type. Sessions keep the first
 recognized game. A replay uses the game shown for the longest time in the
-saved interval, including time spent outside games. Older untagged clips
-remain visible under **All games**.
+saved interval, including time spent outside games. Clear the game filter to
+include clips without a game tag.
+
+Use the gamepad beside Sort to select one or more games. The Library shows clips
+from any selected game. The chips stay in the top row. Use **+N** to reopen the
+picker when more games are selected than fit. Click a chip to remove that game.
+The filmstrip filters by clip type, and the search field finds clips by title.
+[Library with eight games selected](images/library.png)
 
 Hover over a video card for a muted preview. Move away to stop it, or click
-the card to open the full player. Search by title, or use **All types** to filter
-for replays or sessions. The magnifying glass in the title bar opens library
-search from any view. The arrows return to earlier views, including playback.
+the card to open the full player. The arrows return to earlier views, including playback.
 
 **Export** copies the selected library MP4 to a new filename. Videos imported
 with previous versions remain available under **All clips**.

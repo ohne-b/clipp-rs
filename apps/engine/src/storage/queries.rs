@@ -43,12 +43,13 @@ impl Library {
         offset: u32,
         limit: u32,
         query: &str,
-        (kind, game): (&str, &str),
+        (kind, games): (&str, &[String]),
         (oldest, largest): (bool, bool),
     ) -> Result<clipp_protocol::Page, String> {
         if !(1..=64).contains(&limit)
             || query.len() > 256
-            || game.len() > 256
+            || games.len() > clipp_protocol::MAX_FILTER_GAMES
+            || games.iter().any(|name| name.is_empty() || name.len() > 256)
             || !matches!(
                 kind,
                 "" | "session"
@@ -66,12 +67,13 @@ impl Library {
         let filter = "ready=1 AND trashed BETWEEN ?1 AND ?2
                       AND (?3='all_media' OR (?3='unmarked_sessions' AND kind='session' AND clipp_unmarked(id,filename,duration_ms)) OR (?3='favorites' AND EXISTS(SELECT 1 FROM favorites WHERE clip_id=clips.id)) OR kind=?3 OR (?3='' AND kind!='screenshot'))
                       AND (?4='' OR instr(lower(title),lower(?4))>0)";
-        let filter = format!("{filter} AND (?5='' OR game=?5)");
+        let filter = format!("{filter} AND (?5='[]' OR game IN (SELECT value FROM json_each(?5)))");
+        let selected = checked(serde_json::to_string(games))?;
         let end = if trashed { 2 } else { 0 };
         let tx = checked(self.db.unchecked_transaction())?;
         let total: i64 = checked(tx.query_row(
             &format!("SELECT COUNT(*) FROM clips WHERE {filter}"),
-            params![trashed, end, kind, query, game],
+            params![trashed, end, kind, query, selected],
             |row| row.get(0),
         ))?;
         let order = if largest {
@@ -86,7 +88,7 @@ impl Library {
                 "SELECT {COLUMNS} FROM clips WHERE {filter} ORDER BY {order} LIMIT ?6 OFFSET ?7"
             )))?;
             let found = checked(rows.query_map(
-                params![trashed, end, kind, query, game, limit, offset],
+                params![trashed, end, kind, query, selected, limit, offset],
                 |row| self.clip(row, false),
             ))?;
             checked(found.collect())?

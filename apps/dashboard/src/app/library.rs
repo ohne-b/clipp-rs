@@ -33,7 +33,7 @@ impl App {
             ui.set_library_filtered(
                 !self.browse.query.is_empty()
                     || self.browse.kind_index != 0
-                    || !self.browse.game.is_empty(),
+                    || !self.browse.games.is_empty(),
             );
             self.show_game_filter(ui);
             ui.set_library_ready(true);
@@ -50,21 +50,16 @@ impl App {
         let input = ui.get_search();
         let query = input.trim();
         let store = ui.global::<crate::Store>();
-        let index = store.get_game_index();
         let browse = Browse {
             view,
             number,
             kind_index: ui.get_kind_index(),
             query: query[..query.floor_char_boundary(256)].to_owned(),
-            game: if index > 0 {
-                store
-                    .get_game_options()
-                    .row_data(index as usize)
-                    .unwrap_or_default()
-                    .to_string()
-            } else {
-                String::new()
-            },
+            games: store
+                .get_selected_games()
+                .iter()
+                .map(|name| name.to_string())
+                .collect(),
             oldest_first: ui.get_sort_index() == 1,
             largest_first: ui.get_sort_index() == 2,
         };
@@ -106,24 +101,24 @@ impl App {
     }
 
     fn show_game_filter(&self, ui: &Dashboard) {
-        let mut options = vec![SharedString::from("All games")];
-        options.extend(self.page.games.iter().map(SharedString::from));
-        let index = if self.browse.game.is_empty() {
-            0
-        } else {
-            options
-                .iter()
-                .skip(1)
-                .position(|name| name.as_str() == self.browse.game)
-                .map(|i| i + 1)
-                .unwrap_or_else(|| {
-                    options.push(self.browse.game.as_str().into());
-                    options.len() - 1
-                })
-        };
+        let mut options: Vec<_> = self.page.games.iter().map(SharedString::from).collect();
+        let selected: Vec<_> = self.browse.games.iter().map(SharedString::from).collect();
+        for game in &selected {
+            if !options.contains(game) {
+                options.push(game.clone());
+            }
+        }
         let store = ui.global::<crate::Store>();
-        store.set_game_options(ModelRc::new(VecModel::from(options)));
-        store.set_game_index(index as i32);
+        if !store.get_game_options().iter().eq(options.iter().cloned()) {
+            store.set_game_options(ModelRc::new(VecModel::from(options)));
+        }
+        if !store
+            .get_selected_games()
+            .iter()
+            .eq(selected.iter().cloned())
+        {
+            store.set_selected_games(ModelRc::new(VecModel::from(selected)));
+        }
     }
 
     pub(super) fn change_page(&mut self, ui: &Dashboard, next: bool) {

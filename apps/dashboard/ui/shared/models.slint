@@ -19,7 +19,10 @@ export struct ClipRow {
     third: ClipCard,
 }
 
-export enum SettingsSection { capture, quality, audio, storage, alerts, shortcuts, updates, about }
+export struct PresetItem { name: string, path: string, mode: string }
+export struct PresetField { label: string, options: [string], index: int }
+export struct PresetGroup { name: string, fields: [PresetField] }
+export enum SettingsSection { capture, presets, quality, audio, storage, alerts, shortcuts, updates, about }
 export struct Shortcuts { replay: string, session: string, bookmark: string, screenshot: string, alternate: string }
 export enum UpdateAction { none, download, cancel, install }
 
@@ -39,6 +42,21 @@ export struct UpdateView {
 
 // View state persists when navigation recreates a feature component.
 export global Store {
+    in property <bool> has-presets;
+    in property <bool> existing-preset;
+    in property <bool> preset-pending;
+    in property <bool> preset-off;
+    in property <string> detected-executable;
+    in property <string> active-preset;
+    in property <string> preset-mic-label;
+    in property <string> preset-system-label;
+    in property <[PresetItem]> preset-items;
+    in-out property <[PresetGroup]> preset-groups;
+    in-out property <string> preset-name;
+    in property <string> preset-path;
+    callback edit-preset(string, string);
+    callback close-preset();
+    callback submit-preset(bool);
     in property <string> detected-game;
     in property <image> detected-game-icon;
     in property <bool> has-preferences;
@@ -64,7 +82,6 @@ export global Store {
     callback add-custom-game;
     callback open-game(string);
     callback favorite-clip(string,bool);
-    out property <image> filtered-game-icon: Store.game-index > 0 ? Store.game-art(Store.library-path,Store.game-options[Store.game-index]) : Store.fallback-game-icon;
     in property <string> library-path;
     pure callback matching-games([string],string) -> [int];
     pure callback game-art(string,string) -> image;
@@ -89,11 +106,13 @@ export global Store {
 
     // Library
     in property <image> fallback-game-icon: @image-url("../../../../assets/icons/device-gamepad.svg");
-    in property <[string]> game-options: ["All games"];
-    in-out property <int> game-index;
+    in property <[string]> game-options;
+    in-out property <[string]> selected-games;
+    in property <int> game-filter-limit: 1;
+    pure callback game-is-selected([string], string) -> bool;
+    callback toggle-game-filter(string);
     in-out property <bool> library-collapsed;
     in property <[ClipRow]> rows;
-    in property <string> clip-count: "0 clips";
     in property <bool> library-ready;
     in property <bool> library-filtered;
     in property <bool> previous-page;
