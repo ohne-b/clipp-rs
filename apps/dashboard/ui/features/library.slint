@@ -70,12 +70,19 @@ component SelectedGames inherits Rectangle {
     }
 }
 
+component PreviewButton inherits Action {
+    width: 34px; height: 34px; icon-size: 19px; icon-only: true;
+    border-radius: self.width / 2;
+    background: self.focus-visible ? Theme.focus-fill : self.hovered ? #303030ee : #111111c9;
+    icon-ink: #fff;
+}
+
 component Tile inherits Rectangle {
     in property <ClipCard> card;
     private property <bool> pointer-focus;
     private property <bool> focus-visible: focus.has-focus && !root.pointer-focus;
-    callback opened(string);
-    function activate() { if Store.page == 5 { Store.open-game(root.card.game); } else { root.opened(root.card.id); } }
+    callback opened(string, bool);
+    function activate() { if Store.page == 5 { Store.open-game(root.card.game); } else { root.opened(root.card.id, false); } }
     border-radius: Theme.group-radius;
     border-width: 1px;
     border-color: Theme.line;
@@ -85,7 +92,9 @@ component Tile inherits Rectangle {
     accessible-label: card.title + (card.game == "" ? "" : " · " + card.game);
     accessible-action-default => { if root.card.id != "" { root.activate(); } }
     forward-focus: focus;
-    private property <string> hovered-clip: Store.page != 5 && mouse.has-hover && root.visible ? root.card.id : "";
+    private property <bool> video: Store.page != 5 && root.card.duration != "";
+    private property <bool> show-controls: root.video && (mouse.has-hover || root.focus-visible || sound.focus-visible || expand.focus-visible);
+    private property <string> hovered-clip: root.show-controls && root.visible ? root.card.id : "";
     changed hovered-clip => { Store.hover-clip(root.card.id, self.hovered-clip != ""); }
     private property <bool> previewing: Store.preview-id == root.card.id && root.card.id != "" && Store.preview-frame.width > 0;
 
@@ -119,7 +128,7 @@ component Tile inherits Rectangle {
                     accessible-value: Store.preview-progress * 100; accessible-value-maximum: 100;
                     Rectangle { x: 0px; y: 0px; width: parent.width * Store.preview-progress; height: parent.height; background: Theme.accent; }
                 }
-                if root.card.duration != "": Rectangle {
+                if root.card.duration != "" && !root.show-controls: Rectangle {
                     x: parent.width - self.width - 9px;
                     y: parent.height - self.height - 9px;
                     width: time.preferred-width + 12px;
@@ -133,6 +142,22 @@ component Tile inherits Rectangle {
                         horizontal-alignment: center;
                         vertical-alignment: center;
                     }
+                }
+                sound := PreviewButton {
+                    x: 8px; y: parent.height - self.height - 8px;
+                    visible: root.show-controls;
+                    enabled: root.previewing && Store.preview-has-audio;
+                    label: root.previewing && !Store.preview-has-audio ? "No audio track"
+                        : Store.preview-muted ? "Unmute preview" : "Mute preview";
+                    symbol: Store.preview-muted || !root.previewing ? @image-url("../../../../assets/icons/volume-off.svg") : @image-url("../../../../assets/icons/volume.svg");
+                    clicked => { Store.toggle-preview-sound(root.card.id); }
+                }
+                expand := PreviewButton {
+                    x: parent.width - self.width - 8px; y: parent.height - self.height - 8px;
+                    visible: root.show-controls;
+                    label: "Play fullscreen";
+                    symbol: @image-url("../../../../assets/icons/fullscreen.svg");
+                    clicked => { root.opened(root.card.id, true); }
                 }
             }
             HorizontalLayout {
@@ -212,7 +237,7 @@ export component Library inherits Rectangle {
     callback search-changed(string);
     callback browse-current;
     callback change-page(bool);
-    callback open-clip(string);
+    callback open-clip(string, bool);
     callback take-screenshot;
 
     private property <bool> filter-kind: Store.page == 0 || Store.page == 1 || Store.page == 2;
@@ -348,7 +373,7 @@ export component Library inherits Rectangle {
             padding-left: Theme.edge; padding-right: Theme.edge; padding-top: 4px; padding-bottom: 4px;
             spacing: 8px;
 
-            if Store.rows.length == 0: Rectangle {
+            if Store.clip-groups.length == 0: Rectangle {
                 vertical-stretch: 1;
                 VerticalLayout {
                     alignment: center;
@@ -392,19 +417,24 @@ export component Library inherits Rectangle {
                 }
             }
 
-            if Store.rows.length > 0: ListView {
+            if Store.clip-groups.length > 0: ListView {
                 vertical-stretch: 1;
                 content-width: self.visible-width;
-                for row in Store.rows: Rectangle {
-                    height: self.tile-height + self.header-height + 12px;
+                for group in Store.clip-groups: grid := Rectangle {
                     width: parent.width;
-                    property <length> column: (self.width - 27px) / 3;
+                    property <length> gap: 12px;
+                    property <int> columns: max(1, floor((self.width + self.gap) / (390px + self.gap)));
+                    property <length> column: (self.width - (self.columns - 1) * self.gap) / self.columns;
                     property <length> tile-height: self.column * 9 / 16 + 44px;
-                    property <length> header-height: row.heading == "" ? 0px : 26px;
-                    if row.heading != "": Text { x: 0px; y: 0px; height: 22px; text: row.heading; font-size: 12px; font-weight: 600; color: Theme.soft; vertical-alignment: center; }
-                    Tile { x: 0px; y: parent.header-height; height: parent.tile-height; width: parent.column; card: row.first; opened(id) => { root.open-clip(id); } }
-                    Tile { x: parent.column + 12px; y: parent.header-height; height: parent.tile-height; width: parent.column; visible: row.second.id != ""; card: row.second; opened(id) => { root.open-clip(id); } }
-                    Tile { x: parent.column * 2 + 24px; y: parent.header-height; height: parent.tile-height; width: parent.column; visible: row.third.id != ""; card: row.third; opened(id) => { root.open-clip(id); } }
+                    property <length> header-height: group.heading == "" ? 0px : 26px;
+                    height: self.header-height + ceil(group.cards.length / self.columns) * (self.tile-height + self.gap);
+                    if group.heading != "": Text { x: 0px; y: 0px; height: 22px; text: group.heading; font-size: 12px; font-weight: 600; color: Theme.soft; vertical-alignment: center; }
+                    for card[index] in group.cards: Tile {
+                        x: mod(index, grid.columns) * (grid.column + grid.gap);
+                        y: grid.header-height + floor(index / grid.columns) * (grid.tile-height + grid.gap);
+                        width: grid.column; height: grid.tile-height; card: card;
+                        opened(id, fullscreen) => { root.open-clip(id, fullscreen); }
+                    }
                 }
             }
             if Store.previous-page || Store.next-page: HorizontalLayout {

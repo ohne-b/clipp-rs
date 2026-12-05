@@ -322,8 +322,8 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     on!(on_change_page, |app, ui, next| {
         app.borrow_mut().change_page(&ui, next);
     });
-    on!(on_open_clip, |app, ui, id| {
-        app.borrow_mut().open(&ui, id.as_str());
+    on!(on_open_clip, |app, ui, id, fullscreen| {
+        app.borrow_mut().open_card(&ui, id.as_str(), fullscreen);
     });
     on!(on_close_player, |app, ui| {
         app.borrow_mut().close_clip(&ui);
@@ -461,7 +461,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         if let Some(ui) = weak.upgrade()
             && !ui.get_playback_error().is_empty()
         {
-            playback_app.borrow_mut().start_player(&ui);
+            playback_app.borrow_mut().start_player(&ui, None);
         }
     });
     on!(on_play_toggle, |app, ui| {

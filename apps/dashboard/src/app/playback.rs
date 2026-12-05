@@ -5,14 +5,21 @@ use slint::{ComponentHandle, TimerMode};
 use std::time::Duration;
 
 impl App {
-    pub(super) fn start_player(&mut self, ui: &Dashboard) {
+    pub(super) fn start_player(
+        &mut self,
+        ui: &Dashboard,
+        start: Option<crate::platform::preview::PreviewPosition>,
+    ) {
         self.clear_player(ui);
         let Some(clip) = &self.selected else { return };
         if clip.kind == "screenshot" {
             return;
         }
-        match Player::open(ui, &clip.path, &mut self.media) {
-            Ok(player) => self.player = Some(player),
+        match Player::open(ui, &clip.path, &mut self.media, start) {
+            Ok(player) => {
+                self.player = Some(player);
+                ui.set_muted(start.is_some_and(|p| p.muted));
+            }
             Err(error) => {
                 ui.set_playback_error(format!("{error:#}").into());
                 return;

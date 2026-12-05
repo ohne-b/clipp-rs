@@ -4,7 +4,9 @@ use crate::{
     features::library,
     platform::client::{Browse, Job},
 };
+use crate::{Store, platform::preview::PreviewPosition};
 use clipp_protocol::Clip;
+use slint::ComponentHandle;
 
 const HISTORY_LIMIT: usize = 32;
 
@@ -75,6 +77,7 @@ impl History {
 }
 
 pub(super) struct DetailRequest {
+    fullscreen: Option<PreviewPosition>,
     id: String,
     token: u64,
     browse: Browse,
@@ -113,11 +116,15 @@ impl App {
         }
     }
 
-    fn select_route(&mut self, ui: &Dashboard, route: Route, history_index: Option<usize>) {
+    fn begin_navigation(&mut self, ui: &Dashboard) {
         self.stop_preview(ui);
         self.search_timer.stop();
         self.pending_clip = None;
         self.requested_clip = None;
+    }
+
+    fn select_route(&mut self, ui: &Dashboard, route: Route, history_index: Option<usize>) {
+        self.begin_navigation(ui);
         match &route {
             Route::Browse(browse) => {
                 if !self.load_browse(ui, browse.clone()) {
@@ -138,7 +145,7 @@ impl App {
                 }
             }
             Route::Clip { id, browse } => {
-                self.request_clip(ui, id, browse.clone(), history_index);
+                self.request_clip(ui, id, browse.clone(), history_index, None);
                 return;
             }
         }
@@ -164,14 +171,21 @@ impl App {
     }
 
     pub(super) fn open(&mut self, ui: &Dashboard, id: &str) {
-        self.select_route(
-            ui,
-            Route::Clip {
-                id: id.into(),
-                browse: self.browse.clone(),
+        self.open_card(ui, id, false);
+    }
+
+    pub(super) fn open_card(&mut self, ui: &Dashboard, id: &str, fullscreen: bool) {
+        let store = ui.global::<Store>();
+        let start = fullscreen.then(|| PreviewPosition {
+            progress: if store.get_preview_id() == id {
+                store.get_preview_progress()
+            } else {
+                0.
             },
-            None,
-        );
+            muted: store.get_preview_id() != id || store.get_preview_muted(),
+        });
+        self.begin_navigation(ui);
+        self.request_clip(ui, id, self.browse.clone(), None, start);
     }
 
     fn request_clip(
@@ -180,6 +194,7 @@ impl App {
         id: &str,
         browse: Browse,
         history_index: Option<usize>,
+        fullscreen: Option<PreviewPosition>,
     ) {
         if ui.get_connected() {
             self.next_detail = self.next_detail.wrapping_add(1);
@@ -192,6 +207,7 @@ impl App {
                 },
             ) {
                 self.requested_clip = Some(DetailRequest {
+                    fullscreen,
                     id: id.into(),
                     token,
                     browse,
@@ -208,7 +224,7 @@ impl App {
             message(ui, "Connect the recorder to open this clip");
             return;
         };
-        self.show_clip(ui, clip, browse, history_index);
+        self.show_clip(ui, clip, browse, history_index, fullscreen);
     }
 
     pub(super) fn finish_clip_request(
@@ -224,7 +240,13 @@ impl App {
         {
             let request = self.requested_clip.take().unwrap();
             match result {
-                Ok(clip) => self.show_clip(ui, clip, request.browse, request.history_index),
+                Ok(clip) => self.show_clip(
+                    ui,
+                    clip,
+                    request.browse,
+                    request.history_index,
+                    request.fullscreen,
+                ),
                 Err(error) if error == "Clip was not found" => {
                     let direction = request
                         .history_index
@@ -250,6 +272,7 @@ impl App {
         clip: Clip,
         mut browse: Browse,
         history_index: Option<usize>,
+        fullscreen: Option<PreviewPosition>,
     ) {
         let page = if clip.trashed {
             TRASH
@@ -283,7 +306,10 @@ impl App {
             history_index,
         );
         self.selected = Some(clip);
-        self.start_player(ui);
+        self.start_player(ui, fullscreen);
+        if fullscreen.is_some() && self.player.is_some() {
+            ui.global::<Store>().invoke_toggle_fullscreen();
+        }
     }
 
     pub(super) fn close_clip(&mut self, ui: &Dashboard) {

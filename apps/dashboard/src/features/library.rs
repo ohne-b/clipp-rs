@@ -1,5 +1,5 @@
 use crate::{
-    ClipCard, ClipRow, Dashboard,
+    ClipCard, ClipGroup, Dashboard,
     platform::{client::Page, local_time},
 };
 use clipp_protocol::Clip;
@@ -11,29 +11,14 @@ fn date(local: &SYSTEMTIME) -> String {
 }
 
 pub(crate) fn render_page(ui: &Dashboard, page: &Page, view: i32) {
-    let mut rows = Vec::new();
+    let mut groups = Vec::new();
     let day_of = |clip: &Clip| {
         local_time(clip.created_ms)
             .as_ref()
             .map(date)
             .unwrap_or_default()
     };
-    for day in page.clips.chunk_by(|a, b| day_of(a) == day_of(b)) {
-        for (index, row) in day.chunks(3).enumerate() {
-            let heading = if index == 0 {
-                day_of(&row[0])
-            } else {
-                String::new()
-            };
-            rows.push(ClipRow {
-                heading: heading.into(),
-                first: card(&row[0]),
-                second: row.get(1).map(card).unwrap_or_default(),
-                third: row.get(2).map(card).unwrap_or_default(),
-            });
-        }
-    }
-    ui.set_rows(ModelRc::new(VecModel::from(rows)));
+
     if view == crate::app::GAMES {
         let tiles: Vec<_> = page
             .catalog
@@ -64,17 +49,21 @@ pub(crate) fn render_page(ui: &Dashboard, page: &Page, view: i32) {
                 }
             })
             .collect();
-        let rows: Vec<_> = tiles
-            .chunks(3)
-            .map(|row| ClipRow {
-                first: row[0].clone(),
-                second: row.get(1).cloned().unwrap_or_default(),
-                third: row.get(2).cloned().unwrap_or_default(),
+        if !tiles.is_empty() {
+            groups.push(ClipGroup {
+                cards: ModelRc::new(VecModel::from(tiles)),
                 ..Default::default()
-            })
-            .collect();
-        ui.set_rows(ModelRc::new(VecModel::from(rows)));
+            });
+        }
+    } else {
+        for day in page.clips.chunk_by(|a, b| day_of(a) == day_of(b)) {
+            groups.push(ClipGroup {
+                heading: day_of(&day[0]).into(),
+                cards: ModelRc::new(VecModel::from(day.iter().map(card).collect::<Vec<_>>())),
+            });
+        }
     }
+    ui.set_clip_groups(ModelRc::new(VecModel::from(groups)));
     ui.set_previous_page(page.number != 0);
     ui.set_next_page(page.has_next);
     ui.set_page_label(format!("Page {}", page.number + 1).into());
