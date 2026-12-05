@@ -41,6 +41,8 @@ u.SetThreadDpiAwarenessContext.argtypes = [c.c_void_p]
 u.SetThreadDpiAwarenessContext.restype = c.c_void_p
 k.CreateFileW.argtypes = [w.LPCWSTR, w.DWORD, w.DWORD, c.c_void_p, w.DWORD, w.DWORD, w.HANDLE]
 k.CreateFileW.restype = w.HANDLE
+k.GetShortPathNameW.argtypes = [w.LPCWSTR, w.LPWSTR, w.DWORD]
+k.GetShortPathNameW.restype = w.DWORD
 msi = c.WinDLL("msi", use_last_error=True)
 msi.MsiQueryProductStateW.argtypes = [w.LPCWSTR]
 msi.MsiGetProductInfoW.argtypes = [w.LPCWSTR, w.LPCWSTR, w.LPWSTR, c.POINTER(w.DWORD)]
@@ -175,12 +177,12 @@ def exit_code(child, timeout=90):
     return code
 
 
-def quiet(desktop, exe, *flags, destination=None):
+def quiet(desktop, exe, *flags, destination=None, env=None):
     args = [exe, "/S", *flags]
     if destination:
         # NSIS consumes the unquoted command-line tail as the destination.
         args.extend(("/D=" + str(destination)).split(" "))
-    with process(desktop, *args) as child:
+    with process(desktop, *args, env=env) as child:
         return exit_code(child)
 
 
@@ -271,7 +273,27 @@ def production_setup(desktop, setup, out, report, default, *, screenshots):
     run_key = CURRENT_VERSION + r"\Run"
     before = registry(arp_key)
     startup = registry(run_key).get("clipp-rs")
-    assert quiet(desktop, setup, "/VERIFYONLY") == 0
+    with tempfile.TemporaryDirectory(prefix="clipp installer ") as temp:
+        long_path = Path(temp).resolve()
+        short_path = c.create_unicode_buffer(260)
+        length = k.GetShortPathNameW(str(long_path), short_path, len(short_path))
+        assert 0 < length < len(short_path)
+        assert Path(short_path.value).samefile(long_path)
+        report["verification_temp_short_alias"] = Path(short_path.value) != long_path
+        env = dict(os.environ, TMP=short_path.value, TEMP=short_path.value)
+        code = quiet(desktop, setup, "/VERIFYONLY", env=env)
+        assert code == 0, f"Setup verification exited with {code}"
+        child = long_path / "extraction folder"
+        child.mkdir()
+        # Deny directory listing on the disposable parent only. Children retain their own ACLs.
+        acl = ["icacls.exe", str(long_path)]
+        sp.run([*acl, "/deny", "*S-1-1-0:(RD)"], check=True, stdout=sp.DEVNULL)
+        try:
+            env = dict(os.environ, TMP=str(child), TEMP=str(child))
+            code = quiet(desktop, setup, "/VERIFYONLY", env=env)
+            assert code == 0, f"Setup verification under a traverse-only parent exited with {code}"
+        finally:
+            sp.run([*acl, "/remove:d", "*S-1-1-0"], check=True, stdout=sp.DEVNULL)
     assert registry(arp_key) == before and registry(run_key).get("clipp-rs") == startup
     report["checks"].append("The production setup verified its embedded payload.")
     if not screenshots:

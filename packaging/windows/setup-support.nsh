@@ -13,7 +13,7 @@ loop:
     System::Call '*$4(p.r5)'
     System::Call 'kernel32::lstrlenW(p r5) i.r6'
     IntCmp $6 ${NSIS_MAX_STRLEN} invalid 0 invalid
-    System::Call '*$5(&w${NSIS_MAX_STRLEN} .r6)'
+    System::Call 'kernel32::lstrcpynW(w .r6, p r5, i ${NSIS_MAX_STRLEN}) p'
     IntOp $3 $3 + 1
     ; NSIS consumes the remaining raw path, including spaces. Reject switches
     ; in that tail instead of allowing an earlier erase choice to hide them.
