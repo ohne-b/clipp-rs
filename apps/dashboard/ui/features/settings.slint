@@ -201,7 +201,10 @@ export component Settings inherits Rectangle {
                             font-size: 12px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1;
                         }
                         Action {
-                            label: "Release notes"; quiet: true; clicked => { root.release-notes(); }
+                            label: "Release notes"; display-text: ""; quiet: true; inset: 0px;
+                            width: notes.preferred-width; clicked => { root.release-notes(); }
+                            notes := Text { text: parent.label; color: Theme.soft; font-size: 12px; vertical-alignment: center; }
+                            Rectangle { y: (parent.height + notes.preferred-height) / 2 - 1px; height: 1px; background: Theme.soft; }
                         }
                         Action {
                             label: "About application updates"; quiet: true; icon-only: true;
@@ -226,6 +229,11 @@ export component Settings inherits Rectangle {
                     if Store.update-error != "": Text {
                         text: Store.update-error; color: Theme.live; font-size: 12px; wrap: word-wrap;
                     }
+                    if Store.connected && Store.update.action == UpdateAction.cancel: VerticalLayout {
+                        max-width: 384px; spacing: 6px;
+                        ProgressIndicator { height: 6px; progress: Store.update.progress; indeterminate: Store.update.progress < 0; }
+                        Text { text: Store.update.progress-text; color: Theme.soft; font-size: 11px; }
+                    }
                     if Store.connected && Store.update.action != UpdateAction.none: HorizontalLayout {
                         spacing: 12px;
                         Action {
@@ -233,16 +241,7 @@ export component Settings inherits Rectangle {
                             enabled: root.update-enabled;
                             clicked => { root.update-action(Store.update.action); }
                         }
-                        if Store.update.action == UpdateAction.cancel: VerticalLayout {
-                            alignment: center; horizontal-stretch: 1;
-                            ProgressIndicator {
-                                height: 6px; progress: Store.update.progress; indeterminate: Store.update.progress < 0;
-                            }
-                        }
-                        if Store.update.action == UpdateAction.cancel: Text {
-                            text: Store.update.progress-text; color: Theme.soft; font-size: 12px; vertical-alignment: center;
-                        }
-                        if Store.update.action != UpdateAction.cancel: Rectangle { horizontal-stretch: 1; }
+                        Rectangle { horizontal-stretch: 1; }
                     }
                 }
             }
