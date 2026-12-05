@@ -1,6 +1,9 @@
 use super::*;
-use crate::platform::ComApartment;
-use slint::{LogicalPosition, Timer, platform::WindowEvent};
+use crate::platform::{ComApartment, frame};
+use slint::{
+    LogicalPosition, Timer,
+    platform::{PointerEventButton, WindowEvent},
+};
 use std::time::Instant;
 
 // The private-desktop verifier supplies two fixture clips and starts its own recorder.
@@ -11,6 +14,7 @@ fn hover_two_cards_and_leave() -> anyhow::Result<()> {
     let _com = ComApartment::init()?;
     let ui = Dashboard::new()?;
     let app = super::super::attach(&ui, None)?;
+    let mut native_frame = None;
     let weak = ui.as_weak();
     let timer = Timer::default();
     let start = Instant::now();
@@ -22,7 +26,10 @@ fn hover_two_cards_and_leave() -> anyhow::Result<()> {
     timer.start(TimerMode::Repeated, Duration::from_millis(80), move || {
         let ui = weak.unwrap();
         if start.elapsed() > Duration::from_secs(18) {
-            eprintln!("Hover verification timed out in phase {phase}");
+            eprintln!(
+                "Hover verification timed out in phase {phase}: {}",
+                ui.global::<Store>().get_preview_id()
+            );
             ui.hide().unwrap();
             return;
         }
@@ -30,30 +37,55 @@ fn hover_two_cards_and_leave() -> anyhow::Result<()> {
         let point = |x| WindowEvent::PointerMoved {
             position: LogicalPosition::new(x, 245.),
         };
+        let click = |x, y| {
+            let position = LogicalPosition::new(x, y);
+            let button = PointerEventButton::Left;
+            ui.window()
+                .dispatch_event(WindowEvent::PointerMoved { position });
+            ui.window()
+                .dispatch_event(WindowEvent::PointerPressed { position, button });
+            ui.window()
+                .dispatch_event(WindowEvent::PointerReleased { position, button });
+        };
         match phase {
             0 if app.borrow().page.clips.len() >= 2 => {
+                native_frame.get_or_insert_with(|| {
+                    frame::InstanceWindow::attach(&ui, frame::instance_marker().unwrap()).unwrap()
+                });
                 ui.window().dispatch_event(point(310.));
             }
             1 if store.get_preview_progress() > 0. => {
                 first_id = store.get_preview_id();
                 first_pixels = store
                     .get_preview_frame()
-                    .to_rgb8()
+                    .to_rgba8()
                     .unwrap()
                     .as_bytes()
                     .to_vec();
             }
-            2 if store
-                .get_preview_frame()
-                .to_rgb8()
-                .is_some_and(|p| p.as_bytes() != first_pixels) =>
+            2 if store.get_preview_progress() > 0.10
+                && store
+                    .get_preview_frame()
+                    .to_rgba8()
+                    .is_some_and(|p| p.as_bytes() != first_pixels) =>
             {
-                ui.window().dispatch_event(point(680.));
+                if store.get_preview_has_audio() {
+                    click(282., 349.);
+                    assert!(!store.get_preview_muted());
+                }
+                click(678., 349.);
             }
-            3 if store.get_preview_progress() > 0. && store.get_preview_id() != first_id => {
+            3 if ui.get_playback_ready() && store.get_player_fullscreen() => {
+                assert!(app.borrow().preview.is_none());
+                store.invoke_toggle_fullscreen();
+                ui.invoke_close_player();
+                ui.window().dispatch_event(point(870.));
+            }
+            4 if store.get_preview_progress() > 0. && store.get_preview_id() != first_id => {
+                assert!(store.get_preview_muted());
                 ui.window().dispatch_event(WindowEvent::PointerExited);
             }
-            4 if store.get_preview_id().is_empty() && app.borrow().preview.is_none() => {
+            5 if store.get_preview_id().is_empty() && app.borrow().preview.is_none() => {
                 result.set(store.get_preview_frame().size().width == 0);
                 ui.hide().unwrap();
             }

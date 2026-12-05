@@ -151,9 +151,82 @@ impl Drop for MediaFoundation {
     }
 }
 
-pub struct Player {
-    engine: IMFMediaEngineEx,
+pub(super) struct MediaPlayback {
+    pub(super) engine: IMFMediaEngineEx,
     events: Arc<Events>,
+}
+
+impl MediaPlayback {
+    pub(super) fn open(
+        path: &Path,
+        media: &mut Option<MediaFoundation>,
+        window: Option<HWND>,
+        muted: bool,
+    ) -> Result<Self> {
+        ensure!(path.is_file(), "The clip file is missing or inaccessible.");
+        if media.is_none() {
+            *media = Some(MediaFoundation::start().context("Start Windows Media Foundation")?);
+        }
+        let events = Arc::new(Events::default());
+        let callback: IMFMediaEngineNotify = Notify(events.clone()).into();
+        let path = wide(path.as_os_str());
+        let mut url = vec![0u16; path.len() * 12 + 32];
+        let mut len = url.len() as u32;
+        unsafe {
+            UrlCreateFromPathW(PCWSTR(path.as_ptr()), PWSTR(url.as_mut_ptr()), &mut len, 0)?;
+            let mut attributes: Option<IMFAttributes> = None;
+            MFCreateAttributes(&mut attributes, 2)?;
+            let attributes = attributes.context("Create playback attributes")?;
+            attributes.SetUnknown(&MF_MEDIA_ENGINE_CALLBACK, &callback)?;
+            if let Some(hwnd) = window {
+                attributes.SetUINT64(&MF_MEDIA_ENGINE_PLAYBACK_HWND, hwnd.0 as usize as u64)?;
+            } else {
+                use windows::Win32::{
+                    Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM,
+                    Media::MediaFoundation::MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT,
+                };
+                attributes.SetUINT32(
+                    &MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT,
+                    DXGI_FORMAT_B8G8R8A8_UNORM.0 as u32,
+                )?;
+            }
+            let factory: IMFMediaEngineClassFactory =
+                CoCreateInstance(&CLSID_MFMediaEngineClassFactory, None, CLSCTX_INPROC_SERVER)?;
+            let engine = factory.CreateInstance(0, &attributes)?;
+            let engine = engine.cast::<IMFMediaEngineEx>().inspect_err(|_| {
+                let _ = engine.Shutdown();
+            })?;
+            let playback = Self { engine, events };
+            playback.engine.SetMuted(muted)?;
+            if window.is_none() {
+                playback.engine.SetLoop(true)?;
+            }
+            playback.engine.SetAutoPlay(true)?;
+            playback
+                .engine
+                .SetSource(&BSTR::from_wide(&url[..len as usize]))?;
+            Ok(playback)
+        }
+    }
+
+    pub(super) fn ready(&self) -> Result<bool> {
+        if let Some(code) = self.events.error.load(Ordering::Acquire).checked_sub(1) {
+            ensure!(code != 0, "Windows could not play this clip.");
+            anyhow::bail!("Windows could not play this clip (0x{code:08X})");
+        }
+        Ok(self.events.ready.load(Ordering::Acquire))
+    }
+}
+
+impl Drop for MediaPlayback {
+    fn drop(&mut self) {
+        let _ = unsafe { self.engine.Shutdown() };
+    }
+}
+
+pub struct Player {
+    playback: MediaPlayback,
+    start_progress: Option<f32>,
     surface: Surface,
     bounds: [i32; 4],
     cutout: Option<MenuCutout>,
@@ -163,13 +236,14 @@ pub struct Player {
 }
 
 impl Player {
-    pub fn open(ui: &Dashboard, path: &Path, media: &mut Option<MediaFoundation>) -> Result<Self> {
-        ensure!(path.is_file(), "The clip file is missing or inaccessible.");
+    pub fn open(
+        ui: &Dashboard,
+        path: &Path,
+        media: &mut Option<MediaFoundation>,
+        start: Option<super::preview::PreviewPosition>,
+    ) -> Result<Self> {
         let parent = hwnd(ui)?;
         let probe = (clipp_protocol::scope()? != "app").then_some(parent);
-        if media.is_none() {
-            *media = Some(MediaFoundation::start().context("Start Windows Media Foundation")?);
-        }
         unsafe {
             let parent_style = GetWindowLongPtrW(parent, GWL_STYLE);
             SetWindowLongPtrW(parent, GWL_STYLE, parent_style | WS_CLIPCHILDREN.0 as isize);
@@ -191,42 +265,21 @@ impl Player {
                 None,
             )?
         });
-        let events = Arc::new(Events::default());
-        let callback: IMFMediaEngineNotify = Notify(events.clone()).into();
-        let path = wide(path.as_os_str());
-        let mut url = vec![0u16; path.len() * 12 + 32];
-        let mut len = url.len() as u32;
-        let engine = unsafe {
-            UrlCreateFromPathW(PCWSTR(path.as_ptr()), PWSTR(url.as_mut_ptr()), &mut len, 0)?;
-            let mut attributes: Option<IMFAttributes> = None;
-            MFCreateAttributes(&mut attributes, 2)?;
-            let attributes = attributes.context("Create playback attributes")?;
-            attributes.SetUINT64(&MF_MEDIA_ENGINE_PLAYBACK_HWND, surface.0.0 as usize as u64)?;
-            attributes.SetUnknown(&MF_MEDIA_ENGINE_CALLBACK, &callback)?;
-            let factory: IMFMediaEngineClassFactory =
-                CoCreateInstance(&CLSID_MFMediaEngineClassFactory, None, CLSCTX_INPROC_SERVER)?;
-            let engine = factory.CreateInstance(0, &attributes)?;
-            engine.cast::<IMFMediaEngineEx>().inspect_err(|_| {
-                let _ = engine.Shutdown();
-            })?
-        };
-        let player = Self {
-            engine,
-            events,
+        Ok(Self {
+            playback: MediaPlayback::open(
+                path,
+                media,
+                Some(surface.0),
+                start.is_some_and(|p| p.muted),
+            )?,
+            start_progress: start.map(|p| p.progress),
             surface,
             bounds: [0; 4],
             cutout: None,
             aspect: None,
             visible: false,
             probe,
-        };
-        unsafe {
-            player.engine.SetAutoPlay(true)?;
-            player
-                .engine
-                .SetSource(&BSTR::from_wide(&url[..len as usize]))?;
-        }
-        Ok(player)
+        })
     }
 
     fn resize(&mut self, ui: &Dashboard) -> Result<()> {
@@ -270,7 +323,11 @@ impl Player {
                 right: width,
                 bottom: height,
             };
-            unsafe { self.engine.UpdateVideoStream(None, Some(&rect), None)? };
+            unsafe {
+                self.playback
+                    .engine
+                    .UpdateVideoStream(None, Some(&rect), None)?
+            };
             self.bounds = bounds;
         }
         let cutout = if ui.get_recorder_menu_open() && !ui.global::<Store>().get_player_fullscreen()
@@ -313,25 +370,25 @@ impl Player {
     }
 
     pub fn tick(&mut self, ui: &Dashboard) -> Result<()> {
-        if let Some(code) = self.events.error.load(Ordering::Acquire).checked_sub(1) {
-            ensure!(code != 0, "Windows could not play this clip.");
-            anyhow::bail!("Windows could not play this clip (0x{code:08X})");
+        if !self.playback.ready()? {
+            return Ok(());
         }
         if !self.visible {
-            if !self.events.ready.load(Ordering::Acquire) {
-                return Ok(());
-            }
             ensure!(
-                unsafe { self.engine.HasVideo().as_bool() },
+                unsafe { self.playback.engine.HasVideo().as_bool() },
                 "Windows could not decode a video stream in this clip."
             );
             let (mut width, mut height) = (0, 0);
             let _ = unsafe {
-                self.engine
+                self.playback
+                    .engine
                     .GetVideoAspectRatio(Some(&mut width), Some(&mut height))
             };
             if width > 0 && height > 0 {
                 self.aspect = Some(f64::from(width) / f64::from(height));
+            }
+            if let Some(progress) = self.start_progress.take() {
+                self.seek(progress)?;
             }
             self.resize(ui)?;
             self.visible = true;
@@ -342,8 +399,8 @@ impl Player {
         } else {
             self.resize(ui)?;
         }
-        let duration = unsafe { self.engine.GetDuration() };
-        let position = unsafe { self.engine.GetCurrentTime() };
+        let duration = unsafe { self.playback.engine.GetDuration() };
+        let position = unsafe { self.playback.engine.GetCurrentTime() };
         if duration.is_finite() && duration > 0.0 && position.is_finite() {
             ui.set_clip_duration(duration as f32);
             ui.set_play_position((position / duration).clamp(0.0, 1.0) as f32);
@@ -369,20 +426,20 @@ impl Player {
             }
         }
         ui.set_playing(unsafe {
-            !self.engine.IsPaused().as_bool() && !self.engine.IsEnded().as_bool()
+            !self.playback.engine.IsPaused().as_bool() && !self.playback.engine.IsEnded().as_bool()
         });
         Ok(())
     }
 
     pub fn toggle(&self) -> Result<()> {
         unsafe {
-            if self.engine.IsEnded().as_bool() {
-                self.engine.SetCurrentTime(0.0)?;
-                self.engine.Play()?;
-            } else if self.engine.IsPaused().as_bool() {
-                self.engine.Play()?;
+            if self.playback.engine.IsEnded().as_bool() {
+                self.playback.engine.SetCurrentTime(0.0)?;
+                self.playback.engine.Play()?;
+            } else if self.playback.engine.IsPaused().as_bool() {
+                self.playback.engine.Play()?;
             } else {
-                self.engine.Pause()?;
+                self.playback.engine.Pause()?;
             }
         }
         Ok(())
@@ -390,14 +447,14 @@ impl Player {
 
     pub fn mute(&self) -> Result<bool> {
         unsafe {
-            let muted = !self.engine.GetMuted().as_bool();
-            self.engine.SetMuted(muted)?;
+            let muted = !self.playback.engine.GetMuted().as_bool();
+            self.playback.engine.SetMuted(muted)?;
             Ok(muted)
         }
     }
 
     pub fn seek(&self, ratio: f32) -> Result<()> {
-        let duration = unsafe { self.engine.GetDuration() };
+        let duration = unsafe { self.playback.engine.GetDuration() };
         if duration.is_finite() && duration > 0.0 && ratio.is_finite() {
             self.seek_seconds(f64::from(ratio.clamp(0.0, 1.0)) * duration)?;
         }
@@ -405,10 +462,12 @@ impl Player {
     }
 
     pub fn seek_seconds(&self, seconds: f64) -> Result<()> {
-        let duration = unsafe { self.engine.GetDuration() };
+        let duration = unsafe { self.playback.engine.GetDuration() };
         if duration.is_finite() && duration > 0.0 && seconds.is_finite() {
             unsafe {
-                self.engine.SetCurrentTime(seconds.clamp(0.0, duration))?;
+                self.playback
+                    .engine
+                    .SetCurrentTime(seconds.clamp(0.0, duration))?;
             }
         }
         Ok(())
@@ -429,7 +488,6 @@ fn repaint_exposed(ui: &Dashboard, bounds: [i32; 4]) {
 
 impl Drop for Player {
     fn drop(&mut self) {
-        let _ = unsafe { self.engine.Shutdown() };
         if let Some(hwnd) = self.probe {
             let _ = unsafe { RemovePropW(hwnd, w!("ClippRS.PlaybackMilliseconds")) };
         }

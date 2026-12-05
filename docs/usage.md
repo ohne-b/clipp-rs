@@ -134,8 +134,10 @@ picker when more games are selected than fit. Click a chip to remove that game.
 The filmstrip filters by clip type, and the search field finds clips by title.
 [Library with eight games selected](images/library.png)
 
-Hover over a video card for a muted preview. Move away to stop it, or click
-the card to open the full player. The arrows return to earlier views, including playback.
+Hover over a video card to play a muted preview. The speaker in the lower left
+toggles its sound. The fullscreen button in the lower right continues the clip
+from the preview position. Move off the card to stop the preview, or click the
+picture to open the regular player. [Library preview controls](images/library-preview.png)
 
 **Export** copies the selected library MP4 to a new filename. Videos imported
 with previous versions remain available under **All clips**.
