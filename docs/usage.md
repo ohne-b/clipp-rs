@@ -116,12 +116,14 @@ updates its name for future recordings.
 Click the game icon beside a clip’s title to see that game’s clips. **Library → Games** groups clips by game with a cover and clip count. Hover over a recording or tab to its star to add it to **Favorites**. A filled star marks a favorite. Select **Largest first** to find large files, or **Sessions → No bookmarks** to find unmarked recordings. **Filter by game** works across
 the media views and combines with search and clip type. Sessions keep the first
 recognized game. A replay uses the game shown for the longest time in the
-saved interval, including time spent outside games. Older untagged clips
-remain visible under **All games**.
+saved interval, including time spent outside games. Clear the game filter to
+include clips without a game tag.
 
-Use the gamepad and filmstrip beside the sort menu to filter by game or type.
-Select a filter chip to remove it, or use the search field to find a clip by title.
-[Library with a game filter](images/library.png)
+Use the gamepad beside Sort to select one or more games. The Library shows clips
+from any selected game. The chips stay in the top row. Use **+N** to reopen the
+picker when more games are selected than fit. Click a chip to remove that game.
+The filmstrip filters by clip type, and the search field finds clips by title.
+[Library with eight games selected](images/library.png)
 
 Hover over a video card for a muted preview. Move away to stop it, or click
 the card to open the full player. The arrows return to earlier views, including playback.
