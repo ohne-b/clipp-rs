@@ -80,7 +80,11 @@ export component RecorderMenu inherits Rectangle {
         }
         LinkRow { label: "System audio"; value: Store.preset-system-label != "" ? Store.preset-system-label : Store.active-system-audio; symbol: @image-url("../../../../assets/icons/volume.svg"); clicked => { root.settings(); } }
         Rectangle { height: 1px; background: Theme.line; }
-        if Store.has-screenshot-support: LinkRow { label: "Take screenshot"; value: Store.saved-shortcuts.screenshot; symbol: @image-url("../../../../assets/icons/photo-video.svg"); clicked => { root.screenshot(); } }
+        if Store.has-screenshot-support: LinkRow {
+            label: "Take screenshot";
+            value: Store.saved-shortcuts.screenshot != "" ? Store.saved-shortcuts.screenshot : "Unassigned";
+            symbol: @image-url("../../../../assets/icons/photo-video.svg"); clicked => { root.screenshot(); }
+        }
         LinkRow { label: "Recorder settings"; symbol: @image-url("../../../../assets/icons/settings.svg"); value: "›"; clicked => { root.settings(); } }
     }
 }

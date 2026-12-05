@@ -3,6 +3,7 @@
 ## Unreleased
 
 - fix: Show the game icon, clip title, recording time and file size in one row above playback.
+- fix: Return to the Library without rebuilding the current page’s artwork. Keep video visible around the recorder menu’s rounded corners and show when the screenshot shortcut is unassigned.
 - feat: Choose Desktop, Game or Window capture. Save automatic Game capture before launch and keep the selected game when switching apps.
 - feat: Give each game its own clip length, video and audio settings, and choose clips, automatic full sessions or recording off.
 - fix: Recognize games such as Rocket League when the store starts a separate launcher.

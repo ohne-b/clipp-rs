@@ -10,7 +10,7 @@ use std::sync::{
 use windows::Win32::{
     Foundation::{HANDLE, HWND, RECT},
     Graphics::Gdi::{
-        CombineRgn, CreateRectRgn, CreateRectRgnIndirect, IntersectRect, RGN_DIFF, SetWindowRgn,
+        CombineRgn, CreateRectRgn, CreateRoundRectRgn, IntersectRect, RGN_DIFF, SetWindowRgn,
     },
     Media::MediaFoundation::{
         CLSID_MFMediaEngineClassFactory, IMFAttributes, IMFMediaEngineClassFactory,
@@ -25,8 +25,9 @@ use windows::Win32::{
         Shell::UrlCreateFromPathW,
         WindowsAndMessaging::{
             CreateWindowExW, DestroyWindow, GWL_STYLE, GetWindowLongPtrW, HWND_TOP, RemovePropW,
-            SW_SHOWNA, SWP_NOACTIVATE, SWP_NOZORDER, SetPropW, SetWindowLongPtrW, SetWindowPos,
-            ShowWindow, WINDOW_EX_STYLE, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_DISABLED,
+            SW_HIDE, SW_SHOWNA, SWP_NOACTIVATE, SWP_NOZORDER, SetPropW, SetWindowLongPtrW,
+            SetWindowPos, ShowWindow, WINDOW_EX_STYLE, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS,
+            WS_DISABLED,
         },
     },
 };
@@ -60,8 +61,14 @@ impl IMFMediaEngineNotify_Impl for Notify_Impl {
 
 struct Surface(HWND);
 
+#[derive(Clone, Copy, PartialEq)]
+struct MenuCutout {
+    bounds: RECT,
+    diameter: i32,
+}
+
 impl Surface {
-    fn set_cutout(&self, width: i32, height: i32, cutout: Option<RECT>) -> Result<()> {
+    fn set_cutout(&self, width: i32, height: i32, cutout: Option<MenuCutout>) -> Result<()> {
         let Some(cutout) = cutout else {
             ensure!(
                 unsafe { SetWindowRgn(self.0, None, true) } != 0,
@@ -70,7 +77,17 @@ impl Surface {
             return Ok(());
         };
         let video = unsafe { Owned::new(CreateRectRgn(0, 0, width, height)) };
-        let menu = unsafe { Owned::new(CreateRectRgnIndirect(&cutout)) };
+        let r = cutout.bounds;
+        let menu = unsafe {
+            Owned::new(CreateRoundRectRgn(
+                r.left,
+                r.top,
+                r.right,
+                r.bottom,
+                cutout.diameter,
+                cutout.diameter,
+            ))
+        };
         ensure!(
             !video.is_invalid() && !menu.is_invalid(),
             "Create video clipping regions"
@@ -114,10 +131,12 @@ fn menu_cutout(
     let mut cutout = RECT::default();
     unsafe { IntersectRect(&mut cutout, &video, &menu) }
         .as_bool()
-        .then_some(cutout)
+        // GDI clips the subtraction to the video. Rounding the intersection here
+        // would create extra corners where a straight menu edge crosses the video.
+        .then_some(menu)
 }
 
-struct MediaFoundation;
+pub(crate) struct MediaFoundation;
 
 impl MediaFoundation {
     fn start() -> Result<Self> {
@@ -136,20 +155,21 @@ pub struct Player {
     engine: IMFMediaEngineEx,
     events: Arc<Events>,
     surface: Surface,
-    _media: MediaFoundation,
     bounds: [i32; 4],
-    cutout: Option<RECT>,
+    cutout: Option<MenuCutout>,
     aspect: Option<f64>,
     visible: bool,
     probe: Option<HWND>,
 }
 
 impl Player {
-    pub fn open(ui: &Dashboard, path: &Path) -> Result<Self> {
+    pub fn open(ui: &Dashboard, path: &Path, media: &mut Option<MediaFoundation>) -> Result<Self> {
         ensure!(path.is_file(), "The clip file is missing or inaccessible.");
         let parent = hwnd(ui)?;
         let probe = (clipp_protocol::scope()? != "app").then_some(parent);
-        let media = MediaFoundation::start().context("Start Windows Media Foundation")?;
+        if media.is_none() {
+            *media = Some(MediaFoundation::start().context("Start Windows Media Foundation")?);
+        }
         unsafe {
             let parent_style = GetWindowLongPtrW(parent, GWL_STYLE);
             SetWindowLongPtrW(parent, GWL_STYLE, parent_style | WS_CLIPCHILDREN.0 as isize);
@@ -194,7 +214,6 @@ impl Player {
             engine,
             events,
             surface,
-            _media: media,
             bounds: [0; 4],
             cutout: None,
             aspect: None,
@@ -266,6 +285,10 @@ impl Player {
                 ],
                 scale,
             )
+            .map(|bounds| MenuCutout {
+                bounds,
+                diameter: (2.0 * ui.get_recorder_menu_radius() * scale).round() as i32,
+            })
         } else {
             None
         };
@@ -275,17 +298,18 @@ impl Player {
             self.cutout = cutout;
         }
         if self.visible && (moved || region_changed) {
-            // Repaint dashboard pixels Windows previously clipped behind the child.
-            use slint::private_unstable_api::re_exports::{LogicalRect, WindowInner};
-            let [left, top, w, h] = previous.map(|px| px as f32 / scale);
-            let exposed = LogicalRect::new((left, top).into(), (w, h).into());
-            WindowInner::from_pub(ui.window())
-                .window_adapter()
-                .renderer()
-                .mark_dirty_region(exposed.into());
-            ui.window().request_redraw();
+            repaint_exposed(ui, previous);
         }
         Ok(())
+    }
+
+    pub fn hide(&self, ui: &Dashboard) {
+        if self.visible {
+            unsafe {
+                let _ = ShowWindow(self.surface.0, SW_HIDE);
+            }
+            repaint_exposed(ui, self.bounds);
+        }
     }
 
     pub fn tick(&mut self, ui: &Dashboard) -> Result<()> {
@@ -391,6 +415,18 @@ impl Player {
     }
 }
 
+// Slint may have already painted its back buffer while Windows clipped the video child.
+fn repaint_exposed(ui: &Dashboard, bounds: [i32; 4]) {
+    use slint::private_unstable_api::re_exports::{LogicalRect, WindowInner};
+    let [x, y, w, h] = bounds.map(|px| px as f32 / ui.window().scale_factor());
+    let exposed = LogicalRect::new((x, y).into(), (w, h).into());
+    WindowInner::from_pub(ui.window())
+        .window_adapter()
+        .renderer()
+        .mark_dirty_region(exposed.into());
+    ui.window().request_redraw();
+}
+
 impl Drop for Player {
     fn drop(&mut self) {
         let _ = unsafe { self.engine.Shutdown() };
@@ -411,8 +447,8 @@ mod tests {
         assert_eq!(
             menu_cutout([80, 100, 200, 200], menu, scale),
             Some(RECT {
-                left: 0,
-                top: 0,
+                left: -7,
+                top: -37,
                 right: 144,
                 bottom: 39
             })
@@ -420,10 +456,10 @@ mod tests {
         assert_eq!(
             menu_cutout([80, 100, 110, 31], menu, scale),
             Some(RECT {
-                left: 0,
-                top: 0,
-                right: 110,
-                bottom: 31
+                left: -7,
+                top: -37,
+                right: 144,
+                bottom: 39
             })
         );
         assert_eq!(menu_cutout([224, 100, 200, 200], menu, scale), None);
