@@ -3,3 +3,8 @@
 *.webp binary
 *.ico binary
 *.ttf binary
+
+# Keep language statistics focused on the application source.
+docs/** -linguist-detectable
+scripts/** -linguist-detectable
+packaging/** -linguist-detectable

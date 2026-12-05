@@ -10,8 +10,10 @@
 
 !ifdef QA_NAMESPACE
 !define SLUG "clipp-rs-${QA_NAMESPACE}"
+SetCompressor zlib
 !else
 !define SLUG "clipp-rs"
+SetCompressor /SOLID lzma
 !endif
 !define ARP "Software\Microsoft\Windows\CurrentVersion\Uninstall\${SLUG}"
 !define PENDING "Software\${SLUG}\Setup"
@@ -20,7 +22,6 @@ RequestExecutionLevel user
 ManifestSupportedOS all
 ManifestDPIAware true
 CRCCheck force
-SetCompressor /SOLID lzma
 !ifdef BUILD_UNINSTALLER
 InstallDir ""
 !else

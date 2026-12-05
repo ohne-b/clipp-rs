@@ -69,7 +69,7 @@ jobs:
           rustup component add rust-docs
           cargo fetch --locked
           ./scripts/package-windows.ps1
-          python scripts/verify-package.py dist/clipp-rs dist/clipp-rs-windows-x64.zip
+          ./scripts/test-installer.ps1 -ArtifactDirectory dist
       - name: Run Rust tests
         env:
           DASHBOARD_ONLY: ${{ steps.scope.outputs.dashboard_only }}
@@ -80,11 +80,11 @@ jobs:
       - name: Check workspace lints
         if: github.event_name != 'pull_request'
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      - name: Verify setup and isolated install, upgrade and uninstall
+      - name: Verify isolated install, upgrade and uninstall
         if: github.event_name != 'pull_request'
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          python scripts/test-installer.py --transactions-only --out target/installer-ci
+          ./scripts/test-deployment.ps1 -ArtifactDirectory dist
       - name: Stage the tested installer
         if: github.repository == 'ohne-b/clipp-rs' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: node scripts/release.mjs stage target/validated ${{ github.sha }}

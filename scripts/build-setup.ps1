@@ -2,11 +2,13 @@
 param(
     [switch]$Offline,
     [ValidatePattern('^qa-[a-z0-9]{6,32}$')][string]$QaNamespace,
-    [string]$QaVersion
+    [string]$QaVersion,
+    [string]$ArtifactDirectory = (Join-Path $PSScriptRoot '../dist')
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$payload = Join-Path $root 'dist/clipp-rs'
+$artifacts = (Get-Item -LiteralPath $ArtifactDirectory).FullName
+$payload = Join-Path $artifacts 'clipp-rs'
 $windows = Join-Path $root 'packaging/windows'
 $manifest = Join-Path $payload 'SHA256SUMS'
 if (!(Test-Path -LiteralPath $manifest -PathType Leaf)) { throw 'Build the portable payload with scripts/package-windows.ps1 first.' }
@@ -28,7 +30,7 @@ function Write-SetupConfig($Defines, $Path) {
 }
 
 $work = Join-Path $root 'target/installer'
-$out = Join-Path $root "dist/clipp-rs-$version-windows-x64-setup.exe"
+$out = Join-Path $artifacts "clipp-rs-$version-windows-x64-setup.exe"
 $slug = 'clipp-rs'
 if ($QaNamespace) {
     $slug = "clipp-rs-$QaNamespace"

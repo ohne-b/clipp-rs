@@ -2,7 +2,6 @@
 /dist/
 node_modules/
 *.log
-__pycache__/
 .env
 .env.*
 !.env.example
