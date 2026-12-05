@@ -44,6 +44,7 @@ struct App {
     last_event: String,
     browse: Browse,
     page: Page,
+    pending_favorites: std::collections::HashMap<String, (usize, bool)>,
     sources: Sources,
     presets: Vec<clipp_protocol::GamePreset>,
     preset_editor: Option<presets::Editor>,
@@ -145,6 +146,7 @@ fn attach(ui: &Dashboard, pending_clip: Option<String>) -> Result<Rc<RefCell<App
         last_event: String::new(),
         browse: Browse::default(),
         page: Page::default(),
+        pending_favorites: Default::default(),
         sources: Sources::default(),
         presets: Vec::new(),
         preset_editor: None,
@@ -173,7 +175,7 @@ impl App {
     fn connect(&self, ui: &Dashboard) {
         if self.send(ui, Job::Connect) {
             ui.set_connecting(true);
-            message(ui, "Connecting to the recorder…");
+            ui.set_message(Default::default());
         }
     }
 
@@ -186,15 +188,8 @@ impl App {
         false
     }
 
-    fn request(
-        &self,
-        ui: &Dashboard,
-        command: Command,
-        success: &'static str,
-        pending: &'static str,
-    ) {
-        message(ui, pending);
-        self.send(ui, Job::Request { command, success });
+    fn request(&self, ui: &Dashboard, command: Command) {
+        self.send(ui, Job::Request(command));
     }
 }
 

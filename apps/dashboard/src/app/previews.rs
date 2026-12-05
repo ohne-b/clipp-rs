@@ -14,15 +14,14 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
             return;
         };
         let store = ui.global::<Store>();
+        if store.get_preview_id() != id {
+            store.invoke_hover_clip(id.clone(), true);
+        }
         if store.get_preview_id() == id {
             let muted = !store.get_preview_muted();
-            if owner
-                .borrow()
-                .preview
-                .as_ref()
-                .is_none_or(|preview| preview.set_muted(muted).is_ok())
-            {
-                store.set_preview_muted(muted);
+            match owner.borrow().preview.as_ref().map(|p| p.set_muted(muted)) {
+                Some(Err(e)) => super::message(&ui, format!("Could not change preview audio. {e}")),
+                _ => store.set_preview_muted(muted),
             }
         }
     });
@@ -38,6 +37,9 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
             if store.get_preview_id() == id {
                 state.stop_preview(&ui);
             }
+            return;
+        }
+        if store.get_preview_id() == id {
             return;
         }
         state.stop_preview(&ui);

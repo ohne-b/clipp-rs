@@ -232,15 +232,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     ui.global::<crate::Store>()
         .on_favorite_clip(move |id, enabled| {
             if let Some(ui) = weak.upgrade() {
-                state.borrow().request(
-                    &ui,
-                    Command::Favorite {
-                        id: id.to_string(),
-                        enabled,
-                    },
-                    "Favorites updated",
-                    "Saving favorite…",
-                );
+                state.borrow_mut().favorite(&ui, id.to_string(), enabled);
             }
         });
     super::previews::attach(ui, app);
@@ -303,8 +295,6 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
                 path: path.as_str().into(),
                 name: name.into(),
             },
-            "Custom game saved",
-            "Saving custom game…",
         );
     });
     on!(on_navigate, |app, ui, page| {
@@ -353,15 +343,13 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         app.borrow().save_clip(&ui);
     });
     on!(on_take_screenshot, |app, ui| {
-        app.borrow()
-            .request(&ui, Command::Screenshot, "", "Taking screenshot…");
+        app.borrow().request(&ui, Command::Screenshot);
     });
     on!(on_toggle_session, |app, ui| {
         app.borrow().toggle_session(&ui);
     });
     on!(on_add_bookmark, |app, ui| {
-        app.borrow()
-            .request(&ui, Command::Bookmark, "", "Adding bookmark…");
+        app.borrow().request(&ui, Command::Bookmark);
     });
     on!(on_save_settings, |app, ui| {
         app.borrow().save_settings(&ui);
@@ -408,12 +396,9 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
             let screenshot = clip.kind == "screenshot";
             let name = export_name(&clip.title, screenshot);
             match dialogs::export_destination(&ui, OsStr::new(&name), screenshot) {
-                Ok(Some(path)) => app.borrow().request(
-                    &ui,
-                    Command::Export { id: clip.id, path },
-                    "",
-                    "Exporting original…",
-                ),
+                Ok(Some(path)) => app
+                    .borrow()
+                    .request(&ui, Command::Export { id: clip.id, path }),
                 Ok(None) => {}
                 Err(error) => message(&ui, format!("Could not open the export dialog. {error}")),
             }
@@ -440,12 +425,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
                     {
                         app.close_clip(&ui);
                     }
-                    app.request(
-                        &ui,
-                        Command::Purge { id: clip.id },
-                        "",
-                        "Deleting library item…",
-                    );
+                    app.request(&ui, Command::Purge { id: clip.id });
                 }
                 Ok(false) => {}
                 Err(error) => message(&ui, format!("Could not open the confirmation. {error}")),
@@ -536,6 +516,17 @@ impl App {
                             .map(|()| "Shortcuts saved".to_owned())
                             .unwrap_or_else(|e| e),
                     );
+                }
+                Update::Favorite(id, result) => {
+                    if let Some((count, _)) = self.pending_favorites.get_mut(&id) {
+                        *count -= 1;
+                        if *count == 0 {
+                            self.pending_favorites.remove(&id);
+                        }
+                    }
+                    if let Err(e) = result {
+                        message(ui, e);
+                    }
                 }
                 Update::Library { browse, page } => self.update_library(ui, browse, page),
                 Update::Detail { token, result } => self.finish_clip_request(ui, token, result),

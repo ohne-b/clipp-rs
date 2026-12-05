@@ -51,13 +51,12 @@ export component Dashboard inherits Window {
     private property <length> content-y: root.immersive ? 0px : root.caption-height + 1px;
     private property <bool> shortcuts-page: page == 3 && !player-open && settings-section == SettingsSection.shortcuts;
     private property <length> section-height: 48px;
-    private property <length> footer-height: root.immersive || message == "" ? 0px : 35px;
     private property <length> player-inset: root.immersive ? 0px : Theme.edge;
     private property <length> bookmark-width: Store.bookmarks-open && mark-options.length > 0 ? clamp(root.width * 0.19, 186px, 250px) : 0px;
     out property <length> video-x: root.content-x + root.player-inset;
     out property <length> video-y: root.content-y + (root.immersive ? 0px : root.section-height);
     out property <length> video-width: root.immersive ? root.width : root.width - root.content-x - 2 * root.player-inset - root.bookmark-width;
-    out property <length> video-height: root.immersive ? root.height : max(1px, root.height - root.video-y - root.footer-height - (Store.selected-screenshot ? 0px : 68px) - 12px);
+    out property <length> video-height: root.immersive ? root.height : max(1px, root.height - root.video-y - (Store.selected-screenshot ? 0px : 68px) - 12px);
 
     // Window and recorder controls
     in property window-is-maximized <=> titlebar.window-is-maximized;
@@ -199,7 +198,7 @@ export component Dashboard inherits Window {
 
     Rectangle {
         x: root.immersive ? 0px : Theme.rail-width; y: root.immersive ? 0px : root.caption-height;
-        width: root.width - self.x; height: root.height - self.y - root.footer-height;
+        width: root.width - self.x; height: root.height - self.y;
         background: Theme.line; border-top-left-radius: root.immersive ? 0px : Theme.workspace-radius + 1px; clip: true;
         Rectangle {
             x: root.immersive ? 0px : 1px; y: self.x; width: parent.width - self.x; height: parent.height - self.y;
@@ -255,15 +254,20 @@ export component Dashboard inherits Window {
     }
 
     if root.message != "" && !root.immersive: Rectangle {
-        x: root.content-x; y: root.height - root.footer-height; width: root.width - self.x; height: root.footer-height;
-        background: Theme.surface;
-        Rectangle { x: 0px; y: 0px; height: 1px; background: Theme.line; }
-        HorizontalLayout {
-            padding-left: 16px; padding-right: 5px; spacing: 8px;
-            Text { text: root.message; min-width: 0px; horizontal-stretch: 1; color: Theme.soft; font-size: 12px; vertical-alignment: center; overflow: elide; }
-            Action { label: "Dismiss message"; icon-only: true; icon-size: 14px; quiet: true; symbol: @image-url("../../../assets/icons/x.svg"); clicked => { root.message = ""; } }
+        width: min(root.width - root.content-x - 24px, notice.preferred-width + 54px, 490px);
+        height: 38px; x: root.width - self.width - 12px; y: root.content-y + 5px;
+        border-radius: Theme.radius; background: Theme.raised; border-width: 1px; border-color: Theme.line;
+        TouchArea {}
+        notice := Text {
+            x: 12px; width: parent.width - 50px; height: parent.height;
+            text: root.message; color: Theme.ink; font-size: 12px; vertical-alignment: center; overflow: elide;
+            Tooltip { text: @markdown("\{root.message}"); }
         }
-        Tooltip { text: @markdown("\{root.message}"); }
+        Action {
+            x: parent.width - self.width - 4px; y: 4px; width: 30px; min-width: 30px; height: 30px;
+            label: "Dismiss message"; icon-only: true; icon-size: 14px; quiet: true;
+            symbol: @image-url("../../../assets/icons/x.svg"); clicked => { root.message = ""; }
+        }
     }
 
     quick := FocusScope {

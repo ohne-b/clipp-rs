@@ -233,7 +233,10 @@ impl Media {
     }
 }
 
-pub(crate) fn library_reader(reader: Library, revision: Arc<AtomicU64>) -> Result<SyncSender<(Command, Reply)>> {
+pub(crate) fn library_reader(
+    reader: Library,
+    revision: Arc<AtomicU64>,
+) -> Result<SyncSender<(Command, Reply)>> {
     let (tx, rx) = mpsc::sync_channel::<(Command, Reply)>(8);
     thread::Builder::new()
         .name("library queries".into())

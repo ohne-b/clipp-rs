@@ -12,19 +12,14 @@ use std::time::{Duration, Instant};
 pub enum Job {
     Connect,
     Microphone(String),
+    Favorite(String, bool),
     Preset(Command),
     SaveShortcuts(Shortcuts),
-    Request {
-        command: Command,
-        success: &'static str,
-    },
+    Request(Command),
     Updater(Command),
     Sources,
     Browse(Browse),
-    Detail {
-        id: String,
-        token: u64,
-    },
+    Detail { id: String, token: u64 },
     Stop,
 }
 
@@ -50,6 +45,7 @@ pub struct Page {
 
 pub enum Update {
     Connecting,
+    Favorite(String, Result<(), String>),
     Offline(String),
     Status(Box<Status>),
     UpdaterResult(Result<(), String>),
@@ -142,11 +138,23 @@ fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
                         .map_err(|error| error.to_string()),
                 );
             }
-            Some(Job::Request { command, success }) => match request(&command) {
-                Ok(_) if !success.is_empty() => send(Update::Message(success.into())),
-                Ok(_) => {}
-                Err(error) => send(Update::Message(error.to_string())),
-            },
+            Some(Job::Request(command)) => {
+                if let Err(e) = request(&command) {
+                    send(Update::Message(e.to_string()));
+                }
+            }
+            Some(Job::Favorite(id, enabled)) => {
+                let result = request(&Command::Favorite {
+                    id: id.clone(),
+                    enabled,
+                })
+                .map(|_| ())
+                .map_err(|e| e.to_string());
+                if result.is_err() {
+                    revision = None;
+                }
+                send(Update::Favorite(id, result));
+            }
             Some(Job::Preset(command)) => {
                 preset_result = Some(request(&command).map(|_| ()).map_err(|e| e.to_string()));
             }
@@ -164,6 +172,23 @@ fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
             Some(Job::Browse(next)) => {
                 browse = next;
                 revision = None;
+                if let Some(current) = &status_before {
+                    match read_page(&browse, current.screenshot_hotkey.is_some()) {
+                        Ok(page) => {
+                            revision = Some((current.pid, current.library_revision));
+                            let requested = browse.clone();
+                            browse.number = page.number;
+                            send(Update::Library {
+                                browse: requested,
+                                page,
+                            });
+                        }
+                        Err(error) => {
+                            send(Update::Message(format!("Could not load clips. {error}")))
+                        }
+                    }
+                    continue;
+                }
             }
             Some(Job::Detail { id, token }) => send(Update::Detail {
                 token,

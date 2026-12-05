@@ -16,8 +16,6 @@ impl App {
                 Command::Configure {
                     settings: Box::new(settings),
                 },
-                "",
-                "Changing replay buffer…",
             );
         }
     }
@@ -29,19 +27,17 @@ impl App {
                 Command::Save {
                     seconds: ui.get_replay_duration() as u32,
                 },
-                "Replay requested",
-                "Saving replay…",
             );
         }
     }
 
     pub(super) fn toggle_session(&self, ui: &Dashboard) {
-        let (command, message) = if ui.get_session_active() {
-            (Command::StopSession, "Finishing recording…")
+        let command = if ui.get_session_active() {
+            Command::StopSession
         } else {
-            (Command::StartSession, "Starting recording…")
+            Command::StartSession
         };
-        self.request(ui, command, "", message);
+        self.request(ui, command);
     }
 
     pub(super) fn update_status(&mut self, ui: &Dashboard, status: Status) {
@@ -164,8 +160,28 @@ impl App {
             }
         }
         if !status.last_event.is_empty()
-            && status.last_event != "Ready"
             && status.last_event != self.last_event
+            && !matches!(
+                status.last_event.as_str(),
+                "Ready"
+                    | "Capture settings saved"
+                    | "Saving replay"
+                    | "Session bookmarked"
+                    | "Session bookmarked. Saving replay"
+                    | "Taking screenshot"
+                    | "Session recording"
+                    | "Finalizing session"
+                    | "Library job queued"
+                    | "Favorites updated"
+                    | "Moved to Trash"
+                    | "Restored from Trash"
+                    | "Deleted from Trash"
+                    | "Original file exported"
+                    | "Import complete"
+                    | "Already in the library"
+            )
+            && !(status.last_event.starts_with("Saved ")
+                && !status.last_event.contains("Storage limit"))
         {
             message(ui, status.last_event.as_str());
         }
@@ -230,8 +246,6 @@ impl App {
                 Command::Configure {
                     settings: Box::new(settings),
                 },
-                "Settings saved",
-                "Saving settings…",
             );
         }
     }

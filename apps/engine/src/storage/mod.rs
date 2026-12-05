@@ -135,7 +135,8 @@ impl Library {
                 "UPDATE clips SET trashed=2 WHERE id=?1 AND NOT EXISTS
                  (SELECT 1 FROM favorites WHERE clip_id=?1)",
                 [&id],
-            ))? == 0 {
+            ))? == 0
+            {
                 continue;
             }
             self.purge(&id)?;
@@ -146,11 +147,13 @@ impl Library {
 
     pub fn favorite(&self, id: &str, enabled: bool) -> Result<(), String> {
         let tx = checked(rusqlite::Transaction::new_unchecked(
-            &self.db, rusqlite::TransactionBehavior::Immediate,
+            &self.db,
+            rusqlite::TransactionBehavior::Immediate,
         ))?;
         let exists: bool = checked(tx.query_row(
             "SELECT EXISTS(SELECT 1 FROM clips WHERE id=?1 AND ready=1 AND trashed<2)",
-            [id], |r| r.get(0),
+            [id],
+            |r| r.get(0),
         ))?;
         if !exists {
             return Err("Clip was not found".into());
