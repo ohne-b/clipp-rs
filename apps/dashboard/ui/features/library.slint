@@ -28,7 +28,7 @@ component GameFilter inherits Action {
                         property <image> art:Store.game-art(Store.library-path,Store.game-options[idx]);
                         label:Store.game-options[idx];symbol:self.art.width>0 ? self.art : Store.fallback-game-icon;
                         height:34px;width:parent.width;quiet:true;align-left:true;preserve-icon-colors:true;selected:Store.game-index==idx;
-                        clicked=>{Store.game-index=idx;popup.close();root.changed-filter();}
+                        clicked => { Store.game-index = idx; root.changed-filter(); popup.close(); }
                     }
                 }
             }
