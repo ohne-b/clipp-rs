@@ -1,6 +1,7 @@
 """Verify moving hover previews without placing the user's mouse over the dashboard."""
 import argparse
 import ctypes as c
+import json
 from pathlib import Path
 import shutil
 import tempfile
@@ -16,6 +17,10 @@ def verify(bin_dir, test_exe, videos):
     lab = ScopedEngine(bin_dir)
     lab.env["SLINT_SCALE_FACTOR"] = "1"
     try:
+        lab.root.mkdir(parents=True)
+        (lab.root / "settings.json").write_text(json.dumps({
+            "save_hotkey": "", "session_hotkey": "", "bookmark_hotkey": "", "screenshot_hotkey": "",
+        }), encoding="utf-8")
         with tempfile.TemporaryDirectory() as stage, private_desktop(lab.scope) as (desktop, _):
             stage = Path(stage)
             runner = Path(shutil.copy2(test_exe, stage / "hover-test.exe"))
