@@ -1,5 +1,5 @@
 use super::{hwnd, wide};
-use crate::{Dashboard, features::library::timestamp};
+use crate::{Dashboard, Store, features::library::timestamp};
 use anyhow::{Context, Result, ensure};
 use slint::ComponentHandle;
 use std::path::Path;
@@ -9,6 +9,9 @@ use std::sync::{
 };
 use windows::Win32::{
     Foundation::{HANDLE, HWND, RECT},
+    Graphics::Gdi::{
+        CombineRgn, CreateRectRgn, CreateRectRgnIndirect, IntersectRect, RGN_DIFF, SetWindowRgn,
+    },
     Media::MediaFoundation::{
         CLSID_MFMediaEngineClassFactory, IMFAttributes, IMFMediaEngineClassFactory,
         IMFMediaEngineEx, IMFMediaEngineNotify, IMFMediaEngineNotify_Impl,
@@ -27,7 +30,7 @@ use windows::Win32::{
         },
     },
 };
-use windows::core::{BSTR, Interface, PCWSTR, PWSTR, implement, w};
+use windows::core::{BSTR, Interface, Owned, PCWSTR, PWSTR, implement, w};
 
 #[derive(Default)]
 struct Events {
@@ -57,10 +60,61 @@ impl IMFMediaEngineNotify_Impl for Notify_Impl {
 
 struct Surface(HWND);
 
+impl Surface {
+    fn set_cutout(&self, width: i32, height: i32, cutout: Option<RECT>) -> Result<()> {
+        let Some(cutout) = cutout else {
+            ensure!(
+                unsafe { SetWindowRgn(self.0, None, true) } != 0,
+                "Restore the video window region"
+            );
+            return Ok(());
+        };
+        let video = unsafe { Owned::new(CreateRectRgn(0, 0, width, height)) };
+        let menu = unsafe { Owned::new(CreateRectRgnIndirect(&cutout)) };
+        ensure!(
+            !video.is_invalid() && !menu.is_invalid(),
+            "Create video clipping regions"
+        );
+        ensure!(
+            unsafe { CombineRgn(Some(*video), Some(*video), Some(*menu), RGN_DIFF) }.0 != 0,
+            "Subtract the recorder menu from the video window"
+        );
+        ensure!(
+            unsafe { SetWindowRgn(self.0, Some(*video), true) } != 0,
+            "Set the video window region"
+        );
+        // A successful SetWindowRgn transfers ownership to Windows.
+        std::mem::forget(video);
+        Ok(())
+    }
+}
+
 impl Drop for Surface {
     fn drop(&mut self) {
         let _ = unsafe { DestroyWindow(self.0) };
     }
+}
+
+fn menu_cutout(
+    [x, y, width, height]: [i32; 4],
+    [left, top, menu_width, menu_height]: [f32; 4],
+    scale: f32,
+) -> Option<RECT> {
+    let video = RECT {
+        right: width,
+        bottom: height,
+        ..RECT::default()
+    };
+    let menu = RECT {
+        left: (left * scale).floor() as i32 - x,
+        top: (top * scale).floor() as i32 - y,
+        right: ((left + menu_width) * scale).ceil() as i32 - x,
+        bottom: ((top + menu_height) * scale).ceil() as i32 - y,
+    };
+    let mut cutout = RECT::default();
+    unsafe { IntersectRect(&mut cutout, &video, &menu) }
+        .as_bool()
+        .then_some(cutout)
 }
 
 struct MediaFoundation;
@@ -84,6 +138,7 @@ pub struct Player {
     surface: Surface,
     _media: MediaFoundation,
     bounds: [i32; 4],
+    cutout: Option<RECT>,
     aspect: Option<f64>,
     visible: bool,
     probe: Option<HWND>,
@@ -141,6 +196,7 @@ impl Player {
             surface,
             _media: media,
             bounds: [0; 4],
+            cutout: None,
             aspect: None,
             visible: false,
             probe,
@@ -163,7 +219,7 @@ impl Player {
             ui.get_video_height(),
         ]
         .map(|px| (px * scale).round() as i32);
-        let fitted = if let Some(aspect) = self.aspect {
+        let bounds = if let Some(aspect) = self.aspect {
             let w = width
                 .min((f64::from(height) * aspect).round() as i32)
                 .max(1);
@@ -174,9 +230,10 @@ impl Player {
         } else {
             [x, y, width, height]
         };
-        let bounds = fitted;
-        if self.bounds != bounds {
-            let [x, y, width, height] = bounds;
+        let [x, y, width, height] = bounds;
+        let previous = self.bounds;
+        let moved = previous != bounds;
+        if moved {
             unsafe {
                 SetWindowPos(
                     self.surface.0,
@@ -188,7 +245,6 @@ impl Player {
                     SWP_NOACTIVATE | SWP_NOZORDER,
                 )?;
             }
-            let previous = std::mem::replace(&mut self.bounds, bounds);
             let rect = RECT {
                 left: 0,
                 top: 0,
@@ -196,17 +252,38 @@ impl Player {
                 bottom: height,
             };
             unsafe { self.engine.UpdateVideoStream(None, Some(&rect), None)? };
-            if self.visible {
-                // Windows clips the dashboard paint at the old child window until the video moves.
-                use slint::private_unstable_api::re_exports::{LogicalRect, WindowInner};
-                let [left, top, w, h] = previous.map(|px| px as f32 / scale);
-                let exposed = LogicalRect::new((left, top).into(), (w, h).into());
-                WindowInner::from_pub(ui.window())
-                    .window_adapter()
-                    .renderer()
-                    .mark_dirty_region(exposed.into());
-                ui.window().request_redraw();
-            }
+            self.bounds = bounds;
+        }
+        let cutout = if ui.get_recorder_menu_open() && !ui.global::<Store>().get_player_fullscreen()
+        {
+            menu_cutout(
+                bounds,
+                [
+                    ui.get_recorder_menu_x(),
+                    ui.get_recorder_menu_y(),
+                    ui.get_recorder_menu_width(),
+                    ui.get_recorder_menu_height(),
+                ],
+                scale,
+            )
+        } else {
+            None
+        };
+        let region_changed = self.cutout != cutout || (moved && cutout.is_some());
+        if region_changed {
+            self.surface.set_cutout(width, height, cutout)?;
+            self.cutout = cutout;
+        }
+        if self.visible && (moved || region_changed) {
+            // Repaint dashboard pixels Windows previously clipped behind the child.
+            use slint::private_unstable_api::re_exports::{LogicalRect, WindowInner};
+            let [left, top, w, h] = previous.map(|px| px as f32 / scale);
+            let exposed = LogicalRect::new((left, top).into(), (w, h).into());
+            WindowInner::from_pub(ui.window())
+                .window_adapter()
+                .renderer()
+                .mark_dirty_region(exposed.into());
+            ui.window().request_redraw();
         }
         Ok(())
     }
@@ -320,5 +397,35 @@ impl Drop for Player {
         if let Some(hwnd) = self.probe {
             let _ = unsafe { RemovePropW(hwnd, w!("ClippRS.PlaybackMilliseconds")) };
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recorder_menu_cutout_uses_video_local_pixels() {
+        let menu = [58.5, 50.5, 120.0, 60.0];
+        let scale = 1.25;
+        assert_eq!(
+            menu_cutout([80, 100, 200, 200], menu, scale),
+            Some(RECT {
+                left: 0,
+                top: 0,
+                right: 144,
+                bottom: 39
+            })
+        );
+        assert_eq!(
+            menu_cutout([80, 100, 110, 31], menu, scale),
+            Some(RECT {
+                left: 0,
+                top: 0,
+                right: 110,
+                bottom: 31
+            })
+        );
+        assert_eq!(menu_cutout([224, 100, 200, 200], menu, scale), None);
     }
 }
