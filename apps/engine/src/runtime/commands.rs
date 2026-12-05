@@ -39,16 +39,13 @@ impl Engine {
                 .used_bytes
                 .load(std::sync::atomic::Ordering::Acquire)
         );
-        let (effective, mode) = super::effective(&settings, self.selected_window.as_deref());
+        let live_window = self.selected_window.as_deref().filter(|w| w.alive());
+        let (effective, mode) = super::effective(&self.settings, live_window);
         capture["preset_mode"] = json!(mode);
         capture["effective_replay_seconds"] = json!(effective.replay_seconds);
         capture["effective_quality"] =
             json!(format!("{}p · {} FPS", effective.height, effective.fps));
-        if let Some(p) = settings.preset_for(
-            self.selected_window
-                .as_ref()
-                .and_then(|w| w.executable.as_deref()),
-        ) {
+        if let Some(p) = settings.preset_for(live_window.and_then(|w| w.executable.as_deref())) {
             capture["active_preset"] = json!(p.name);
             capture["preset_microphone"] = json!(p.microphone);
             capture["preset_system_audio"] = json!(p.desktop_audio);
@@ -146,22 +143,31 @@ impl Engine {
         );
         self.tray.bind(&next)?;
         let apply = (|| -> Result<()> {
+            let arm = restart
+                && next.replay_enabled
+                && next_mode != clipp_protocol::GameMode::Off
+                && (next.target != clipp_protocol::AUTO_GAME || selected_window.is_some());
             if restart {
                 if active {
                     self.capture.stop_input()?;
                     self.collect();
                 }
-                if next.replay_enabled
-                    && (next.target != clipp_protocol::AUTO_GAME || selected_window.is_some())
-                {
-                    self.capture.start_armed(
-                        &next_capture,
-                        selected_window.as_deref(),
-                        next_mode,
-                    )?;
+                if arm {
+                    self.capture
+                        .start(&next_capture, selected_window.as_deref())?;
                 }
             }
-            store_settings(&self.root, &next)
+            store_settings(&self.root, &next)?;
+            if arm
+                && next_mode == clipp_protocol::GameMode::Session
+                && let Err(error) = self.capture.start_session()
+            {
+                store_settings(&self.root, &self.settings).map_err(|rollback| {
+                    anyhow::anyhow!("{error:#}. Could not restore saved settings: {rollback:#}")
+                })?;
+                return Err(error);
+            }
+            Ok(())
         })();
         if let Err(e) = apply {
             let _ = self.tray.bind(&self.settings);

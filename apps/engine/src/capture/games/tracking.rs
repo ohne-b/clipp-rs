@@ -122,7 +122,11 @@ impl Detector {
             if let Ok(job) = thread::Builder::new()
                 .name("game metadata".into())
                 .spawn(move || {
-                    let name = recognize(&root, &path).or(custom)?;
+                    let name = recognize(&root, &path).or_else(|| {
+                        let name = custom?;
+                        let _ = super::icon::cache(&root, &name, &path);
+                        Some(name)
+                    })?;
                     let icon = icon_path(&root, &name);
                     Some(Game {
                         name,
