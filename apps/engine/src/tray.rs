@@ -3,6 +3,7 @@ mod menu;
 use crate::runtime::Event;
 use anyhow::{Context, Result, bail, ensure};
 use std::{
+    cell::Cell,
     os::windows::process::CommandExt,
     ptr::{null, null_mut},
     sync::{
@@ -20,7 +21,43 @@ const TRAY: u32 = WM_APP + 10;
 const BIND: u32 = WM_APP + 11;
 const FINISHED: u32 = WM_APP + 12;
 const NOTICE: u32 = WM_APP + 13;
+const SHOW_MENU: u32 = WM_APP + 14;
+const RESTORE_ICON: u32 = WM_APP + 15;
 const NIN_KEYSELECT: u32 = NIN_SELECT + 1;
+thread_local! {
+    static MENU_PENDING: Cell<bool> = const { Cell::new(false) };
+}
+
+unsafe extern "system" fn tray_window_proc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    unsafe {
+        if message == TRAY {
+            match lparam as u32 & 0xffff {
+                WM_RBUTTONUP | WM_CONTEXTMENU => {
+                    // A single click can deliver both events, including during TrackPopupMenu.
+                    if !MENU_PENDING.replace(true) && PostMessageW(hwnd, SHOW_MENU, 0, 0) == 0 {
+                        MENU_PENDING.set(false);
+                    }
+                }
+                NIN_SELECT | NIN_KEYSELECT | WM_LBUTTONUP => {
+                    PostMessageW(hwnd, WM_COMMAND, 1, 0);
+                }
+                _ => {}
+            }
+            return 0;
+        }
+        if message >= 0xc000 && message == GetWindowLongPtrW(hwnd, GWLP_USERDATA) as u32 {
+            PostMessageW(hwnd, RESTORE_ICON, 0, 0);
+            return 0;
+        }
+        DefWindowProcW(hwnd, message, wparam, lparam)
+    }
+}
+
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
@@ -201,7 +238,7 @@ pub fn spawn(events: SyncSender<Event>) -> Result<Tray> {
             ));
             let inst = GetModuleHandleW(null());
             let class = WNDCLASSW {
-                lpfnWndProc: Some(DefWindowProcW),
+                lpfnWndProc: Some(tray_window_proc),
                 hInstance: inst,
                 lpszClassName: name.as_ptr(),
                 ..Default::default()
@@ -225,6 +262,8 @@ pub fn spawn(events: SyncSender<Event>) -> Result<Tray> {
                 let _ = ready.send(Err(std::io::Error::last_os_error().to_string()));
                 return;
             }
+            let explorer = RegisterWindowMessageW(wide("TaskbarCreated").as_ptr());
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, explorer as isize);
             let mut data = NOTIFYICONDATAW {
                 cbSize: size_of::<NOTIFYICONDATAW>() as u32,
                 hWnd: hwnd,
@@ -241,10 +280,9 @@ pub fn spawn(events: SyncSender<Event>) -> Result<Tray> {
                 return;
             }
             data.Anonymous.uVersion = NOTIFYICON_VERSION_4;
-            let mut modern = Shell_NotifyIconW(NIM_SETVERSION, &data) != 0;
+            Shell_NotifyIconW(NIM_SETVERSION, &data);
             let _watch = observed.watch_on_message_thread(hwnd);
             let _ = ready.send(Ok(hwnd as isize));
-            let explorer = RegisterWindowMessageW(wide("TaskbarCreated").as_ptr());
             let mut keys = Keys::default();
             let mut msg = MSG::default();
             while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
@@ -317,17 +355,15 @@ pub fn spawn(events: SyncSender<Event>) -> Result<Tray> {
                         _ => 0,
                     },
                     WM_COMMAND => msg.wParam as u32 & 0xffff,
-                    TRAY => match msg.lParam as u32 & 0xffff {
-                        NIN_SELECT | NIN_KEYSELECT | WM_LBUTTONUP => 1,
-                        event if event == WM_CONTEXTMENU || (!modern && event == WM_RBUTTONUP) => {
-                            let state = *current.lock().unwrap();
-                            menu::show(hwnd, state)
-                        }
-                        _ => 0,
-                    },
-                    n if n == explorer => {
+                    SHOW_MENU => {
+                        let state = *current.lock().unwrap();
+                        let action = menu::show(hwnd, state);
+                        MENU_PENDING.set(false);
+                        action
+                    }
+                    RESTORE_ICON => {
                         Shell_NotifyIconW(NIM_ADD, &data);
-                        modern = Shell_NotifyIconW(NIM_SETVERSION, &data) != 0;
+                        Shell_NotifyIconW(NIM_SETVERSION, &data);
                         0
                     }
                     _ => {
