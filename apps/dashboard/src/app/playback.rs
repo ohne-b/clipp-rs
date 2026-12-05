@@ -11,7 +11,7 @@ impl App {
         if clip.kind == "screenshot" {
             return;
         }
-        match Player::open(ui, &clip.path) {
+        match Player::open(ui, &clip.path, &mut self.media) {
             Ok(player) => self.player = Some(player),
             Err(error) => {
                 ui.set_playback_error(format!("{error:#}").into());
@@ -38,7 +38,9 @@ impl App {
 
     fn clear_player(&mut self, ui: &Dashboard) {
         self.player_timer.stop();
-        self.player = None;
+        if let Some(player) = self.player.take() {
+            player.hide(ui);
+        }
         ui.set_playback_ready(false);
         ui.set_playback_error("".into());
         ui.set_playing(false);

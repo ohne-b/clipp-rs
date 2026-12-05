@@ -12,7 +12,7 @@ use crate::{
         ComApartment,
         client::{self, Browse, Job, Page, Update},
         frame,
-        player::Player,
+        player::{MediaFoundation, Player},
     },
 };
 use anyhow::{Result, ensure};
@@ -50,6 +50,7 @@ struct App {
     requested_clip: Option<DetailRequest>,
     selected: Option<Clip>,
     player: Option<Player>,
+    media: Option<MediaFoundation>,
     player_timer: Timer,
     preview: Option<crate::platform::preview::Preview>,
     preview_timer: Timer,
@@ -148,6 +149,7 @@ fn attach(ui: &Dashboard, pending_clip: Option<String>) -> Result<Rc<RefCell<App
         requested_clip: None,
         selected: None,
         player: None,
+        media: None,
         player_timer: Timer::default(),
         preview: None,
         preview_timer: Timer::default(),

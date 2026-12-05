@@ -25,8 +25,9 @@ use windows::Win32::{
         Shell::UrlCreateFromPathW,
         WindowsAndMessaging::{
             CreateWindowExW, DestroyWindow, GWL_STYLE, GetWindowLongPtrW, HWND_TOP, RemovePropW,
-            SW_SHOWNA, SWP_NOACTIVATE, SWP_NOZORDER, SetPropW, SetWindowLongPtrW, SetWindowPos,
-            ShowWindow, WINDOW_EX_STYLE, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_DISABLED,
+            SW_HIDE, SW_SHOWNA, SWP_NOACTIVATE, SWP_NOZORDER, SetPropW, SetWindowLongPtrW,
+            SetWindowPos, ShowWindow, WINDOW_EX_STYLE, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS,
+            WS_DISABLED,
         },
     },
 };
@@ -117,7 +118,7 @@ fn menu_cutout(
         .then_some(cutout)
 }
 
-struct MediaFoundation;
+pub(crate) struct MediaFoundation;
 
 impl MediaFoundation {
     fn start() -> Result<Self> {
@@ -136,7 +137,6 @@ pub struct Player {
     engine: IMFMediaEngineEx,
     events: Arc<Events>,
     surface: Surface,
-    _media: MediaFoundation,
     bounds: [i32; 4],
     cutout: Option<RECT>,
     aspect: Option<f64>,
@@ -145,11 +145,13 @@ pub struct Player {
 }
 
 impl Player {
-    pub fn open(ui: &Dashboard, path: &Path) -> Result<Self> {
+    pub fn open(ui: &Dashboard, path: &Path, media: &mut Option<MediaFoundation>) -> Result<Self> {
         ensure!(path.is_file(), "The clip file is missing or inaccessible.");
         let parent = hwnd(ui)?;
         let probe = (clipp_protocol::scope()? != "app").then_some(parent);
-        let media = MediaFoundation::start().context("Start Windows Media Foundation")?;
+        if media.is_none() {
+            *media = Some(MediaFoundation::start().context("Start Windows Media Foundation")?);
+        }
         unsafe {
             let parent_style = GetWindowLongPtrW(parent, GWL_STYLE);
             SetWindowLongPtrW(parent, GWL_STYLE, parent_style | WS_CLIPCHILDREN.0 as isize);
@@ -194,7 +196,6 @@ impl Player {
             engine,
             events,
             surface,
-            _media: media,
             bounds: [0; 4],
             cutout: None,
             aspect: None,
@@ -275,17 +276,18 @@ impl Player {
             self.cutout = cutout;
         }
         if self.visible && (moved || region_changed) {
-            // Repaint dashboard pixels Windows previously clipped behind the child.
-            use slint::private_unstable_api::re_exports::{LogicalRect, WindowInner};
-            let [left, top, w, h] = previous.map(|px| px as f32 / scale);
-            let exposed = LogicalRect::new((left, top).into(), (w, h).into());
-            WindowInner::from_pub(ui.window())
-                .window_adapter()
-                .renderer()
-                .mark_dirty_region(exposed.into());
-            ui.window().request_redraw();
+            repaint_exposed(ui, previous);
         }
         Ok(())
+    }
+
+    pub fn hide(&self, ui: &Dashboard) {
+        if self.visible {
+            unsafe {
+                let _ = ShowWindow(self.surface.0, SW_HIDE);
+            }
+            repaint_exposed(ui, self.bounds);
+        }
     }
 
     pub fn tick(&mut self, ui: &Dashboard) -> Result<()> {
@@ -389,6 +391,18 @@ impl Player {
         }
         Ok(())
     }
+}
+
+// Slint may have already painted its back buffer while Windows clipped the video child.
+fn repaint_exposed(ui: &Dashboard, bounds: [i32; 4]) {
+    use slint::private_unstable_api::re_exports::{LogicalRect, WindowInner};
+    let [x, y, w, h] = bounds.map(|px| px as f32 / ui.window().scale_factor());
+    let exposed = LogicalRect::new((x, y).into(), (w, h).into());
+    WindowInner::from_pub(ui.window())
+        .window_adapter()
+        .renderer()
+        .mark_dirty_region(exposed.into());
+    ui.window().request_redraw();
 }
 
 impl Drop for Player {
