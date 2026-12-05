@@ -147,11 +147,11 @@ fn pending_import_and_trash_survive_restart() {
 
 #[test]
 fn video_import_export_thumbnail_and_recording_recovery() {
-    let media = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/media");
+    let media = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/media");
     let ffmpeg = media.join("ffmpeg.exe");
     let ffprobe = media.join("ffprobe.exe");
     if !cfg!(windows) || !ffmpeg.is_file() || !ffprobe.is_file() {
-        eprintln!("Media integration test requires tools/media/ffmpeg.exe and ffprobe.exe");
+        eprintln!("Media integration test requires target/media/ffmpeg.exe and ffprobe.exe");
         return;
     }
     let root = std::env::temp_dir().join(format!("clipp-media-{}", unique_suffix()));

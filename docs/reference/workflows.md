@@ -1,6 +1,6 @@
 # Capture and local library workflows
 
-The supplied Medal desktop build is 2648.673.1 and the recorder build is 2648.3842.1. The routes below combine static REA analysis with direct reads at the recorded archive locations. The reference package stayed unmodified and was read without launching its executables. [Workflow evidence](../../evidence/workflows.json) · [Build evidence](../../evidence/build.json)
+The supplied Medal desktop build is 2648.673.1 and the recorder build is 2648.3842.1. The routes below combine static REA analysis with direct reads at the recorded archive locations. The reference package stayed unmodified and was read without launching its executables.
 
 | Workflow | Verified in the shipped artifacts | Inferred or unknown |
 | --- | --- | --- |
@@ -32,21 +32,6 @@ The library journals new imports in SQLite before publishing the finished video.
 
 Trash retains the video, thumbnail, and session bookmarks. Permanent deletion starts from Trash with explicit confirmation and journals the deletion before removing those managed files. An interrupted purge resumes during recovery. Session details read the local bookmark sidecar and show up to 4,096 timestamps within the playable duration.
 
-## Reproduce the REA passes
-
-From the repository root, set `$sample` to the supplied distribution. The resulting evidence bundles go to the temporary directory. The checked-in report retains pass IDs, source hashes and line and column anchors.
-
-```powershell
-$sample = Join-Path $env:USERPROFILE 'Downloads/OpenMedal'
-$report = Get-Content -LiteralPath evidence/workflows.json -Raw | ConvertFrom-Json
-$archive = Join-Path $sample $report.artifact
-Get-FileHash -LiteralPath $archive -Algorithm SHA256
-
-foreach ($pass in $report.passes) {
-    $sources = foreach ($source in $pass.sourcePaths) { '--source-path'; $source }
-    $bundle = Join-Path ([System.IO.Path]::GetTempPath()) "openmedal-workflow-$([guid]::NewGuid()).json"
-    npm.cmd exec --yes --package=node@24.22.1 --package=rea-agents@7.0.0 -- rea analyze-javascript-application $archive --integrity-policy record-and-continue @sources --semantic-analysis $pass.semanticAnalysis --detail summary --evidence_output $bundle --filter-output summary.normalized_result.parent_evidence_id,evidence_bundle --json
-}
-```
+## Analysis coverage
 
 The two structure-only passes parsed seven and two selected bundles. The complete semantic pass parsed four selected bundles and retains partial graph coverage. Its conditional Electron loader remained unresolved, so the IPC channel and handler claims come from direct inspection of the packaged preload and main files. Each inspected source matched its ASAR entry digest. REA reported the same three unpacked companion contradictions described in the build notes. [Windows build and integrity notes](windows-build.md)

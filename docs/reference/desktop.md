@@ -1,6 +1,6 @@
 # Desktop and library
 
-The renderer owns the library, playback interface, capture settings, and editor. Electron main owns SQLite and mediates access to files, FFmpeg jobs, and the recorder. The overlay ships as its own bundle. All archive locators below refer to the unmodified `current/resources/app.asar` in the [build evidence](../../evidence/build.json).
+The renderer owns the library, playback interface, capture settings, and editor. Electron main owns SQLite and mediates access to files, FFmpeg jobs, and the recorder. The overlay ships as its own bundle. All archive locators below refer to the unmodified `current/resources/app.asar` of the supplied build.
 
 ## Process boundary
 

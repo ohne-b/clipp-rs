@@ -13,7 +13,3 @@ from names or settings. The original files were inspected in place, read-only.
 | Local workflows | [Settings, input, audio, import, export and deletion](workflows.md) |
 | Settings inventory | [All 25 sidebar destinations, local equivalents and remaining gaps](settings-inventory.md) |
 | Library and session details | [Renderer controls, recorder call edges and unresolved behavior](library-and-sessions.md) |
-
-To repeat the static inspection, run `.\scripts\review-reference.ps1 -Sample <folder>`
-from the repository root. The script checks the reference hashes first and
-writes its output under `target`. [Build fingerprints](../../evidence/build.json) · [Workflow evidence](../../evidence/workflows.json)

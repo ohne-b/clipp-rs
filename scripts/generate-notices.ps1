@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 $root = (Get-Item (Join-Path $PSScriptRoot '..')).FullName
 $dest = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Destination)
 $target = 'x86_64-pc-windows-msvc'
-$noticesDir = Join-Path $root 'third-party'
+$noticesDir = Join-Path $root 'assets/licenses'
 $fallback = @{}
 foreach ($group in (Get-Content -LiteralPath (Join-Path $noticesDir 'sources.json') -Raw | ConvertFrom-Json)) {
     foreach ($packageName in $group.packages) { $fallback[$packageName] = $group }
@@ -112,7 +112,7 @@ try {
     $lines.Add('NSIS source: https://sourceforge.net/p/nsis/code/HEAD/tree/')
     Add-TextFile $lines (Get-Item -LiteralPath (Join-Path $installer 'NSIS-COPYING.txt')) $installer
 
-    $media = Join-Path $root 'tools/media'
+    $media = Join-Path $root 'target/media'
     $lines.Add('')
     $lines.Add('=== FFmpeg media tools and libraries ===')
     $lines.Add('See media/media-tools.md for the packaged Windows media tools, binary provenance, and source links.')

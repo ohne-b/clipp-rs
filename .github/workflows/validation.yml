@@ -7,7 +7,7 @@ on:
       - 'CHANGELOG.md'
       - 'docs/media-tools.md'
       - 'packaging/**'
-      - 'third-party/**'
+      - 'assets/licenses/**'
   push:
     branches: [main]
     paths:
@@ -16,7 +16,7 @@ on:
       - 'CHANGELOG.md'
       - 'docs/media-tools.md'
       - 'packaging/**'
-      - 'third-party/**'
+      - 'assets/licenses/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -42,14 +42,13 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           ./scripts/get-minisign.ps1
           node --test scripts/tests/release.test.mjs
-          python -m unittest discover -s scripts/tests -p test_dev_dashboard.py
       - name: Build and verify the Windows payload
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           rustup component add rust-docs
           cargo fmt --all -- --check
           cargo fetch --locked
-          ./scripts/build-release.ps1
+          ./scripts/package-windows.ps1
           cargo clippy --locked --workspace --all-targets -- -D warnings
           cargo test --locked --workspace
           python scripts/verify-package.py dist/clipp-rs dist/clipp-rs-windows-x64.zip
@@ -60,7 +59,7 @@ jobs:
             if (!$check.WaitForExit(120000)) { $check.Kill(); throw 'Setup verification timed out.' }
             if ($check.ExitCode -ne 0) { throw "Setup verification exited with $($check.ExitCode)." }
           } finally { $check.Dispose() }
-          python scripts/verify-installer.py --transactions-only --out target/installer-ci
+          python scripts/test-installer.py --transactions-only --out target/installer-ci
       - name: Stage the tested installer
         if: github.repository == 'ohne-b/clipp-rs' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: node scripts/release.mjs stage target/validated ${{ github.sha }}

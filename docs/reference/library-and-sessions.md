@@ -1,6 +1,6 @@
 # Library and session traces
 
-All 14 artifact hashes in `evidence/build.json` matched. REA 7.0.0 inspected the application archive, managed recorder assembly and native wrapper without launching the client. [Pass IDs, hashes, member coordinates and call edges](../../evidence/fresh-review.json) · [Reproduction script](../../scripts/review-reference.ps1)
+All 14 artifact hashes matched the supplied build. REA 7.0.0 inspected the application archive, managed recorder assembly and native wrapper without launching the client.
 
 | Evidence in Medal | clipp-rs implementation | What remains unknown |
 | --- | --- | --- |

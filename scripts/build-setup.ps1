@@ -9,7 +9,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $payload = Join-Path $root 'dist/clipp-rs'
 $windows = Join-Path $root 'packaging/windows'
 $manifest = Join-Path $payload 'SHA256SUMS'
-if (!(Test-Path -LiteralPath $manifest -PathType Leaf)) { throw 'Build the portable payload with scripts/build-release.ps1 first.' }
+if (!(Test-Path -LiteralPath $manifest -PathType Leaf)) { throw 'Build the portable payload with scripts/package-windows.ps1 first.' }
 if ($QaVersion -and !$QaNamespace) { throw 'Version overrides require an isolated QA namespace.' }
 $metadata = & cargo metadata --manifest-path (Join-Path $root 'Cargo.toml') --no-deps --format-version 1 --offline --locked
 if ($LASTEXITCODE) { throw 'Could not read the Cargo workspace version.' }

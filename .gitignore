@@ -1,5 +1,11 @@
 /target/
 /dist/
-/tools/media/
+node_modules/
 *.log
 __pycache__/
+.env
+.env.*
+!.env.example
+*.key
+.DS_Store
+Thumbs.db

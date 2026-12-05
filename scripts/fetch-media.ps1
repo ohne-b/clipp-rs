@@ -2,7 +2,7 @@ param([switch]$Offline)
 $ErrorActionPreference = 'Stop'
 $version = '9.1'
 $archiveHash = '6bc6f09cd4379ed914489728044c1e0115861a9d47f7a1c07d71b8bec02708d7'
-$media = Join-Path $PSScriptRoot 'media'
+$media = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../target/media'))
 $expected = Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'media-files.psd1')
 . (Join-Path $PSScriptRoot 'media-sdk.ps1')
 $sdk = Join-Path $media 'sdk'
@@ -19,7 +19,7 @@ if (Test-MediaFiles) {
     Write-Output "FFmpeg $version media tools verified."
     return
 }
-if ($Offline) { throw "Cached FFmpeg 9.1 files or SDK are missing or have changed. Run tools/fetch-media.ps1 once online." }
+if ($Offline) { throw "Cached FFmpeg 9.1 files or SDK are missing or have changed. Run scripts/fetch-media.ps1 once online." }
 $archive = Join-Path ([IO.Path]::GetTempPath()) ("clipp-ffmpeg-" + [guid]::NewGuid() + ".7z")
 $prefix = "ffmpeg-$version-full_build-shared"
 try {

@@ -15,8 +15,7 @@ import { RecorderMenu } from "features/recorder-menu.slint";
 export { ClipCard, ClipRow, SettingsSection, Shortcuts, Store, UpdateAction, UpdateView } from "shared/models.slint";
 
 export component Dashboard inherits Window {
-    in property <bool> development;
-    title: development ? "clipp-rs (Development)" : "clipp-rs";
+    title: "clipp-rs";
     icon: @image-url("../../../assets/clipp.png");
     min-width: 910px;
     min-height: 640px;

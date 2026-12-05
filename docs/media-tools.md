@@ -1,17 +1,17 @@
 # Capture implementation and media tools
 
-clipp-rs runs its frame clock in a private worker mode of the same engine executable. It loads the local clipp-media.dll adapter and shared FFmpeg libraries only inside the capture worker. File probing and export use the independent FFmpeg command-line tools. Each portable build places `media/ffmpeg.exe`, `media/ffprobe.exe` and the upstream `media/LICENSE` beside the engine. A source build also checks `tools/media` in the checkout.
+clipp-rs runs its frame clock in a private worker mode of the same engine executable. It loads the local clipp-media.dll adapter and shared FFmpeg libraries only inside the capture worker. File probing and export use the independent FFmpeg command-line tools. Each portable build places `media/ffmpeg.exe`, `media/ffprobe.exe` and the upstream `media/LICENSE` beside the engine. A source build also checks `target/media` in the checkout.
 
 ## Reproduce the media payload
 
 Run this from the repository root in PowerShell.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools/fetch-media.ps1
-tools/media/ffmpeg.exe -version
+powershell -ExecutionPolicy Bypass -File scripts/fetch-media.ps1
+target/media/ffmpeg.exe -version
 ```
 
-The script pins Gyan Doshi's **FFmpeg 9.1 full shared build** for Windows x64. It checks the archive SHA-256 before extraction and each installed file after extraction. The script extracts the public headers and import libraries under `tools/media/sdk` and uses Visual Studio Build Tools to compile the small C adapter at `apps/engine/src/capture/media.c`. A portable installation uses the resulting DLL and requires only the packaged runtime files. This build reports `--enable-gpl --enable-version3` and includes the GNU GPL version 3 license text. The release page and source tag identify the independent media dependency. [Binary release](https://github.com/GyanD/codexffmpeg/releases/tag/9.1) · [FFmpeg source](https://github.com/FFmpeg/FFmpeg/tree/n9.1) · [Upstream build information](https://www.gyan.dev/ffmpeg/builds/)
+The script pins Gyan Doshi's **FFmpeg 9.1 full shared build** for Windows x64. It checks the archive SHA-256 before extraction and each installed file after extraction. The script extracts the public headers and import libraries under `target/media/sdk` and uses Visual Studio Build Tools to compile the small C adapter at `apps/engine/src/capture/media.c`. A portable installation uses the resulting DLL and requires only the packaged runtime files. This build reports `--enable-gpl --enable-version3` and includes the GNU GPL version 3 license text. The release page and source tag identify the independent media dependency. [Binary release](https://github.com/GyanD/codexffmpeg/releases/tag/9.1) · [FFmpeg source](https://github.com/FFmpeg/FFmpeg/tree/n9.1) · [Upstream build information](https://www.gyan.dev/ffmpeg/builds/)
 
 | File | SHA-256 |
 |---|---|
