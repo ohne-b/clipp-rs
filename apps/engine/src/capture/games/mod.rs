@@ -222,10 +222,34 @@ fn normalized_path(path: &Path) -> PathBuf {
     key
 }
 
+fn title_key(title: &str) -> String {
+    title
+        .chars()
+        .filter(|ch| ch.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
 fn installed_title(exe: &Path) -> Option<String> {
     let dir = exe.parent()?;
     let stem = exe.file_stem()?.to_str()?;
     let lower = stem.to_ascii_lowercase();
+    let exe_name = title_key(lower.strip_suffix("-win64-shipping").unwrap_or(&lower));
+    if matches!(
+        exe_name.as_str(),
+        "" | "game"
+            | "client"
+            | "gameclient"
+            | "app"
+            | "application"
+            | "main"
+            | "start"
+            | "unrealgame"
+            | "ue4game"
+            | "ue5game"
+    ) {
+        return None;
+    }
     if [
         "launcher",
         "updater",
@@ -266,18 +290,20 @@ fn installed_title(exe: &Path) -> Option<String> {
                 .file_name()
                 .is_some_and(|s| s.eq_ignore_ascii_case("steamapps"))
         {
-            return steam::game(apps, folder, exe, layout);
+            return steam::game(apps, folder, exe, layout, &exe_name);
         }
         if folder.join(".egstore").is_dir()
             && let Some(data) = std::env::var_os("PROGRAMDATA")
             && let Some(name) = epic_title(
                 &PathBuf::from(data).join("Epic/EpicGamesLauncher/Data/Manifests"),
+                folder,
                 exe,
+                &exe_name,
             )
         {
             return Some(name);
         }
-        if let Some(name) = gog_title(folder, exe) {
+        if let Some(name) = gog_title(folder, exe, &exe_name) {
             return Some(name);
         }
     }
@@ -312,7 +338,7 @@ struct EpicGame {
     app_categories: Vec<String>,
 }
 
-fn epic_title(manifests: &Path, exe: &Path) -> Option<String> {
+fn epic_title(manifests: &Path, install: &Path, exe: &Path, exe_name: &str) -> Option<String> {
     for entry in fs::read_dir(manifests).ok()?.take(512).flatten() {
         let path = entry.path();
         if path
@@ -327,8 +353,10 @@ fn epic_title(manifests: &Path, exe: &Path) -> Option<String> {
                 .app_categories
                 .iter()
                 .any(|c| c.eq_ignore_ascii_case("games"))
+            && same_path(install, &game.install_location)
             && game.launch_executable.is_relative()
-            && same_path(&game.install_location.join(game.launch_executable), exe)
+            && (same_path(&install.join(game.launch_executable), exe)
+                || title_key(&game.display_name) == exe_name)
         {
             return Some(game.display_name);
         }
@@ -350,7 +378,7 @@ struct GogTask {
     path: Option<PathBuf>,
 }
 
-fn gog_title(dir: &Path, exe: &Path) -> Option<String> {
+fn gog_title(dir: &Path, exe: &Path, exe_name: &str) -> Option<String> {
     for entry in fs::read_dir(dir).ok()?.take(128).flatten() {
         let filename = entry.file_name();
         let name = filename.to_string_lossy();
@@ -363,10 +391,10 @@ fn gog_title(dir: &Path, exe: &Path) -> Option<String> {
             )
             && game.play_tasks.iter().any(|task| {
                 task.is_primary
-                    && task
-                        .path
-                        .as_ref()
-                        .is_some_and(|p| p.is_relative() && same_path(&dir.join(p), exe))
+                    && task.path.as_ref().is_some_and(|p| {
+                        p.is_relative()
+                            && (same_path(&dir.join(p), exe) || title_key(&game.name) == exe_name)
+                    })
             })
         {
             return Some(game.name);
@@ -394,8 +422,53 @@ mod tests {
         let file =
             std::io::BufReader::new(fs::File::open(icon_path(root.path(), &expected)).unwrap());
         let reader = png::Decoder::new(file).read_info().unwrap();
-        assert_eq!(reader.info().size(), (48, 48));
+        assert_eq!(reader.info().size(), (128, 128));
         assert_eq!(reader.info().color_type, png::ColorType::Rgba);
+    }
+
+    #[test]
+    fn launcher_metadata_recognizes_the_named_game_only_in_its_install() {
+        let temp = tempfile::tempdir().unwrap();
+        let install = temp.path().join("rocketleague");
+        let binary = install.join("Binaries/Win64/RocketLeague.exe");
+        let manifest = serde_json::json!({
+            "DisplayName": "Rocket League®", "AppCategories": ["games"],
+            "InstallLocation": install, "LaunchExecutable": "Binaries/Win64/Launcher.exe"
+        });
+        fs::write(temp.path().join("game.item"), manifest.to_string()).unwrap();
+        assert_eq!(
+            epic_title(temp.path(), &install, &binary, "rocketleague").as_deref(),
+            Some("Rocket League®")
+        );
+        assert_eq!(
+            epic_title(temp.path(), temp.path(), &binary, "rocketleague"),
+            None
+        );
+        assert_eq!(
+            epic_title(
+                temp.path(),
+                &install,
+                &binary.with_file_name("Chat.exe"),
+                "chat"
+            ),
+            None
+        );
+
+        fs::create_dir_all(&install).unwrap();
+        fs::write(
+            install.join("goggame-1.info"),
+            br#"{"name":"Sky Pilot","playTasks":[{"isPrimary":true,"path":"Game.exe"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            installed_title(&install.join("SkyPilot.exe")).as_deref(),
+            Some("Sky Pilot")
+        );
+        assert_eq!(installed_title(&install.join("Game.exe")), None);
+        assert_eq!(
+            installed_title(&install.join("Game-Win64-Shipping.exe")),
+            None
+        );
     }
 
     #[test]

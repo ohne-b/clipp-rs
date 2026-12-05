@@ -12,7 +12,13 @@ use windows_sys::{
     core::w,
 };
 
-pub(super) fn game(apps: &Path, install: &Path, exe: &Path, engine_layout: bool) -> Option<String> {
+pub(super) fn game(
+    apps: &Path,
+    install: &Path,
+    exe: &Path,
+    engine_layout: bool,
+    exe_name: &str,
+) -> Option<String> {
     let relative = exe.strip_prefix(install).ok()?;
     for entry in fs::read_dir(apps).ok()?.take(2048).flatten() {
         let filename = entry.file_name();
@@ -50,7 +56,9 @@ pub(super) fn game(apps: &Path, install: &Path, exe: &Path, engine_layout: bool)
             .or_else(|| steam_home().map(|p| p.join("appcache/appinfo.vdf")))
             .and_then(|p| app_info(&p, id, relative));
         return match info {
-            Some((game, launch)) => (game && (launch || engine_layout)).then_some(title),
+            Some((game, launch)) => (game
+                && (launch || engine_layout || super::title_key(&title) == exe_name))
+                .then_some(title),
             None => engine_layout.then_some(title),
         };
     }
