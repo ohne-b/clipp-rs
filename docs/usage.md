@@ -134,6 +134,9 @@ can be restored to the Screenshots tab. [Screenshot library](images/screenshots.
 
 ## Playback
 
+The player shows the clip title, recording time and file size above the video.
+Hover over the game icon beside the title to see the game's name.
+
 Click the picture or the play button to pause and resume.
 Click the seek bar to jump, or drag and release it to go to a particular time.
 With the seek bar focused, Left and Right move five seconds, Home returns to
