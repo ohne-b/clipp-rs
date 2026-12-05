@@ -95,6 +95,9 @@ it checks that window's executable. For a display, it checks the foreground
 window there, or the top visible application if another display has focus.
 It reads supported Steam, GOG and Epic installation
 metadata and recognizes some standalone Unity, Unreal and Godot builds.
+When a store starts a separate launcher, the recorder can identify the game by
+matching its window executable to the title in that installation. Automatic
+recognition skips generic executable names such as `Game.exe`.
 
 For a game it misses, choose **Settings → Capture → Add custom game**, select
 the executable that displays the game, and confirm its name. You can also use
