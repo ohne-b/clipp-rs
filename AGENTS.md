@@ -9,4 +9,6 @@ user’s desktop input and recordings alone.
 
 Keep the root README short. Put user instructions in `docs/` and reference-client
 findings in `docs/reference/`. Get an independent read-only review of changes to
-recording, persistence or process lifetime.
+recording, persistence or process lifetime. Follow the branch, draft PR,
+independent review and merge conventions in Contributing for every change.
+Merge and release each require separate authorization.

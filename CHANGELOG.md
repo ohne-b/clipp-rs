@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Install clipp-rs for the current Windows account, choose the program folder and configure launch at sign-in.
-- Check for signed Windows updates in Settings, including prerelease versions when enabled.
-- Record a Windows display or window, save a replay and add bookmarks to a session.
-- Browse clips, import local videos and export originals from the dashboard.
+- feat: Install clipp-rs for the current Windows account, choose its folder and configure launch at sign-in.
+- feat: Check for signed Windows updates under **Settings → Updates** and opt into prereleases.
+- feat: Press **F8** to save recent footage, **Alt+F7** to record a session or **F7** to save a PNG in the Screenshots tab.
+- feat: Browse recordings by game, preview a clip on hover and export the original video or screenshot.
+- feat: Press **F8** during a session to add a bookmark and save recent footage. Open the session to jump to a bookmark or watch in fullscreen.

@@ -18,6 +18,8 @@ const temp = () => mkdtempSync(join(tmpdir(), 'clipp-release-test-'));
 const cleanup = directory => rmSync(directory, { recursive: true, force: true });
 const cli = join(root, 'scripts/release.mjs');
 const pwsh = join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe');
+// Windows PowerShell must discover its own modules when Node runs under PowerShell 7.
+delete process.env.PSModulePath;
 const ps = (script, ...args) => ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', join(root, 'scripts', script), ...args];
 
 test('Windows revisions increase in the same order as supported release tags', () => {
