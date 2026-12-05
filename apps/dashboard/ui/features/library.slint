@@ -96,8 +96,9 @@ component Tile inherits Rectangle {
     accessible-action-default => { if root.card.id != "" { root.activate(); } }
     forward-focus: focus;
     private property <bool> video: Store.page != 5 && root.card.duration != "";
-    private property <bool> show-controls: root.video && (mouse.has-hover || root.focus-visible || sound.hovered || sound.focus-visible || expand.hovered || expand.focus-visible);
-    private property <string> hovered-clip: root.show-controls && root.visible ? root.card.id : "";
+    private property <bool> hovering: root.video && (mouse.has-hover || root.focus-visible || sound.hovered || sound.focus-visible || expand.hovered || expand.focus-visible);
+    private property <string> hovered-clip: root.hovering && root.visible ? root.card.id : "";
+    private property <bool> show-controls: root.hovering || (root.card.id != "" && Store.preview-id == root.card.id);
     changed hovered-clip => { Store.hover-clip(root.card.id, self.hovered-clip != ""); }
     private property <bool> previewing: Store.preview-id == root.card.id && root.card.id != "" && Store.preview-frame.width > 0;
     private property <float> preview-opacity: root.previewing ? 1 : 0;
@@ -167,6 +168,7 @@ component Tile inherits Rectangle {
                     x: root.control-inset; y: parent.height - self.height - root.control-inset;
                     height: 32px; width: caption.preferred-width + 16px;
                     border-radius: Theme.radius; background: #202022;
+                    accessible-role: text; accessible-label: "No audio";
                     caption := Text { text: "No audio"; color: Theme.soft; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
                     TouchArea {}
                 }
