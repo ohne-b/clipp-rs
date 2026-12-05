@@ -4,7 +4,7 @@ use crate::{
     platform::{client::Page, local_time},
 };
 use clipp_protocol::Clip;
-use slint::{ComponentHandle, Image, ModelExt, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 use windows::Win32::Foundation::SYSTEMTIME;
 
 fn date(local: &SYSTEMTIME) -> String {
@@ -27,17 +27,15 @@ pub(crate) fn render_page(ui: &Dashboard, page: &Page, view: i32) {
             } else {
                 String::new()
             };
-            rows.push((heading, row.to_vec()));
+            rows.push(ClipRow {
+                heading: heading.into(),
+                first: card(&row[0]),
+                second: row.get(1).map(card).unwrap_or_default(),
+                third: row.get(2).map(card).unwrap_or_default(),
+            });
         }
     }
-    ui.set_rows(ModelRc::new(VecModel::from(rows).map(|(heading, row)| {
-        ClipRow {
-            heading: heading.into(),
-            first: card(&row[0]),
-            second: row.get(1).map(card).unwrap_or_default(),
-            third: row.get(2).map(card).unwrap_or_default(),
-        }
-    })));
+    ui.set_rows(ModelRc::new(VecModel::from(rows)));
     if view == crate::app::GAMES {
         let tiles: Vec<_> = page
             .catalog
