@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 pub enum Job {
     Connect,
     Microphone(String),
+    Preset(Command),
     SaveShortcuts(Shortcuts),
     Request {
         command: Command,
@@ -53,6 +54,7 @@ pub enum Update {
     Offline(String),
     Status(Box<Status>),
     UpdaterResult(Result<(), String>),
+    PresetResult(Result<(), String>),
     ShortcutsResult(Result<(), String>),
     Library {
         browse: Browse,
@@ -112,6 +114,7 @@ fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
         let connect = matches!(job, Some(Job::Connect));
         let mut updater_result = None;
         let mut shortcuts_result = None;
+        let mut preset_result = None;
         match job {
             Some(Job::Stop) => return,
             Some(Job::Connect) => send(Update::Connecting),
@@ -145,6 +148,9 @@ fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
                 Ok(_) => {}
                 Err(error) => send(Update::Message(error.to_string())),
             },
+            Some(Job::Preset(command)) => {
+                preset_result = Some(request(&command).map(|_| ()).map_err(|e| e.to_string()));
+            }
             Some(Job::Updater(command)) => {
                 updater_result = Some(
                     request(&command)
@@ -215,6 +221,9 @@ fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
         if let Some(result) = updater_result {
             send(Update::UpdaterResult(result));
         }
+        if let Some(result) = preset_result {
+            send(Update::PresetResult(result));
+        }
         if let Some(result) = shortcuts_result {
             send(Update::ShortcutsResult(result));
         }
@@ -224,6 +233,7 @@ fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
 fn same_status(old: &Status, new: &Status) -> bool {
     old.pid == new.pid
         && old.settings == new.settings
+        && old.game_presets == new.game_presets
         && old.capture == new.capture
         && old.last_event == new.last_event
         && old.library_revision == new.library_revision

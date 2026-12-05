@@ -72,6 +72,7 @@ export component Settings inherits Rectangle {
     callback uninstall;
 
     private property <bool> capture: Store.settings-section == SettingsSection.capture;
+    private property <bool> presets: Store.settings-section == SettingsSection.presets;
     private property <bool> quality: Store.settings-section == SettingsSection.quality;
     private property <bool> audio: Store.settings-section == SettingsSection.audio;
     private property <bool> alerts: Store.settings-section == SettingsSection.alerts;
@@ -98,6 +99,11 @@ export component Settings inherits Rectangle {
                 label: "Audio"; height: 38px; horizontal-stretch: 1; align-left: true;
                 quiet: true; selected: root.audio; symbol: @image-url("../../../../assets/icons/volume.svg");
                 clicked => { root.visit-settings(SettingsSection.audio); }
+            }
+            if Store.has-presets: Action {
+                label: "Game presets"; height: 38px; horizontal-stretch: 1; align-left: true;
+                quiet: true; selected: root.presets; symbol: Store.fallback-game-icon;
+                clicked => { root.visit-settings(SettingsSection.presets); }
             }
             if Store.has-preferences: Action {
                 label: "Storage"; height: 38px; horizontal-stretch: 1; align-left: true;
@@ -129,6 +135,68 @@ export component Settings inherits Rectangle {
             x: 0px; width: min(800px, settings-scroll.visible-width); padding: 24px;
             spacing: 12px;
             alignment: start;
+            if root.presets && Store.preset-path == "": VerticalLayout {
+                spacing: 12px;
+                Text { text: "Game presets"; color: Theme.ink; font-size: 19px; font-weight: 650; }
+                Text {
+                    text: "Choose how each game records in Game or Window capture. Other games use your defaults.";
+                    color: Theme.soft; font-size: 12px; wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 8px; alignment: start;
+                    if Store.detected-executable != "" && Store.detected-game != "": Action {
+                        label: Store.detected-game; hint: "Edit preset for " + Store.detected-game;
+                        symbol: Store.detected-game-icon; preserve-icon-colors: true;
+                        clicked => { Store.edit-preset(Store.detected-executable, Store.detected-game); }
+                    }
+                    Action { label: "Choose game executable"; symbol: @image-url("../../../../assets/icons/plus.svg"); clicked => { Store.edit-preset("", ""); } }
+                }
+                if Store.preset-items.length > 0: SettingsGroup {
+                    for p[i] in Store.preset-items: SettingRow {
+                        label: p.name; last: i == Store.preset-items.length - 1;
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Text { text: p.mode; color: Theme.soft; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; horizontal-stretch: 1; }
+                            Action { label: "Edit " + p.name; display-text: "Edit"; hint: p.path; clicked => { Store.edit-preset(p.path,p.name); } }
+                        }
+                    }
+                }
+            }
+            if root.presets && Store.preset-path != "": VerticalLayout {
+                spacing: 10px;
+                Text { text: Store.existing-preset ? "Edit game preset" : "New game preset"; color: Theme.ink; font-size: 19px; font-weight: 650; }
+                Text { text: Store.preset-path; color: Theme.soft; font-size: 12px; overflow: elide; }
+                SettingsGroup {
+                    SettingRow {
+                        label: "Game name"; last: true;
+                        Rectangle {
+                            border-radius: Theme.radius; background: Theme.field;
+                            TextInput {
+                                x: 10px; width: parent.width - 20px; height: parent.height; vertical-alignment: center;
+                                text <=> Store.preset-name; single-line: true; color: Theme.ink; font-size: 12px; accessible-label: "Preset game name";
+                            }
+                        }
+                    }
+                }
+                for group in Store.preset-groups: VerticalLayout {
+                    spacing: 4px;
+                    GroupLabel { text: group.name; }
+                    SettingsGroup {
+                        for field[i] in group.fields: SettingRow {
+                            label: field.label; last: i == group.fields.length - 1;
+                            DropDown {
+                                accessible-label: "Preset " + field.label; model: field.options; current-index: field.index;
+                                enabled: !Store.preset-pending;
+                                selected(value) => { field.index = value; }
+                            }
+                        }
+                    }
+                }
+                Text {
+                    text: "With replay on, Full session records from game launch to exit. Off disables video recording for this game.";
+                    color: Theme.soft; font-size: 12px; wrap: word-wrap;
+                }
+            }
             if root.capture: GroupLabel { text: "GAME, WINDOW OR DISPLAY"; }
             if root.capture: SettingsGroup {
                 SettingRow {

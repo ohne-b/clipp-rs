@@ -2,6 +2,7 @@ mod events;
 mod library;
 mod navigation;
 mod playback;
+mod presets;
 mod previews;
 mod recorder;
 mod updates;
@@ -44,6 +45,8 @@ struct App {
     browse: Browse,
     page: Page,
     sources: Sources,
+    presets: Vec<clipp_protocol::GamePreset>,
+    preset_editor: Option<presets::Editor>,
     history: History,
     pending_clip: Option<String>,
     next_detail: u64,
@@ -142,6 +145,8 @@ fn attach(ui: &Dashboard, pending_clip: Option<String>) -> Result<Rc<RefCell<App
         browse: Browse::default(),
         page: Page::default(),
         sources: Sources::default(),
+        presets: Vec::new(),
+        preset_editor: None,
         history: History::new(),
         pending_clip,
         next_detail: 0,

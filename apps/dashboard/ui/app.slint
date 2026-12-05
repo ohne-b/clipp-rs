@@ -12,7 +12,7 @@ import { Keybinds } from "features/keybinds.slint";
 import { Settings } from "features/settings.slint";
 import { RecorderMenu } from "features/recorder-menu.slint";
 
-export { AudioApp, ClipCard, ClipRow, SettingsSection, Shortcuts, Store, UpdateAction, UpdateView } from "shared/models.slint";
+export { AudioApp, ClipCard, ClipRow, PresetField, PresetGroup, PresetItem, SettingsSection, Shortcuts, Store, UpdateAction, UpdateView } from "shared/models.slint";
 
 export component Dashboard inherits Window {
     title: "clipp-rs";
@@ -282,6 +282,7 @@ export component Dashboard inherits Window {
             width: 332px; height: self.menu-height;
             source-name: root.source-name;
             window-source: root.source-is-window; replay-enabled: root.buffer-active; recording: root.session-active;
+            presets => { root.recorder-menu-open = false; root.visit-settings(SettingsSection.presets); }
             quality => { root.recorder-menu-open = false; root.visit-settings(SettingsSection.quality); }
             audio => { root.recorder-menu-open = false; root.visit-settings(SettingsSection.audio); }
             settings => { root.recorder-menu-open = false; root.visit-settings(SettingsSection.capture); }

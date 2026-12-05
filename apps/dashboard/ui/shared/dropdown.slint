@@ -14,7 +14,7 @@ export component DropDown inherits Rectangle {
     in property <length> menu-right: DropdownViewport.width - 4px;
     callback selected(int);
 
-    private property <bool> enabled: root.model.length > 0;
+    in property <bool> enabled: root.model.length > 0;
     private property <string> value: root.current-index >= 0 && root.current-index < root.model.length ? root.model[root.current-index] : "";
     private property <bool> pointer-focus;
     private property <length> row-height: 32px;

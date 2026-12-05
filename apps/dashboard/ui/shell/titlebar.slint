@@ -116,7 +116,7 @@ export component TitleBar inherits Rectangle {
             display-text: root.compact ? (root.session-active ? "Stop" : "Record") : root.session-active ? "Stop recording" : "Long recording";
             keycaps: root.session-keycaps; quiet: true; inset: 7px;
             hint: self.label + (root.session-shortcut-display != "" ? " · " + root.session-shortcut-display : "");
-            enabled: Store.connected; selected: root.session-active; clicked => { root.toggle-session(); }
+            enabled: Store.connected && (!Store.preset-off || root.session-active); selected: root.session-active; clicked => { root.toggle-session(); }
         }
         Action {
             label: root.buffer-active ? "Stop buffer" : "Start buffer"; display-text: "Replay"; suffix: root.buffer-active ? "ON" : "OFF";

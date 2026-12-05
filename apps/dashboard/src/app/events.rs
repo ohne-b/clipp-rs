@@ -13,6 +13,7 @@ use std::{cell::RefCell, ffi::OsStr, rc::Rc};
 
 pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     use slint::{Model, ModelRc, VecModel};
+    super::presets::attach(ui, app);
     fn add_app(ui: &Dashboard, p: &std::path::Path) {
         let store = ui.global::<crate::Store>();
         let mut apps: Vec<_> = store.get_audio_apps().iter().collect();
@@ -496,6 +497,18 @@ impl App {
                     message(ui, error);
                 }
                 Update::Status(status) => self.update_status(ui, *status),
+                Update::PresetResult(result) => {
+                    let store = ui.global::<crate::Store>();
+                    store.set_preset_pending(false);
+                    match result {
+                        Ok(()) => {
+                            self.preset_editor = None;
+                            store.set_preset_path("".into());
+                            message(ui, "Game presets updated");
+                        }
+                        Err(e) => message(ui, e),
+                    }
+                }
                 Update::UpdaterResult(result) => self.update_result(ui, result),
                 Update::ShortcutsResult(result) => {
                     ui.set_shortcuts_pending(false);

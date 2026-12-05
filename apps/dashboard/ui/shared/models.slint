@@ -19,7 +19,10 @@ export struct ClipRow {
     third: ClipCard,
 }
 
-export enum SettingsSection { capture, quality, audio, storage, alerts, shortcuts, updates, about }
+export struct PresetItem { name: string, path: string, mode: string }
+export struct PresetField { label: string, options: [string], index: int }
+export struct PresetGroup { name: string, fields: [PresetField] }
+export enum SettingsSection { capture, presets, quality, audio, storage, alerts, shortcuts, updates, about }
 export struct Shortcuts { replay: string, session: string, bookmark: string, screenshot: string, alternate: string }
 export enum UpdateAction { none, download, cancel, install }
 
@@ -39,6 +42,21 @@ export struct UpdateView {
 
 // View state persists when navigation recreates a feature component.
 export global Store {
+    in property <bool> has-presets;
+    in property <bool> existing-preset;
+    in property <bool> preset-pending;
+    in property <bool> preset-off;
+    in property <string> detected-executable;
+    in property <string> active-preset;
+    in property <string> preset-mic-label;
+    in property <string> preset-system-label;
+    in property <[PresetItem]> preset-items;
+    in-out property <[PresetGroup]> preset-groups;
+    in-out property <string> preset-name;
+    in property <string> preset-path;
+    callback edit-preset(string, string);
+    callback close-preset();
+    callback submit-preset(bool);
     in property <string> detected-game;
     in property <image> detected-game-icon;
     in property <bool> has-preferences;

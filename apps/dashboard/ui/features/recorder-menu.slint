@@ -20,6 +20,7 @@ export component RecorderMenu inherits Rectangle {
     callback toggle-replay;
     callback settings;
     callback quality;
+    callback presets;
     callback audio;
     callback add-game;
     callback screenshot;
@@ -64,19 +65,20 @@ export component RecorderMenu inherits Rectangle {
             }
         }
         LinkRow { label: "Video capture source"; value: root.source-name; symbol: @image-url("../../../../assets/icons/device-desktop.svg"); clicked => { root.settings(); } }
+        if Store.active-preset != "": LinkRow { label: "Game preset"; value: Store.active-preset; symbol: Store.fallback-game-icon; clicked => { root.presets(); } }
         LinkRow { label: "Recording quality"; value: Store.recording-quality; symbol: @image-url("../../../../assets/icons/movie.svg"); clicked => { root.quality(); } }
         HorizontalLayout {
             padding-left: 10px; padding-right: 6px; height: 38px; spacing: 10px;
             Text { text: "Microphone"; color: Theme.ink; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
-            if !root.recording: DropDown {
+            if !root.recording && Store.preset-mic-label == "": DropDown {
                 y: (parent.height - self.height) / 2; width: 162px; model: Store.mic-options; current-index: Store.active-microphone;
                 menu-top: root.absolute-position.y + 6px; menu-bottom: root.absolute-position.y + root.height - 6px;
                 menu-right: root.absolute-position.x + root.width - 6px;
                 accessible-label: "Recorder microphone"; selected(index) => { root.pick-mic(index); }
             }
-            if root.recording: Text { width: 162px; text: Store.mic-options[Store.active-microphone]; color: Theme.soft; font-size: 12px; overflow: elide; vertical-alignment: center; horizontal-alignment: right; }
+            if root.recording || Store.preset-mic-label != "": Text { width: 162px; text: Store.preset-mic-label != "" ? Store.preset-mic-label : Store.mic-options[Store.active-microphone]; color: Theme.soft; font-size: 12px; overflow: elide; vertical-alignment: center; horizontal-alignment: right; }
         }
-        LinkRow { label: "System audio"; value: Store.active-system-audio; symbol: @image-url("../../../../assets/icons/volume.svg"); clicked => { root.settings(); } }
+        LinkRow { label: "System audio"; value: Store.preset-system-label != "" ? Store.preset-system-label : Store.active-system-audio; symbol: @image-url("../../../../assets/icons/volume.svg"); clicked => { root.settings(); } }
         Rectangle { height: 1px; background: Theme.line; }
         if Store.has-screenshot-support: LinkRow { label: "Take screenshot"; value: Store.saved-shortcuts.screenshot; symbol: @image-url("../../../../assets/icons/photo-video.svg"); clicked => { root.screenshot(); } }
         LinkRow { label: "Recorder settings"; symbol: @image-url("../../../../assets/icons/settings.svg"); value: "›"; clicked => { root.settings(); } }
