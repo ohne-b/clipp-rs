@@ -6,6 +6,8 @@ export component Action inherits Rectangle {
     in property <length> max-text-width: 700px;
     in property <[string]> keycaps;
     in property <string> suffix;
+    in property <image> trailing-icon;
+    in property <bool> show-trailing-icon: root.trailing-icon.width > 0;
     in property <image> symbol;
     in property <bool> preserve-icon-colors;
     in property <bool> icon-only;
@@ -43,7 +45,7 @@ export component Action inherits Rectangle {
 
     content := HorizontalLayout {
         padding-left: root.icon-only ? 0px : root.inset;
-        padding-right: root.icon-only ? 0px : root.inset;
+        padding-right: root.icon-only ? 0px : root.inset + (root.show-trailing-icon ? 20px : 0px);
         spacing: 8px;
         alignment: root.align-left ? start : center;
         if root.symbol.width > 0: Rectangle {
@@ -77,6 +79,12 @@ export component Action inherits Rectangle {
             text: root.suffix; color: root.focus-visible ? Theme.ink : root.selected ? Theme.accent : Theme.soft;
             font-size: 11px; font-weight: 700; vertical-alignment: center;
         }
+    }
+    if root.show-trailing-icon: Image {
+        width: 14px; height: 14px;
+        x: parent.width - root.inset - self.width; y: (parent.height - self.height) / 2;
+        source: root.trailing-icon;
+        colorize: root.focus-visible ? Theme.ink : root.selected ? Theme.accent : Theme.soft;
     }
     mouse := TouchArea {
         enabled: root.enabled;

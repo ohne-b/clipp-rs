@@ -29,7 +29,8 @@ component GameFilter inherits Action {
                         label:Store.game-options[idx];symbol:self.art.width>0 ? self.art : Store.fallback-game-icon;
                         height:34px;width:parent.width;quiet:true;align-left:true;preserve-icon-colors:true;
                         selected: Store.game-is-selected(Store.selected-games, self.label);
-                        suffix: self.selected ? "✓" : "";
+                        accessible-checkable: true; accessible-checked: self.selected;
+                        trailing-icon: @image-url("../../../../assets/icons/check.svg"); show-trailing-icon: self.selected;
                         max-text-width: parent.width - 80px;
                         enabled: self.selected || Store.game-filter-limit == 1 || Store.selected-games.length < Store.game-filter-limit;
                         clicked => { Store.toggle-game-filter(self.label); if Store.game-filter-limit == 1 { popup.close(); } }
@@ -55,7 +56,8 @@ component SelectedGames inherits Rectangle {
                 label: "Remove " + game + " filter"; display-text: game; hint: self.label;
                 property <image> art: Store.game-art(Store.library-path, game);
                 symbol: self.art.width > 0 ? self.art : Store.fallback-game-icon;
-                preserve-icon-colors: true; icon-size: 15px; inset: 8px; max-text-width: 136px; suffix: "×";
+                preserve-icon-colors: true; icon-size: 15px; inset: 8px; max-text-width: 136px;
+                trailing-icon: @image-url("../../../../assets/icons/x.svg");
                 clicked => { Store.toggle-game-filter(game); }
             }
             if !slot.fits && (index == 0 || slot.x <= root.available + chips.spacing): Action {
@@ -239,7 +241,8 @@ export component Library inherits Rectangle {
             }
             if root.kind-selected: Action {
                 label: "Clear type filter"; display-text: root.kinds[Store.kind-index]; hint: "Remove type filter";
-                height: 26px; suffix: "×"; clicked => { Store.kind-index = 0; root.browse-current(); }
+                height: 26px; trailing-icon: @image-url("../../../../assets/icons/x.svg");
+                clicked => { Store.kind-index = 0; root.browse-current(); }
             }
             SelectedGames { show-all => { game-filter.open-menu(); } }
             if Store.selected-games.length > 1 || (root.kind-selected && root.game-selected) || (Store.search != "" && (root.kind-selected || root.game-selected)): Action {
