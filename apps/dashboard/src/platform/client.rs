@@ -44,7 +44,6 @@ pub struct Page {
     pub number: u32,
     pub clips: Vec<Clip>,
     pub has_next: bool,
-    pub total: u64,
     pub games: Vec<String>,
     pub catalog: Vec<clipp_protocol::GameSummary>,
 }
@@ -314,7 +313,6 @@ fn read_page(browse: &Browse, screenshot_support: bool) -> Result<Page> {
             }
             return Ok(Page {
                 number,
-                total,
                 has_next: number < last,
                 catalog,
                 ..Page::default()
@@ -364,7 +362,6 @@ fn read_page(browse: &Browse, screenshot_support: bool) -> Result<Page> {
             number,
             clips,
             has_next: number < last,
-            total,
             games,
             catalog: Vec::new(),
         });

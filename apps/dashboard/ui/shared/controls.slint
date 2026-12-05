@@ -102,18 +102,17 @@ export component Action inherits Rectangle {
 export component SearchField inherits Rectangle {
     in-out property <string> value <=> input.text;
     in property <string> hint: "Search clips";
-    in property <bool> compact;
+    in property <bool> show-icon;
     callback edited(string);
     callback cleared;
     forward-focus: input;
     height: 32px; min-width: 100px; horizontal-stretch: 1;
-    private property <length> text-left: root.compact ? 23px : 9px;
-    border-radius: Theme.radius; background: root.compact ? transparent : input.has-focus ? Theme.focus-fill : Theme.field;
-    if root.compact: Image {
-        x: 2px; y: (parent.height - self.height) / 2; width: 15px; height: 15px;
+    private property <length> text-left: root.show-icon ? 34px : 9px;
+    border-radius: Theme.radius; background: input.has-focus ? Theme.focus-fill : Theme.field;
+    if root.show-icon: Image {
+        x: 11px; y: (parent.height - self.height) / 2; width: 15px; height: 15px;
         source: @image-url("../../../../assets/icons/search.svg"); colorize: input.has-focus ? Theme.ink : Theme.soft;
     }
-    if root.compact: Rectangle { x: 0px; y: parent.height - 1px; width: parent.width; height: 1px; background: input.has-focus ? Theme.accent : Theme.line; }
     if root.value == "": Text {
         x: root.text-left; height: parent.height;
         text: root.hint; font-size: 12px; color: input.has-focus ? Theme.ink : Theme.soft; vertical-alignment: center;

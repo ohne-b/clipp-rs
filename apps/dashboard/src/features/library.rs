@@ -1,6 +1,5 @@
 use crate::{
     ClipCard, ClipRow, Dashboard,
-    app::{SCREENSHOTS, TRASH},
     platform::{client::Page, local_time},
 };
 use clipp_protocol::Clip;
@@ -12,7 +11,6 @@ fn date(local: &SYSTEMTIME) -> String {
 }
 
 pub(crate) fn render_page(ui: &Dashboard, page: &Page, view: i32) {
-    let count = page.total;
     let mut rows = Vec::new();
     let day_of = |clip: &Clip| {
         local_time(clip.created_ms)
@@ -79,14 +77,6 @@ pub(crate) fn render_page(ui: &Dashboard, page: &Page, view: i32) {
             .collect();
         ui.set_rows(ModelRc::new(VecModel::from(rows)));
     }
-    let noun = match view {
-        crate::app::GAMES => "game",
-        SCREENSHOTS => "screenshot",
-        TRASH => "item",
-        _ => "clip",
-    };
-    let suffix = if count == 1 { "" } else { "s" };
-    ui.set_clip_count(format!("{count} {noun}{suffix}").into());
     ui.set_previous_page(page.number != 0);
     ui.set_next_page(page.has_next);
     ui.set_page_label(format!("Page {}", page.number + 1).into());
