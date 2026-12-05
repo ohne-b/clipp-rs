@@ -82,7 +82,6 @@ export global Store {
     callback add-custom-game;
     callback open-game(string);
     callback favorite-clip(string,bool);
-    out property <image> filtered-game-icon: Store.game-index > 0 ? Store.game-art(Store.library-path,Store.game-options[Store.game-index]) : Store.fallback-game-icon;
     in property <string> library-path;
     pure callback matching-games([string],string) -> [int];
     pure callback game-art(string,string) -> image;
@@ -107,8 +106,11 @@ export global Store {
 
     // Library
     in property <image> fallback-game-icon: @image-url("../../../../assets/icons/device-gamepad.svg");
-    in property <[string]> game-options: ["All games"];
-    in-out property <int> game-index;
+    in property <[string]> game-options;
+    in-out property <[string]> selected-games;
+    in property <int> game-filter-limit: 1;
+    pure callback game-is-selected([string], string) -> bool;
+    callback toggle-game-filter(string);
     in-out property <bool> library-collapsed;
     in property <[ClipRow]> rows;
     in property <bool> library-ready;

@@ -34,7 +34,7 @@ pub struct Browse {
     pub number: u32,
     pub kind_index: i32,
     pub query: String,
-    pub game: String,
+    pub games: Vec<String>,
     pub oldest_first: bool,
     pub largest_first: bool,
 }
@@ -327,7 +327,15 @@ fn read_page(browse: &Browse, screenshot_support: bool) -> Result<Page> {
             offset: number.saturating_mul(SIZE),
             limit: SIZE,
             query: browse.query.clone(),
-            game: browse.game.clone(),
+            game: match browse.games.as_slice() {
+                [only] => only.clone(),
+                _ => String::new(),
+            },
+            games: if browse.games.len() > 1 {
+                browse.games.clone()
+            } else {
+                Vec::new()
+            },
             kind: match (browse.view, browse.kind_index) {
                 (crate::app::FAVORITES, _) => "favorites",
                 (SCREENSHOTS, _) | (TRASH, 3) => "screenshot",

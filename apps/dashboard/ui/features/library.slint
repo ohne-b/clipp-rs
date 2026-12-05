@@ -5,12 +5,12 @@ import { DropDown, DropdownViewport, MenuGlyph } from "../shared/dropdown.slint"
 import { ClipCard, Store } from "../shared/models.slint";
 
 component GameFilter inherits Action {
-    callback changed-filter;
     property <string> query;
     property <[int]> matches:Store.matching-games(Store.game-options,root.query);
     label: "Filter by game"; icon-only: true; quiet: true; width: 46px;
-    MenuGlyph { symbol: Store.fallback-game-icon; active: Store.game-index > 0; expanded: popup.is-open; }
-    clicked=>{root.query="";popup.show();}
+    MenuGlyph { symbol: Store.fallback-game-icon; active: Store.selected-games.length > 0; expanded: popup.is-open; }
+    public function open-menu() { root.query = ""; popup.show(); }
+    clicked => { root.open-menu(); }
     popup := PopupWindow {
         x: clamp(root.absolute-position.x, 4px, DropdownViewport.width - self.width - 4px) - root.absolute-position.x;
         y: root.height + 4px;
@@ -27,10 +27,42 @@ component GameFilter inherits Action {
                     for idx in root.matches: Action {
                         property <image> art:Store.game-art(Store.library-path,Store.game-options[idx]);
                         label:Store.game-options[idx];symbol:self.art.width>0 ? self.art : Store.fallback-game-icon;
-                        height:34px;width:parent.width;quiet:true;align-left:true;preserve-icon-colors:true;selected:Store.game-index==idx;
-                        clicked => { Store.game-index = idx; root.changed-filter(); popup.close(); }
+                        height:34px;width:parent.width;quiet:true;align-left:true;preserve-icon-colors:true;
+                        selected: Store.game-is-selected(Store.selected-games, self.label);
+                        suffix: self.selected ? "✓" : "";
+                        max-text-width: parent.width - 80px;
+                        enabled: self.selected || Store.game-filter-limit == 1 || Store.selected-games.length < Store.game-filter-limit;
+                        clicked => { Store.toggle-game-filter(self.label); if Store.game-filter-limit == 1 { popup.close(); } }
                     }
                 }
+            }
+        }
+    }
+}
+
+component SelectedGames inherits Rectangle {
+    callback show-all;
+    horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; clip: true;
+    private property <bool> overflow: chips.preferred-width > root.width;
+    private property <length> available: root.width - (root.overflow ? 52px : 0px);
+    chips := HorizontalLayout {
+        x: 0px; width: self.preferred-width; height: parent.height; spacing: 5px;
+        for game[index] in Store.selected-games: slot := Rectangle {
+            width: chip.preferred-width;
+            property <bool> fits: self.x + self.width <= root.available;
+            chip := Action {
+                x: 0px; y: (parent.height - self.height) / 2; height: 26px; visible: slot.fits;
+                label: "Remove " + game + " filter"; display-text: game; hint: self.label;
+                property <image> art: Store.game-art(Store.library-path, game);
+                symbol: self.art.width > 0 ? self.art : Store.fallback-game-icon;
+                preserve-icon-colors: true; icon-size: 15px; inset: 8px; max-text-width: 136px; suffix: "×";
+                clicked => { Store.toggle-game-filter(game); }
+            }
+            if !slot.fits && (index == 0 || slot.x <= root.available + chips.spacing): Action {
+                x: 0px; y: (parent.height - self.height) / 2; height: 26px; inset: 8px;
+                label: "Show all selected games"; hint: self.label;
+                display-text: "+" + (Store.selected-games.length - index);
+                clicked => { root.show-all(); }
             }
         }
     }
@@ -182,14 +214,14 @@ export component Library inherits Rectangle {
     callback take-screenshot;
 
     private property <bool> filter-kind: Store.page == 0 || Store.page == 1 || Store.page == 2;
-    private property <bool> filter-game: Store.page != 5 && (Store.game-options.length > 1 || Store.game-index > 0);
+    private property <bool> filter-game: Store.page != 5 && (Store.game-options.length > 0 || root.game-selected);
     private property <[string]> kinds: Store.page == 1 ? ["All sessions", "No bookmarks"]
         : Store.page == 2 && Store.has-screenshot-support ? ["All types", "Replays", "Sessions", "Screenshots"]
         : ["All types", "Replays", "Sessions"];
     private property <bool> kind-selected: root.filter-kind && Store.kind-index > 0;
-    private property <bool> game-selected: root.filter-game && Store.game-index > 0;
+    private property <bool> game-selected: Store.selected-games.length > 0;
     function reset-filters() {
-        Store.search = ""; Store.kind-index = 0; Store.game-index = 0;
+        Store.search = ""; Store.kind-index = 0; Store.selected-games = [];
         root.browse-current();
     }
 
@@ -205,11 +237,16 @@ export component Library inherits Rectangle {
                 enabled: Store.connected;
                 clicked => { root.take-screenshot(); }
             }
-            Rectangle { horizontal-stretch: 1; }
-            if (root.kind-selected && root.game-selected) || (Store.search != "" && (root.kind-selected || root.game-selected)): Action {
-                label: "Clear filters"; quiet: true; clicked => { root.reset-filters(); }
+            if root.kind-selected: Action {
+                label: "Clear type filter"; display-text: root.kinds[Store.kind-index]; hint: "Remove type filter";
+                height: 26px; suffix: "×"; clicked => { Store.kind-index = 0; root.browse-current(); }
             }
-            if root.filter-game: GameFilter { changed-filter => { root.browse-current(); } }
+            SelectedGames { show-all => { game-filter.open-menu(); } }
+            if Store.selected-games.length > 1 || (root.kind-selected && root.game-selected) || (Store.search != "" && (root.kind-selected || root.game-selected)): Action {
+                label: "Clear filters"; icon-only: true; quiet: true; symbol: @image-url("../../../../assets/icons/x.svg");
+                clicked => { root.reset-filters(); }
+            }
+            game-filter := GameFilter { visible: root.filter-game; }
             if root.filter-kind: DropDown {
                 width: 46px; toolbar-icon: @image-url("../../../../assets/icons/movie.svg");
                 model: root.kinds; current-index <=> Store.kind-index;
@@ -288,19 +325,6 @@ export component Library inherits Rectangle {
             padding-left: Theme.edge; padding-right: Theme.edge; padding-top: 4px; padding-bottom: 4px;
             spacing: 8px;
 
-            if root.game-selected || root.kind-selected: HorizontalLayout {
-                height: 28px; spacing: 6px; alignment: start;
-                if root.game-selected: Action {
-                    label: "Clear game filter"; display-text: Store.game-options[Store.game-index]; hint: "Remove game filter";
-                    symbol: Store.filtered-game-icon.width > 0 ? Store.filtered-game-icon : Store.fallback-game-icon;
-                    preserve-icon-colors: true; icon-size: 16px; height: 26px; suffix: "×"; max-text-width: 180px;
-                    clicked => { Store.game-index = 0; root.browse-current(); }
-                }
-                if root.kind-selected: Action {
-                    label: "Clear type filter"; display-text: root.kinds[Store.kind-index]; hint: "Remove type filter";
-                    height: 26px; suffix: "×"; clicked => { Store.kind-index = 0; root.browse-current(); }
-                }
-            }
             if Store.rows.length == 0: Rectangle {
                 vertical-stretch: 1;
                 VerticalLayout {

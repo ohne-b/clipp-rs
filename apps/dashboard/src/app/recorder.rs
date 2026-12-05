@@ -79,6 +79,12 @@ impl App {
         };
         let warn_now = !warning.is_empty() && store.get_storage_warning() != warning;
         store.set_storage_warning(warning.into());
+        store.set_game_filter_limit(
+            status.capture["max_filter_games"]
+                .as_u64()
+                .unwrap_or(1)
+                .clamp(1, clipp_protocol::MAX_FILTER_GAMES as u64) as i32,
+        );
         store.set_supports_games(status.capture["game_detection"].as_bool().unwrap_or(false));
         if game != store.get_detected_game().as_str() {
             store.set_detected_game(game.into());
