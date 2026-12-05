@@ -97,6 +97,17 @@ impl App {
             }
             settings::populate_shortcuts(ui, &status.settings, shortcuts);
         }
+        if let Some(old) = &mut self.settings
+            && old.microphone != status.settings.microphone
+        {
+            let store = ui.global::<crate::Store>();
+            let follows_saved = ui.get_mic_index() == store.get_active_microphone();
+            settings::active_sources(ui, &status.settings, &self.sources);
+            if follows_saved {
+                ui.set_mic_index(store.get_active_microphone());
+            }
+            old.microphone.clone_from(&status.settings.microphone);
+        }
         let refresh_settings = fresh
             || self.settings.as_mut().is_none_or(|old| {
                 old.replay_enabled = replay;

@@ -10,6 +10,7 @@ import { Library } from "features/library.slint";
 import { Player } from "features/player.slint";
 import { Keybinds } from "features/keybinds.slint";
 import { Settings } from "features/settings.slint";
+import { RecorderMenu } from "features/recorder-menu.slint";
 
 export { ClipCard, ClipRow, SettingsSection, Shortcuts, Store, UpdateAction, UpdateView } from "shared/models.slint";
 
@@ -31,6 +32,11 @@ export component Dashboard inherits Window {
 
     // The Windows caption hit test and native player use these window coordinates.
     out property <length> caption-height: Theme.caption-height;
+    in-out property <bool> recorder-menu-open;
+    out property <length> recorder-menu-x: menu.x;
+    out property <length> recorder-menu-y: menu.y;
+    out property <length> recorder-menu-width: menu.width;
+    out property <length> recorder-menu-height: menu.height;
     out property <length> caption-button-width: Theme.caption-button-width;
     out property <length> caption-controls-x: titlebar.controls-x;
     out property <length> caption-controls-right: titlebar.controls-right;
@@ -77,8 +83,8 @@ export component Dashboard inherits Window {
     callback save-clip <=> titlebar.save-clip;
     callback toggle-session <=> titlebar.toggle-session;
     callback add-bookmark <=> titlebar.add-bookmark;
-
     callback take-screenshot;
+
     // Navigation and connection
     in-out property settings-section <=> Store.settings-section;
     in-out property page <=> Store.page;
@@ -184,7 +190,7 @@ export component Dashboard inherits Window {
     titlebar := TitleBar {
         visible: !root.immersive;
         x: 0px; y: 0px; width: root.width; height: root.caption-height;
-        show-settings => { root.visit-settings(SettingsSection.capture); }
+        show-recorder => { root.refresh-sources(); root.recorder-menu-open = true; quick.focus(); }
         search-library => {
             if root.page != 0 || root.player-open || root.kind-index != 0 || Store.game-index != 0 { root.navigate(0); }
             Store.focus-search = root.page == 0 && !root.player-open;
@@ -212,11 +218,11 @@ export component Dashboard inherits Window {
                     save-settings => { root.save-settings(); }
                 }
                 if !root.player-open && root.page != 3: Library {
+                    take-screenshot => { root.take-screenshot(); }
                     navigate(view) => { root.navigate(view); }
                     search-changed(text) => { root.search-changed(text); }
                     browse-current => { root.browse-current(); }
                     change-page(forward) => { root.change-page(forward); }
-                    take-screenshot => { root.take-screenshot(); }
                     open-clip(id) => { root.open-clip(id); }
                 }
                 if root.player-open: Player {
@@ -264,6 +270,25 @@ export component Dashboard inherits Window {
         Tooltip { text: @markdown("\{root.message}"); }
     }
 
+    quick := FocusScope {
+        visible: root.recorder-menu-open && !root.immersive;
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        key-pressed(event) => {
+            if event.text == Key.Escape { root.recorder-menu-open = false; titlebar.focus-source(); return accept; }
+            return reject;
+        }
+        TouchArea { clicked => { root.recorder-menu-open = false; titlebar.focus-source(); } }
+        menu := RecorderMenu {
+            x: titlebar.source-x; y: root.caption-height - 3px;
+            width: 332px; height: self.menu-height;
+            source-name: root.capture-source; replay-enabled: root.buffer-active; recording: root.session-active;
+            settings => { root.recorder-menu-open = false; root.visit-settings(SettingsSection.capture); }
+            add-game => { root.recorder-menu-open = false; root.visit-settings(SettingsSection.capture); Store.add-custom-game(); }
+            toggle-replay => { root.recorder-menu-open = false; root.toggle-buffer(); }
+            screenshot => { root.recorder-menu-open = false; root.take-screenshot(); }
+            pick-mic(index) => { root.recorder-menu-open = false; Store.quick-microphone(index); }
+        }
+    }
     game-name := PopupWindow {
         x: (root.width - self.width) / 2; y: (root.height - self.height) / 2;
         width: 360px; height: 165px; close-policy: close-on-click-outside;

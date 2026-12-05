@@ -7,6 +7,7 @@ export component Action inherits Rectangle {
     in property <[string]> keycaps;
     in property <string> suffix;
     in property <image> symbol;
+    in property <bool> preserve-icon-colors;
     in property <bool> icon-only;
     in property <bool> align-left;
     in property <bool> primary;
@@ -50,7 +51,7 @@ export component Action inherits Rectangle {
             Image {
                 width: root.icon-size; height: root.icon-size;
                 source: root.symbol;
-                colorize: root.icon-ink;
+                colorize: root.preserve-icon-colors ? transparent : root.icon-ink;
             }
         }
         if root.keycaps.length > 0: HorizontalLayout {
@@ -100,8 +101,8 @@ export component Action inherits Rectangle {
 
 export component SearchField inherits Rectangle {
     in-out property <string> value <=> input.text;
-    callback edited(string);
     in property <string> hint: "Search clips";
+    callback edited(string);
     callback cleared;
     forward-focus: input;
     height: 32px; min-width: 100px; horizontal-stretch: 1;

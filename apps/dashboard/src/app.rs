@@ -81,12 +81,24 @@ pub(crate) fn run() -> Result<()> {
     let _com = ComApartment::init()?;
     let ui = Dashboard::new()?;
     ui.set_development(clipp_protocol::scope()? == "dev-dashboard");
-    let _app = attach(&ui, clip)?;
+    let app = attach(&ui, clip)?;
     let mut instance = None;
     let mut marker = Some(marker);
     let weak = ui.as_weak();
-    use slint::winit_030::{EventResult, WinitWindowAccessor};
-    ui.window().on_winit_window_event(move |window, _event| {
+    use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
+    ui.window().on_winit_window_event(move |window, event| {
+        if matches!(
+            event,
+            WindowEvent::Focused(false) | WindowEvent::Occluded(true)
+        ) && let Some(ui) = weak.upgrade()
+        {
+            ui.set_recorder_menu_open(false);
+            if !ui.global::<crate::Store>().get_preview_id().is_empty()
+                && let Ok(mut state) = app.try_borrow_mut()
+            {
+                state.stop_preview(&ui);
+            }
+        }
         if window.has_winit_window()
             && let Some(marker) = marker.take()
             && let Some(ui) = weak.upgrade()

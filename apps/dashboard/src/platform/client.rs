@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 pub enum Job {
     Connect,
+    Microphone(String),
     SaveShortcuts(Shortcuts),
     Request {
         command: Command,
@@ -112,6 +113,15 @@ fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
         match job {
             Some(Job::Stop) => return,
             Some(Job::Connect) => send(Update::Connecting),
+            Some(Job::Microphone(id)) => {
+                if let Err(error) = status().and_then(|current| {
+                    let mut settings = current.settings;
+                    settings.microphone = id;
+                    request(&Command::Configure { settings })
+                }) {
+                    send(Update::Message(error.to_string()));
+                }
+            }
             Some(Job::SaveShortcuts(shortcuts)) => {
                 shortcuts_result = Some(
                     status()

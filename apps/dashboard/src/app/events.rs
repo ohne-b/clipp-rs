@@ -30,6 +30,17 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         }
     });
     super::previews::attach(ui, app);
+    let quick = Rc::clone(app);
+    let quick_ui = ui.as_weak();
+    ui.global::<crate::Store>()
+        .on_quick_microphone(move |index| {
+            let state = quick.borrow();
+            if let Some(device) = state.sources.microphones.get(index as usize)
+                && let Some(ui) = quick_ui.upgrade()
+            {
+                state.send(&ui, Job::Microphone(device.id.clone()));
+            }
+        });
     ui.global::<crate::Store>()
         .on_playback_time(|seconds| crate::features::library::timestamp(seconds as u64));
     let weak = ui.as_weak();

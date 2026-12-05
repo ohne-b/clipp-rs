@@ -64,6 +64,7 @@ pub(crate) fn populate(ui: &Dashboard, settings: &Settings, sources: &mut Source
     ui.set_capture_source(capture_source(&settings.target, &sources.targets).into());
     ui.set_source_is_window(settings.target.starts_with("window:"));
     ui.set_replay_duration(settings.replay_seconds as i32);
+    store.set_recording_quality(format!("{}p · {} FPS", settings.height, settings.fps).into());
     populate_sources(
         ui,
         sources,
@@ -71,6 +72,7 @@ pub(crate) fn populate(ui: &Dashboard, settings: &Settings, sources: &mut Source
         &settings.desktop_audio,
         &settings.microphone,
     );
+    active_sources(ui, settings, sources);
     let (index, labels) = options(&SIZES, (settings.width, settings.height), |(w, h)| {
         format!("{w} × {h}")
     });
@@ -117,6 +119,21 @@ pub(crate) fn update_sources(
     *current = sources;
     ui.set_capture_source(capture_source(&settings.target, &current.targets).into());
     populate_sources(ui, current, &target, &desktop, &mic);
+    active_sources(ui, settings, current);
+}
+
+pub(crate) fn active_sources(ui: &Dashboard, settings: &Settings, sources: &Sources) {
+    let store = ui.global::<Store>();
+    let mic = sources
+        .microphones
+        .iter()
+        .position(|v| v.id == settings.microphone);
+    store.set_active_microphone(mic.map_or(-1, |i| i as i32));
+    let system = sources
+        .desktop_audio
+        .iter()
+        .find(|v| v.id == settings.desktop_audio);
+    store.set_active_system_audio(system.map_or("Off", |v| v.label.as_str()).into());
 }
 
 pub(crate) fn read(ui: &Dashboard, mut settings: Settings, sources: &Sources) -> Settings {

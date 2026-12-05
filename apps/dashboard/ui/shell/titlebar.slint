@@ -69,7 +69,9 @@ export component TitleBar inherits Rectangle {
     callback save-clip;
     callback toggle-session;
     callback add-bookmark;
-    callback show-settings;
+    callback show-recorder;
+    out property <length> source-x: source.absolute-position.x;
+    public function focus-source() { source.focus(); }
     callback search-library;
 
     background: Theme.surface;
@@ -88,17 +90,22 @@ export component TitleBar inherits Rectangle {
         x: Theme.rail-width; y: 8px; width: self.preferred-width; height: 32px; spacing: 4px;
         HistoryButton { enabled: root.can-go-back; clicked => { root.history-step(false); } }
         HistoryButton { forward: true; enabled: root.can-go-forward; clicked => { root.history-step(true); } }
-        Action {
+        source := Action {
             label: Store.connected ? "Capture source" : "Connect recorder"; quiet: true; inset: 7px;
             display-text: !Store.connected ? (Store.connecting ? "Connecting…" : "Recorder offline")
+                : Store.detected-game != "" ? Store.detected-game
                 : root.capture-source == "Choose a window" ? root.capture-source
                 : (root.session-active ? "Recording" : root.can-save ? "Buffering" : root.buffer-active ? "Starting" : "Ready") + " · " + root.capture-source;
             max-text-width: root.compact ? 60px : root.width >= 1120px ? 145px : 115px;
-            symbol: root.source-is-window ? @image-url("../../../../assets/icons/app-window.svg") : @image-url("../../../../assets/icons/device-desktop.svg");
+            preserve-icon-colors: Store.detected-game-icon.width > 0;
+            symbol: self.preserve-icon-colors ? Store.detected-game-icon : root.source-is-window ? @image-url("../../../../assets/icons/app-window.svg") : @image-url("../../../../assets/icons/device-desktop.svg");
             icon-ink: root.session-active ? Theme.live : root.can-save ? Theme.accent : Theme.soft;
             hint: root.status-title + (Store.connected ? " · " + root.capture-source : "");
             enabled: !Store.connecting;
-            clicked => { if Store.connected { root.show-settings(); } else { root.reconnect(); } }
+            clicked => {
+                if Store.connected { root.show-recorder(); }
+                else { root.reconnect(); }
+            }
         }
         Action {
             label: "Save clip"; display-text: root.compact ? "Clip" : "Clip " + root.replay-duration + "s"; quiet: true; inset: 7px;

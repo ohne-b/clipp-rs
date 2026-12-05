@@ -40,6 +40,10 @@ export global Store {
     in property <image> detected-game-icon;
     callback add-custom-game;
     in property <bool> supports-games;
+    in property <string> recording-quality;
+    in property <string> active-system-audio;
+    in property <int> active-microphone;
+    callback quick-microphone(int);
     callback hover-clip(string, bool);
     in property <string> preview-id;
     in property <image> preview-frame;

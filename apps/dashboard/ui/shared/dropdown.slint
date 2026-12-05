@@ -11,6 +11,7 @@ export component DropDown inherits Rectangle {
     in-out property <int> current-index;
     in property <length> menu-top: 4px;
     in property <length> menu-bottom: DropdownViewport.height - 4px;
+    in property <length> menu-right: DropdownViewport.width - 4px;
     callback selected(int);
 
     private property <bool> enabled: root.model.length > 0;
@@ -97,7 +98,7 @@ export component DropDown inherits Rectangle {
     }
 
     popup := PopupWindow {
-        x: clamp(root.absolute-position.x, 4px, DropdownViewport.width - root.menu-width - 4px) - root.absolute-position.x;
+        x: clamp(root.absolute-position.x, 4px, root.menu-right - root.menu-width) - root.absolute-position.x;
         y: root.absolute-position.y + root.height + 4px + root.menu-height <= root.menu-bottom
             ? root.height + 4px
             : max(root.menu-top, root.absolute-position.y - root.menu-height - 4px) - root.absolute-position.y;
