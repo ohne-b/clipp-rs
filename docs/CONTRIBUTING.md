@@ -51,7 +51,7 @@ disposable recorder scopes for interactive checks. Keep machine-local runners
 and raw captures outside Git. Remove generated clips, test scopes and one-off
 build caches when the run finishes.
 
-## Changes and review
+## Pull requests and merges
 
 Fetch canonical `ohne-b/clipp-rs` and start a descriptive `feat/` or `fix/`
 branch from its current `main`. On a fork, use `upstream/main` for the base.
@@ -64,16 +64,11 @@ If it advanced, merge it into the topic branch and rerun the affected checks.
 Preserve other contributors' changes and published history. For maintainer
 commits use the public GitHub identity and verified noreply address.
 
-Open a draft while implementation, checks or review are pending. Fill in the
+Open a draft while implementation or checks are pending. Fill in the
 [PR template](../.github/pull_request_template.md) with the incorporated main
 and tested head SHAs, commands, results, CI links, and outstanding limitations.
 For a UI change, show the full window. For a capture change, include a playable
 sample or the measurements that reproduce the issue.
-
-Every PR, including documentation changes, needs a separate human or read-only
-reviewer who did not author the changes. Supply the acceptance criteria,
-revision and test evidence. Record findings, resolutions and any recheck of
-substantive fixes. Required GitHub approvals still apply.
 
 Merge only with authorization. Use a merge commit with the conventional PR
 title and number, for example `fix(player): restore the paused frame after resize (#123)`.

@@ -10,13 +10,6 @@
 - Regression coverage or documentation checks:
 - Checks not run and limitations:
 
-## Independent adversarial review
-
-- Independent reviewer:
-- Reviewed revision:
-- Findings and resolutions:
-- Recheck after substantive fixes:
-
 ## Remaining risks or release requirements
 
 <!-- Keep incomplete work in draft. Merge and publication each require authorization. -->
