@@ -4,6 +4,7 @@ on:
     paths:
       - '**'
       - '!**/*.md'
+      - '!docs/images/**'
       - 'CHANGELOG.md'
       - 'LICENSE.md'
       - 'docs/media-tools.md'
@@ -14,6 +15,7 @@ on:
     paths:
       - '**'
       - '!**/*.md'
+      - '!docs/images/**'
       - 'CHANGELOG.md'
       - 'LICENSE.md'
       - 'docs/media-tools.md'
@@ -32,6 +34,8 @@ jobs:
     timeout-minutes: 90
     env:
       CLIPP_UPDATE_PUBLIC_KEY: ${{ vars.CLIPP_UPDATE_PUBLIC_KEY }}
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
     defaults:
       run:
         shell: pwsh
@@ -39,28 +43,42 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: Identify dashboard-only pull requests
+        id: scope
+        if: github.event_name == 'pull_request'
+        run: |
+          $changed = git diff --name-only HEAD^1 HEAD
+          if ($LASTEXITCODE) { throw 'Could not determine which files changed.' }
+          $other = $changed | Where-Object { $_ -notmatch '^(apps/dashboard/|assets/icons/|docs/images/|docs/usage\.md$|CHANGELOG\.md$)' }
+          "dashboard_only=$([int](-not $other))" >> $env:GITHUB_OUTPUT
       - name: Check release tools
+        if: steps.scope.outputs.dashboard_only != '1'
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           ./scripts/get-minisign.ps1
           node --test scripts/tests/release.test.mjs
       - name: Build and verify the Windows payload
+        if: steps.scope.outputs.dashboard_only != '1'
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           rustup component add rust-docs
-          cargo fmt --all -- --check
           cargo fetch --locked
           ./scripts/package-windows.ps1
-          cargo clippy --locked --workspace --all-targets -- -D warnings
-          cargo test --locked --workspace
           python scripts/verify-package.py dist/clipp-rs dist/clipp-rs-windows-x64.zip
-          $version = node scripts/release.mjs version
-          $setup = Get-Item -LiteralPath "dist/clipp-rs-$version-windows-x64-setup.exe"
-          $check = Start-Process -FilePath $setup.FullName -ArgumentList '/S /VERIFYONLY' -WindowStyle Hidden -PassThru
-          try {
-            if (!$check.WaitForExit(120000)) { $check.Kill(); throw 'Setup verification timed out.' }
-            if ($check.ExitCode -ne 0) { throw "Setup verification exited with $($check.ExitCode)." }
-          } finally { $check.Dispose() }
+      - name: Check formatting, lints and behavior
+        env:
+          DASHBOARD_ONLY: ${{ steps.scope.outputs.dashboard_only }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $packages = if ($env:DASHBOARD_ONLY -eq '1') { '-p', 'clipp-dashboard' } else { '--workspace' }
+          cargo fmt --all -- --check
+          cargo clippy --locked @packages --all-targets -- -D warnings
+          cargo test --locked @packages
+      - name: Verify setup and isolated install, upgrade and uninstall
+        if: steps.scope.outputs.dashboard_only != '1'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           python scripts/test-installer.py --transactions-only --out target/installer-ci
       - name: Stage the tested installer
         if: github.repository == 'ohne-b/clipp-rs' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

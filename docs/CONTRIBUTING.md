@@ -46,6 +46,10 @@ py -3 scripts/verify-package.py dist/clipp-rs dist/clipp-rs-windows-x64.zip
 py -3 scripts/test-installer.py --transactions-only --out target/installer-ci
 ```
 
+Dashboard-only PRs run formatting, dashboard Clippy and dashboard tests.
+Changes outside the dashboard, icons and usage documentation run the full
+Windows job. Validation on `main` and manual runs always verify the installer.
+
 The verification scripts need Python 3.11 or later. Use synthetic media and
 disposable recorder scopes for interactive checks. Keep machine-local runners
 and raw captures outside Git. Remove generated clips, test scopes and one-off
