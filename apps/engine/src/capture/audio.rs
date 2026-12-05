@@ -17,6 +17,7 @@ use std::{
 };
 
 mod applications;
+pub(super) use applications::active_applications;
 
 const RATE: u32 = 48_000;
 const BLOCK: usize = 480;
@@ -255,13 +256,19 @@ impl Input {
 }
 
 pub(super) struct Audio {
+    pub(super) game: Arc<Mutex<Option<std::path::PathBuf>>>,
     stop: Arc<OnceLock<Instant>>,
     pub failure: Arc<Mutex<Option<String>>>,
     worker: Option<thread::JoinHandle<()>>,
 }
 
 impl Audio {
-    pub fn start(mut pipe: ChildStdin, settings: &Settings, origin: Instant) -> Result<Self> {
+    pub fn start(
+        mut pipe: ChildStdin,
+        settings: &Settings,
+        origin: Instant,
+        initial_game: Option<std::path::PathBuf>,
+    ) -> Result<Self> {
         let stop = Arc::new(OnceLock::<Instant>::new());
         let failure = Arc::new(Mutex::new(None));
         let (ready, init) = mpsc::sync_channel(1);
@@ -269,6 +276,8 @@ impl Audio {
         let error = failure.clone();
         let options = settings.recording_options.unwrap_or_default();
         let prefs = settings.preferences.clone().unwrap_or_default();
+        let game = Arc::new(Mutex::new(initial_game));
+        let tracked_game = game.clone();
         let process_capture = settings.desktop_audio == "clipp:apps";
         let sources = [
             (
@@ -312,7 +321,12 @@ impl Audio {
                 }
             };
             let mut apps = if process_capture {
-                Some(applications::ProcessMix::new(prefs.applications, origin))
+                Some(applications::ProcessMix::new(
+                    prefs.applications,
+                    tracked_game,
+                    prefs.game_volume,
+                    origin,
+                ))
             } else {
                 None
             };
@@ -372,6 +386,7 @@ impl Audio {
         init.recv_timeout(Duration::from_secs(8))
             .context("Opening WASAPI endpoint")??;
         Ok(Self {
+            game,
             stop,
             failure,
             worker: Some(worker),

@@ -42,6 +42,7 @@ struct Run {
     closed: u32,
     retain: u32,
     disk_check: Instant,
+    audio_game_check: Option<Instant>,
     backend: &'static str,
     last_frame: u64,
     last_frame_at: Instant,
@@ -91,6 +92,7 @@ impl Capture {
             )?,
             desktop_audio: audio::choices(true),
             microphones: audio::choices(false),
+            audio_applications: audio::active_applications().unwrap_or_default(),
         })
     }
 
@@ -147,7 +149,10 @@ impl Capture {
             let id = spool::id();
             let dir = self.spool.join("runs").join(&id);
             fs::create_dir(&dir)?;
-            match Encoder::spawn(&dir, settings, selector, name) {
+            let initial_game = initial_exe
+                .clone()
+                .filter(|exe| self.detector.game(Some(exe.as_path())).is_some());
+            match Encoder::spawn(&dir, settings, selector, name, initial_game) {
                 Ok(encoder) => {
                     let mut games = Timeline::default();
                     games.observe(0., initial_exe, 0., &self.detector);
@@ -167,6 +172,12 @@ impl Capture {
                                 .map_or(0, |p| p.alternate_seconds),
                         ),
                         disk_check: Instant::now(),
+                        audio_game_check: (settings.desktop_audio == "clipp:apps"
+                            && settings
+                                .preferences
+                                .as_ref()
+                                .is_some_and(|p| p.game_volume.is_some()))
+                        .then(Instant::now),
                         backend: "wgc",
                         last_frame: 0,
                         last_frame_at: Instant::now(),
@@ -354,6 +365,16 @@ impl Capture {
             return self.finish_run();
         }
         let exe = self.detector.sample(run.selector);
+        if let Some(next) = &mut run.audio_game_check
+            && Instant::now() >= *next
+        {
+            let game = self
+                .detector
+                .status_game(Some(run.selector))
+                .map(|(path, _)| path);
+            run.encoder.set_audio_game(game);
+            *next = Instant::now() + Duration::from_secs(1);
+        }
         run.games.observe(
             run.position(),
             exe.clone(),
@@ -472,7 +493,7 @@ impl Capture {
         let mut status = self.status();
         status["game_detection"] = true.into();
         let selector = self.screenshot_selector(target).ok();
-        if let Some(game) = self.detector.status_game(selector) {
+        if let Some((_, game)) = self.detector.status_game(selector) {
             status["game"] = json!(game.name);
             status["game_icon"] = json!(game.icon);
         }

@@ -51,6 +51,8 @@ pub struct Sources {
     pub targets: Vec<Choice>,
     pub desktop_audio: Vec<Choice>,
     pub microphones: Vec<Choice>,
+    #[serde(default)]
+    pub audio_applications: Vec<Choice>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Status {

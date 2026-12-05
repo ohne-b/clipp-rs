@@ -13,6 +13,40 @@ use std::{cell::RefCell, ffi::OsStr, rc::Rc};
 
 pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     use slint::{Model, ModelRc, VecModel};
+    fn add_app(ui: &Dashboard, p: &std::path::Path) {
+        let store = ui.global::<crate::Store>();
+        let mut apps: Vec<_> = store.get_audio_apps().iter().collect();
+        let path = p.to_string_lossy();
+        if apps.len() < 8 && !apps.iter().any(|a| a.path.eq_ignore_ascii_case(&path)) {
+            apps.push(crate::AudioApp {
+                path: path.as_ref().into(),
+                name: p
+                    .file_stem()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .as_ref()
+                    .into(),
+                volume: 100.0,
+            });
+            store.set_audio_apps(ModelRc::new(VecModel::from(apps)));
+        }
+    }
+    let weak = ui.as_weak();
+    let state = Rc::downgrade(app);
+    ui.global::<crate::Store>().on_add_playing_app(move |i| {
+        if let (Some(ui), Some(app)) = (weak.upgrade(), state.upgrade())
+            && let Some(choice) = app.borrow().sources.audio_applications.get(i as usize)
+        {
+            add_app(&ui, std::path::Path::new(&choice.id));
+        }
+    });
+    let weak = ui.as_weak();
+    let state = Rc::downgrade(app);
+    ui.global::<crate::Store>().on_refresh_sources(move || {
+        if let (Some(ui), Some(app)) = (weak.upgrade(), state.upgrade()) {
+            app.borrow().send(&ui, Job::Sources);
+        }
+    });
     let weak = ui.as_weak();
     ui.global::<crate::Store>().on_choose_folder(move || {
         if let Some(ui) = weak.upgrade() {
@@ -29,24 +63,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     ui.global::<crate::Store>().on_add_audio_app(move || {
         if let Some(ui) = weak.upgrade() {
             match dialogs::pick_path(&ui, false) {
-                Ok(Some(p)) => {
-                    let store = ui.global::<crate::Store>();
-                    let mut apps: Vec<_> = store.get_audio_apps().iter().collect();
-                    let path = p.to_string_lossy();
-                    if apps.len() < 8 && !apps.iter().any(|a| a.path.eq_ignore_ascii_case(&path)) {
-                        apps.push(crate::AudioApp {
-                            path: path.as_ref().into(),
-                            name: p
-                                .file_stem()
-                                .unwrap_or_default()
-                                .to_string_lossy()
-                                .as_ref()
-                                .into(),
-                            volume: 100.0,
-                        });
-                        store.set_audio_apps(ModelRc::new(VecModel::from(apps)));
-                    }
-                }
+                Ok(Some(p)) => add_app(&ui, &p),
                 Err(e) => message(&ui, e.to_string()),
                 _ => {}
             }
@@ -478,7 +495,7 @@ impl App {
                     ui.set_can_save(false);
                     message(ui, error);
                 }
-                Update::Status(status) => self.update_status(ui, status),
+                Update::Status(status) => self.update_status(ui, *status),
                 Update::UpdaterResult(result) => self.update_result(ui, result),
                 Update::ShortcutsResult(result) => {
                     ui.set_shortcuts_pending(false);

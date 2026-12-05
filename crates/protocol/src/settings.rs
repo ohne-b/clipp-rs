@@ -41,6 +41,7 @@ pub struct Preferences {
     pub alternate_key: String,
     pub alternate_seconds: u32,
     pub applications: Vec<ApplicationAudio>,
+    pub game_volume: Option<u8>,
     pub talk_key: u16,
     pub separate_tracks: bool,
 }
@@ -114,7 +115,9 @@ impl Settings {
             );
             ensure!(p.budget_gib <= 8192, "Storage limit exceeds 8192 GiB");
             ensure!(
-                p.applications.len() <= 8 && matches!(p.talk_key, 0 | 0xA3 | 0xA5 | 0x04),
+                p.game_volume.is_none_or(|v| v <= 100)
+                    && p.applications.len() <= 8
+                    && matches!(p.talk_key, 0 | 0xA3 | 0xA5 | 0x04),
                 "Invalid audio settings"
             );
             let mut keys = std::collections::BTreeSet::new();

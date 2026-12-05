@@ -41,7 +41,57 @@ impl Drop for Apartment {
     }
 }
 
+pub(in crate::capture) fn active_applications() -> Result<Vec<clipp_protocol::Choice>> {
+    let _apartment = if wasapi::initialize_mta().is_ok() {
+        Some(Apartment)
+    } else {
+        None
+    };
+    let devices = wasapi::DeviceEnumerator::new()?.get_device_collection(Direction::Render)?;
+    let mut paths = std::collections::BTreeSet::new();
+    for device in (&devices).into_iter().flatten() {
+        let Ok(sessions) = device
+            .get_iaudiosessionmanager()
+            .and_then(|m| m.get_audiosessionenumerator())
+        else {
+            continue;
+        };
+        for session in (&sessions).into_iter().flatten() {
+            if session.get_state().ok() != Some(wasapi::SessionState::Active) {
+                continue;
+            }
+            let Ok(pid) = session.get_process_id() else {
+                continue;
+            };
+            let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+            if !handle.is_null() {
+                let handle = unsafe { OwnedHandle::from_raw_handle(handle) };
+                if let Some(path) = process_path(handle.as_raw_handle()) {
+                    paths.insert(path);
+                }
+            }
+            if paths.len() >= 64 {
+                break;
+            }
+        }
+        if paths.len() >= 64 {
+            break;
+        }
+    }
+    let mut list = paths
+        .into_iter()
+        .map(|p| clipp_protocol::Choice {
+            label: p.file_stem().unwrap_or_default().to_string_lossy().into(),
+            id: p.to_string_lossy().into(),
+        })
+        .collect::<Vec<_>>();
+    list.sort_by_key(|c| c.label.to_lowercase());
+    Ok(list)
+}
+
 pub(super) struct ProcessMix {
+    game: std::sync::Arc<std::sync::Mutex<Option<std::path::PathBuf>>>,
+    game_volume: Option<u8>,
     apps: Vec<ApplicationAudio>,
     sources: HashMap<u32, Source>,
     refresh: Instant,
@@ -51,9 +101,16 @@ pub(super) struct ProcessMix {
     apartment: Option<Apartment>,
 }
 impl ProcessMix {
-    pub fn new(apps: Vec<ApplicationAudio>, origin: Instant) -> Self {
+    pub fn new(
+        apps: Vec<ApplicationAudio>,
+        game: std::sync::Arc<std::sync::Mutex<Option<std::path::PathBuf>>>,
+        game_volume: Option<u8>,
+        origin: Instant,
+    ) -> Self {
         Self {
             apps,
+            game,
+            game_volume,
             sources: HashMap::new(),
             refresh: Instant::now(),
             epoch: 0,
@@ -64,6 +121,18 @@ impl ProcessMix {
     }
 
     fn discover(&mut self) -> Result<()> {
+        let game = self.game_volume.and_then(|volume| {
+            self.game
+                .lock()
+                .unwrap()
+                .clone()
+                .map(|executable| ApplicationAudio { executable, volume })
+        });
+        let apps: Vec<_> = game.iter().chain(&self.apps).collect();
+        if apps.is_empty() {
+            self.sources.clear();
+            return Ok(());
+        }
         let handle = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
         ensure!(
             handle != INVALID_HANDLE_VALUE,
@@ -87,7 +156,7 @@ impl ProcessMix {
                     .position(|v| *v == 0)
                     .unwrap_or(entry.szExeFile.len())],
             );
-            if self.apps.iter().any(|a| {
+            if apps.iter().any(|a| {
                 a.executable
                     .file_name()
                     .is_some_and(|n| n.eq_ignore_ascii_case(&name))
@@ -102,8 +171,7 @@ impl ProcessMix {
                 if !handle.is_null() {
                     let proc = unsafe { OwnedHandle::from_raw_handle(handle) };
                     if let Some(path) = process_path(proc.as_raw_handle())
-                        && let Some(app) =
-                            self.apps.iter().find(|a| same_path(&a.executable, &path))
+                        && let Some(app) = apps.iter().find(|a| same_path(&a.executable, &path))
                     {
                         matches.push((pid, proc, app.volume));
                     }
@@ -124,7 +192,10 @@ impl ProcessMix {
                 continue;
             }
             roots.insert(pid);
-            if self.sources.contains_key(&pid) {
+            if let Some(source) = self.sources.get_mut(&pid)
+                && unsafe { WaitForSingleObject(source.process.as_raw_handle(), 0) } == WAIT_TIMEOUT
+            {
+                source.gain = f32::from(volume) / 100.;
                 continue;
             }
             if unsafe { WaitForSingleObject(process.as_raw_handle(), 0) } != WAIT_TIMEOUT {
@@ -159,7 +230,7 @@ impl ProcessMix {
     }
 
     pub fn mix(&mut self, start: u64, output: &mut [Stereo], level: u8) -> Result<()> {
-        if self.apps.is_empty() {
+        if self.apps.is_empty() && self.game_volume.is_none() {
             return Ok(());
         }
         if self.apartment.is_none() {

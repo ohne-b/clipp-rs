@@ -93,13 +93,13 @@ impl Detector {
         Some(exe.clone())
     }
 
-    pub fn status_game(&mut self, selector: Option<Selector>) -> Option<Game> {
+    pub fn status_game(&mut self, selector: Option<Selector>) -> Option<(PathBuf, Game)> {
         let selector = selector?;
         let exe = self.sample(selector);
         let current = self.game(exe.as_deref()).cloned();
         let Selector::Display(monitor) = selector else {
             self.display_game = None;
-            return current;
+            return exe.zip(current);
         };
         // Desktop clips follow what's visible. The status can also identify the game behind the dashboard.
         if self
@@ -109,15 +109,19 @@ impl Detector {
         {
             self.display_game = None;
         }
-        if let (Some(path), Some(game)) = (exe, current.as_ref())
+        if let (Some(path), Some(game)) = (exe.as_ref(), current.as_ref())
             && self
                 .display_game
                 .as_ref()
-                .is_none_or(|g| g.exe != path || g.game.name != game.name)
+                .is_none_or(|g| &g.exe != path || g.game.name != game.name)
         {
-            self.display_game = super::DisplayGame::observed(monitor, &path, game);
+            self.display_game = super::DisplayGame::observed(monitor, path, game);
         }
-        current.or_else(|| self.display_game.as_ref().map(|g| g.game.clone()))
+        exe.zip(current).or_else(|| {
+            self.display_game
+                .as_ref()
+                .map(|g| (g.exe.clone(), g.game.clone()))
+        })
     }
     pub fn game(&self, exe: Option<&Path>) -> Option<&Game> {
         self.cached(exe?)?.as_ref()

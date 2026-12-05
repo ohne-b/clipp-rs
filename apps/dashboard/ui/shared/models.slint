@@ -47,6 +47,12 @@ export global Store {
     in-out property <int> budget-index;
     in-out property <string> alternate-key;
     in-out property <int> alternate-index;
+    in property <[string]> playing-apps: ["Choose a running app"];
+    in-out property <bool> include-game-audio;
+    in-out property <float> game-volume: 100;
+    in property <string> storage-warning;
+    callback add-playing-app(int);
+    callback refresh-sources;
     in-out property <int> talk-index;
     in property <bool> testing-mic;
     in property <int> meter-level;

@@ -181,15 +181,20 @@ export component Settings inherits Rectangle {
             }
             if Store.settings-section == SettingsSection.storage: GroupLabel { text:"RECORDING LIBRARY"; }
             if Store.settings-section == SettingsSection.storage: SettingsGroup {
-                SettingRow { label:"Space used by saved media"; Text { text:Store.storage-usage;color:Theme.ink;vertical-alignment:center; } }
+                SettingRow { label:"Saved media"; Text { text:Store.storage-usage;color:Theme.ink;vertical-alignment:center; } }
                 SettingRow { label:"Library location"; HorizontalLayout {spacing:6px; Action {label:"Choose folder"; clicked=>{Store.choose-folder();}} Action {label:"Use default";quiet:true;clicked=>{Store.storage-folder="";}} } }
-                Text { text:Store.storage-folder == "" ? "Default library" : Store.storage-folder;
-                    color:Theme.soft;font-size:12px;wrap:word-wrap; }
-                Text { text:"Changing location opens a separate library on the next recorder start. Existing clips stay in their original folder.";color:Theme.soft;font-size:12px;wrap:word-wrap; }
+                VerticalLayout {
+                    padding-top: 9px; padding-bottom: 10px; spacing: 4px;
+                    Text { text: Store.storage-folder == "" ? "Default library" : Store.storage-folder; color: Theme.ink; font-size: 12px; wrap: word-wrap; }
+                    Text { text: "The new location opens after the recorder restarts. Existing clips stay in their current folder."; color: Theme.soft; font-size: 12px; wrap: word-wrap; }
+                }
                 SettingRow {label:"Recording storage limit";last:true; DropDown {model:["Unlimited","5 GiB","10 GiB","25 GiB","50 GiB","100 GiB","250 GiB","500 GiB"];current-index <=> Store.budget-index;} }
             }
+            if Store.settings-section == SettingsSection.storage && Store.storage-warning != "": Text {
+                text: Store.storage-warning; color: Theme.live; font-size:12px; wrap: word-wrap;
+            }
             if Store.settings-section == SettingsSection.storage && Store.budget-index > 0: Text {
-                text:"After a save, the recorder permanently removes the oldest recordings to meet this limit. Favorites and imports are protected.";
+                text:"After a save, the recorder permanently removes the oldest recordings to meet this limit. Favorites, imports and the new save are protected.";
                 color:Theme.ink;font-size:12px;wrap:word-wrap;
             }
             if root.audio && Store.has-preferences: GroupLabel {text:"MICROPHONE AND TRACKS";}
@@ -206,6 +211,18 @@ export component Settings inherits Rectangle {
             }
             if root.audio && Store.has-preferences && Store.system-options[Store.system-index] == "Specific applications": GroupLabel {text:"RECORDED APPLICATIONS";}
             if root.audio && Store.has-preferences && Store.system-options[Store.system-index] == "Specific applications": SettingsGroup {
+                SettingRow { label: "Include game audio"; control-width:40px;
+                    SettingSwitch { label:"Include game audio"; checked:Store.include-game-audio; clicked=>{Store.include-game-audio=!self.checked;} }
+                }
+                if Store.include-game-audio: SettingRow { label: "Game audio level"; RecordingLevel { label:"Game audio level"; value <=> Store.game-volume; } }
+                if Store.audio-apps.length < 8: SettingRow { label: "Apps playing sound";
+                    HorizontalLayout { spacing:6px;
+                        DropDown { model:Store.playing-apps; current-index:0; accessible-label:"Apps playing sound";
+                            selected=>{if self.current-index>0 {Store.add-playing-app(self.current-index - 1);self.current-index=0;}}
+                        }
+                        Action {label:"Refresh running apps";icon-only:true;quiet:true;symbol:@image-url("../../../../assets/icons/refresh.svg");clicked=>{Store.refresh-sources();}}
+                    }
+                }
                 for app[i] in Store.audio-apps: SettingRow {label:app.name;
                     HorizontalLayout {spacing:8px; RecordingLevel {label:app.name + " level"; value <=> app.volume;}
                         Action {label:"Remove " + app.name;icon-only:true;quiet:true;symbol:@image-url("../../../../assets/icons/x.svg");clicked=>{Store.remove-audio-app(i);}} }

@@ -77,6 +77,8 @@ pub(crate) fn populate(ui: &Dashboard, settings: &Settings, sources: &mut Source
                 .position(|v| *v == p.alternate_seconds)
                 .unwrap_or(1) as i32,
         );
+        store.set_include_game_audio(p.game_volume.is_some());
+        store.set_game_volume(f32::from(p.game_volume.unwrap_or(100)));
         store.set_talk_index(
             TALK.iter()
                 .position(|v| *v == p.talk_key)
@@ -164,6 +166,16 @@ pub(crate) fn update_sources(
         &settings.microphone,
     );
     let pending_mode = (ui.get_target_index() < 0).then(|| ui.global::<Store>().get_source_mode());
+    let names = std::iter::once(SharedString::from("Choose a running app"))
+        .chain(
+            sources
+                .audio_applications
+                .iter()
+                .map(|app| app.label.as_str().into()),
+        )
+        .collect::<Vec<_>>();
+    ui.global::<Store>()
+        .set_playing_apps(ModelRc::new(VecModel::from(names)));
     *current = sources;
     ui.set_capture_source(capture_source(&settings.target, &current.targets).into());
     populate_sources(ui, current, &target, &desktop, &mic);
@@ -198,6 +210,9 @@ pub(crate) fn read(ui: &Dashboard, mut settings: Settings, sources: &Sources) ->
         p.alternate_seconds = choice(&BUFFER, store.get_alternate_index(), p.alternate_seconds);
         p.talk_key = choice(&TALK, store.get_talk_index(), p.talk_key);
         p.separate_tracks = store.get_separate_tracks();
+        p.game_volume = store
+            .get_include_game_audio()
+            .then(|| store.get_game_volume().round() as u8);
         p.applications = store
             .get_audio_apps()
             .iter()
