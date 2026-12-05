@@ -67,7 +67,9 @@ impl Engine {
         let status = self.capture.status();
         let recording = status["recording"].as_bool().unwrap_or(false);
         let active = status["active"].as_bool().unwrap_or(false);
-        let restart = options_changed || old_capture != next || (next.replay_enabled && !active);
+        let restart = options_changed
+            || old_capture != next
+            || (next.replay_enabled && !active && next == self.settings);
         ensure!(
             !restart || !recording,
             "Stop the current session before changing capture settings"
@@ -101,11 +103,6 @@ impl Engine {
             }
             return Err(e);
         }
-        if next.target != self.settings.target
-            && let Some(window) = &selected_window
-        {
-            window.committed(&self.tray.windows);
-        }
         self.settings = next;
         self.selected_window = selected_window;
         self.last = "Capture settings saved".into();
@@ -127,7 +124,7 @@ impl Engine {
             Command::Sources => {
                 return Ok(serde_json::to_value(
                     self.capture
-                        .sources(&self.tray.windows, self.selected_window.as_deref()),
+                        .sources(&self.tray.windows, self.selected_window.as_deref())?,
                 )?);
             }
             Command::Configure { settings } => self.configure(settings)?,

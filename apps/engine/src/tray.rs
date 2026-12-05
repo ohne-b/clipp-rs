@@ -217,7 +217,7 @@ pub fn spawn(events: SyncSender<Event>) -> Result<Tray> {
                 let _ = ready.send(Err("Windows could not create the notification icon".into()));
                 return;
             }
-            let _watch = observed.watch_on_message_thread();
+            let _watch = observed.watch_on_message_thread(hwnd);
             let _ = ready.send(Ok(hwnd as isize));
             let explorer = RegisterWindowMessageW(wide("TaskbarCreated").as_ptr());
             let mut keys = Keys::default();

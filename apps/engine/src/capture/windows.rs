@@ -1,3 +1,4 @@
+use super::target::WindowId;
 use super::{Binding, Selector, WindowOffers};
 use anyhow::{Context, Result};
 use clipp_protocol::Choice;
@@ -46,29 +47,25 @@ fn monitors() -> Vec<Monitor> {
 
 unsafe extern "system" fn window_cb(window: HWND, data: LPARAM) -> i32 {
     if unsafe { IsWindowVisible(window) } != 0 {
-        let (offers, selected, result) =
-            unsafe { &mut *(data as *mut (&WindowOffers, Option<&Binding>, Vec<Choice>)) };
+        let (offers, selected, result) = unsafe {
+            &mut *(data as *mut (&WindowOffers, Option<&Binding>, Vec<(WindowId, String)>))
+        };
         let hwnd = window as usize as u32;
         let mut title = [0; 512];
-        let id = selected
-            .filter(|binding| binding.id.hwnd() == hwnd && binding.id.check().is_ok())
-            .map(|binding| binding.id)
-            .or_else(|| offers.offer(hwnd));
-        let Some(id) = id else {
-            return 1;
-        };
+        let selected = selected
+            .filter(|binding| binding.mark.id.hwnd() == hwnd)
+            .map(|binding| binding.mark)
+            .or_else(|| Binding::live_mark(hwnd));
+        let id = offers.offer(hwnd, selected);
         let n = unsafe { GetWindowTextW(window, title.as_mut_ptr(), title.len() as i32) };
         if n > 0 {
-            result.push(Choice {
-                id: format!("window:{}", id.0),
-                label: String::from_utf16_lossy(&title[..n as usize]),
-            });
+            result.push((id, String::from_utf16_lossy(&title[..n as usize])));
         }
     }
     1
 }
 
-pub(super) fn targets(offers: &WindowOffers, selected: Option<&Binding>) -> Vec<Choice> {
+pub(super) fn targets(offers: &WindowOffers, selected: Option<&Binding>) -> Result<Vec<Choice>> {
     let mut result: Vec<_> = monitors()
         .iter()
         .enumerate()
@@ -82,13 +79,30 @@ pub(super) fn targets(offers: &WindowOffers, selected: Option<&Binding>) -> Vec<
             ),
         })
         .collect();
-    let mut windows = (offers, selected, Vec::<Choice>::new());
-    unsafe {
-        EnumWindows(Some(window_cb), &mut windows as *mut _ as isize);
+    if !offers.watching() {
+        return Ok(result);
     }
-    windows.2.sort_by_key(|w| w.label.to_lowercase());
-    result.extend(windows.2);
-    result
+    offers.sync()?;
+    for pass in 0..2 {
+        let mut windows = (offers, selected, Vec::<(WindowId, String)>::new());
+        unsafe {
+            EnumWindows(Some(window_cb), &mut windows as *mut _ as isize);
+        }
+        offers.sync()?;
+        let count = windows.2.len();
+        windows.2.retain(|(id, _)| offers.contains(*id));
+        if pass == 0 && count != windows.2.len() {
+            // A window changed during enumeration. Read its replacement's title and offer together.
+            continue;
+        }
+        windows.2.sort_by_key(|(_, title)| title.to_lowercase());
+        result.extend(windows.2.into_iter().map(|(id, label)| Choice {
+            id: format!("window:{}", id.0),
+            label,
+        }));
+        break;
+    }
+    Ok(result)
 }
 
 pub(super) fn display(id: usize) -> Result<Selector> {

@@ -65,25 +65,23 @@ can discard it. It can start one keyframe interval before the requested time.
 Sessions pin the same stream until stopped. The exporter remuxes those segments
 to MP4 without re-encoding. An export intent and the completed segments survive
 a crash. On restart the engine can finish through the last complete segment.
-The tray listens for window destruction and invalidates the corresponding source
-list entry. On selection the engine waits for earlier destruction events before
-accepting the binding.
-Selecting a window binds its numeric source ID to a property on that window.
-The recording worker checks the property after the first WGC frame and before
+[Spool](../apps/engine/src/capture/spool.rs) · [Recovery](../apps/engine/src/capture/recovery.rs)
+
+The tray invalidates source-list entries when Windows destroys their windows.
+Before publishing the list or accepting a selection, the engine waits for earlier
+destruction events to arrive. Each new binding gets its own window property value.
+The recording worker checks that value after the first WGC frame and before
 encoding. If the window closes, selecting its replacement creates a new binding,
 even when Windows recycles the HWND in the same process. Restarting the engine
 also requires selecting the window again. Legacy clients may still configure
 a raw HWND and receive the bound numeric source ID in Status. Windows blocks
 property changes on higher-integrity windows, so those selections fail.
-[Spool](../apps/engine/src/capture/spool.rs) · [Recovery](../apps/engine/src/capture/recovery.rs)
 
 A screenshot uses a one-shot Windows Graphics Capture job with the same
-selected source. The capture job publishes a PNG at the source resolution and
-hands it to the library worker for indexing and thumbnail generation. The
-window job verifies its binding again before publishing the PNG for recovery.
-Startup discards frames that never passed that check. The
-recorder waits for an accepted screenshot job when quitting or installing an
-update.
+selected source. For window screenshots the job verifies its binding again before
+publishing the native-resolution PNG for indexing and thumbnail generation.
+Startup discards unverified frames. The recorder waits for an accepted screenshot
+job when quitting or installing an update.
 
 ## Library and settings
 
