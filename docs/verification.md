@@ -2,6 +2,17 @@
 
 ## Recording quality
 
+### Low-resolution recording
+
+On Windows, the dashboard saved both 640 × 360 and 854 × 480 at 24 FPS and
+3 Mbps. The settings file and recorder status matched after the save and
+after a recorder restart. Both configurations reached the software capture
+worker. The recorder captured a QA-owned color window through Windows
+Graphics Capture. FFprobe confirmed H.264 at the chosen dimensions and
+24 FPS in each replay and session MP4. The bitrate is the configured encoder
+target. The static window was used to check format and attribution.
+[Capture settings](../evidence/capture-workflows/capture-360p.png) · [Measured results](../evidence/capture-workflows/report.json)
+
 ### Cursor, audio mix and recording sounds
 
 On an inactive Windows desktop, the release dashboard saved system audio at
@@ -218,6 +229,21 @@ repeat the physical input checks. [Earlier physical test](../evidence/dashboard/
 ```powershell
 py -3 scripts/verify-shell.py --bin dist/clipp-rs --fixtures C:\fixtures\videos --out target/shell-results
 ```
+
+## Offline game recognition
+
+The private dashboard opened the native executable picker, suggested `Example
+Game` from the chosen fixture filename, and saved the custom registration.
+During live capture of a separate QA-owned window, the engine matched a custom
+registration that used different path casing and a parent component. Both saved
+replays and sessions carried `Arcade QA` in the Library and in MP4 metadata,
+with a PNG game icon in the Library.
+
+In a separate private-desktop test, the Library recovered two tagged fixture
+exports and one untagged legacy export. Choosing `Arcade QA` narrowed three
+items to one. Choosing **All games** restored all three. The automated engine
+tests also exercise legacy custom registrations and Steam launch metadata.
+[Custom game picker](../evidence/capture-workflows/add-custom-game.png) · [Library filter](../evidence/capture-workflows/library-game-filter.png) · [Measured results](../evidence/capture-workflows/report.json)
 
 ## Screenshot capture
 
