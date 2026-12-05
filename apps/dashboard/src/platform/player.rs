@@ -20,14 +20,17 @@ use windows::Win32::{
         MF_MEDIA_ENGINE_PLAYBACK_HWND, MF_VERSION, MFCreateAttributes, MFSTARTUP_FULL, MFShutdown,
         MFStartup,
     },
-    System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance},
+    System::{
+        Com::{CLSCTX_INPROC_SERVER, CoCreateInstance},
+        SystemServices::SS_BLACKRECT,
+    },
     UI::{
         Shell::UrlCreateFromPathW,
         WindowsAndMessaging::{
             CreateWindowExW, DestroyWindow, GWL_STYLE, GetWindowLongPtrW, HWND_TOP, RemovePropW,
-            SW_HIDE, SW_SHOWNA, SWP_NOACTIVATE, SWP_NOZORDER, SetPropW, SetWindowLongPtrW,
-            SetWindowPos, ShowWindow, WINDOW_EX_STYLE, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS,
-            WS_DISABLED,
+            SW_SHOWNA, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOREDRAW, SWP_NOSIZE,
+            SWP_NOZORDER, SetPropW, SetWindowLongPtrW, SetWindowPos, ShowWindow, WINDOW_EX_STYLE,
+            WINDOW_STYLE, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_DISABLED,
         },
     },
 };
@@ -254,7 +257,7 @@ impl Player {
                 w!("Static"),
                 w!("Clip playback"),
                 // Let the dashboard handle clicks on the picture while this child renders video.
-                WS_CHILD | WS_CLIPSIBLINGS | WS_DISABLED,
+                WS_CHILD | WS_CLIPSIBLINGS | WS_DISABLED | WINDOW_STYLE(SS_BLACKRECT.0),
                 0,
                 0,
                 1,
@@ -363,7 +366,21 @@ impl Player {
     pub fn hide(&self, ui: &Dashboard) {
         if self.visible {
             unsafe {
-                let _ = ShowWindow(self.surface.0, SW_HIDE);
+                // Slint repaints the exposed area. An intervening system erase can flash white.
+                let _ = SetWindowPos(
+                    self.surface.0,
+                    None,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_HIDEWINDOW
+                        | SWP_NOREDRAW
+                        | SWP_NOMOVE
+                        | SWP_NOSIZE
+                        | SWP_NOZORDER
+                        | SWP_NOACTIVATE,
+                );
             }
             repaint_exposed(ui, self.bounds);
         }

@@ -325,9 +325,6 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     on!(on_open_clip, |app, ui, id, fullscreen| {
         app.borrow_mut().open_card(&ui, id.as_str(), fullscreen);
     });
-    on!(on_close_player, |app, ui| {
-        app.borrow_mut().close_clip(&ui);
-    });
     on!(on_reconnect, |app, ui| {
         app.borrow().connect(&ui);
     });

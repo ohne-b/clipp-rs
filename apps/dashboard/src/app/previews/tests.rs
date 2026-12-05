@@ -78,7 +78,8 @@ fn hover_two_cards_and_leave() -> anyhow::Result<()> {
             3 if ui.get_playback_ready() && store.get_player_fullscreen() => {
                 assert!(app.borrow().preview.is_none());
                 store.invoke_toggle_fullscreen();
-                ui.invoke_close_player();
+                click(72., 24.);
+                assert!(!ui.get_player_open());
                 ui.window().dispatch_event(point(870.));
             }
             4 if store.get_preview_progress() > 0. && store.get_preview_id() != first_id => {
@@ -86,7 +87,12 @@ fn hover_two_cards_and_leave() -> anyhow::Result<()> {
                 ui.window().dispatch_event(WindowEvent::PointerExited);
             }
             5 if store.get_preview_id().is_empty() && app.borrow().preview.is_none() => {
-                result.set(store.get_preview_frame().size().width == 0);
+                assert_eq!(store.get_preview_frame().size().width, 0);
+                click(870., 245.);
+            }
+            6 if ui.get_playback_ready() && !store.get_player_fullscreen() => {
+                click(72., 24.);
+                result.set(!ui.get_player_open() && app.borrow().player.is_none());
                 ui.hide().unwrap();
             }
             _ => return,

@@ -159,6 +159,7 @@ can be restored to the Screenshots tab. [Screenshot library](images/screenshots.
 ## Playback
 
 The player shows the clip title, recording time and file size above the video.
+Use the Back arrow at the top left to return to the Library.
 Hover over the game icon beside the title to see the game's name.
 
 Click the picture or the play button to pause and resume.

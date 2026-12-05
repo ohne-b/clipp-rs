@@ -8,13 +8,24 @@ use windows::Win32::{
         CLSID_WICImagingFactory, GUID_WICPixelFormat32bppBGRA, IWICBitmap, IWICImagingFactory,
         WICBitmapCacheOnLoad,
     },
-    Media::MediaFoundation::MFVideoNormalizedRect,
     System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance},
 };
 use windows::core::Interface;
 
-const WIDTH: u32 = 480;
-const HEIGHT: u32 = 270;
+// Match the library poster's bounding box and retain the video's display aspect.
+fn preview_size(width: u32, height: u32, aspect_width: u32, aspect_height: u32) -> (u32, u32) {
+    let aspect = if aspect_width > 0 && aspect_height > 0 {
+        f64::from(aspect_width) / f64::from(aspect_height)
+    } else {
+        f64::from(width.max(1)) / f64::from(height.max(1))
+    };
+    let w = f64::from(width.clamp(1, 640));
+    let h = f64::from(height.clamp(1, 480));
+    (
+        w.min(h * aspect).round().max(1.) as u32,
+        h.min(w / aspect).round().max(1.) as u32,
+    )
+}
 
 #[derive(Clone, Copy)]
 pub struct PreviewPosition {
@@ -24,24 +35,14 @@ pub struct PreviewPosition {
 
 pub struct Preview {
     playback: MediaPlayback,
-    bitmap: IWICBitmap,
+    bitmap: Option<IWICBitmap>,
 }
 
 impl Preview {
     pub fn open(path: &Path, media: &mut Option<MediaFoundation>) -> Result<Self> {
-        let bitmap = unsafe {
-            let factory: IWICImagingFactory =
-                CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
-            factory.CreateBitmap(
-                WIDTH,
-                HEIGHT,
-                &GUID_WICPixelFormat32bppBGRA,
-                WICBitmapCacheOnLoad,
-            )?
-        };
         Ok(Self {
             playback: MediaPlayback::open(path, media, None, true)?,
-            bitmap,
+            bitmap: None,
         })
     }
 
@@ -63,34 +64,34 @@ impl Preview {
                 return Ok(None);
             }
             tick.ok()?;
-            let mut source = MFVideoNormalizedRect {
-                left: 0.,
-                top: 0.,
-                right: 1.,
-                bottom: 1.,
+            let bitmap = match &self.bitmap {
+                Some(bitmap) => bitmap,
+                None => {
+                    let (mut w, mut h, mut ax, mut ay) = (0, 0, 0, 0);
+                    engine.GetNativeVideoSize(Some(&mut w), Some(&mut h))?;
+                    engine.GetVideoAspectRatio(Some(&mut ax), Some(&mut ay))?;
+                    let (w, h) = preview_size(w, h, ax, ay);
+                    let factory: IWICImagingFactory =
+                        CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
+                    self.bitmap.insert(factory.CreateBitmap(
+                        w,
+                        h,
+                        &GUID_WICPixelFormat32bppBGRA,
+                        WICBitmapCacheOnLoad,
+                    )?)
+                }
             };
             let (mut width, mut height) = (0, 0);
-            engine.GetVideoAspectRatio(Some(&mut width), Some(&mut height))?;
-            if width > 0 && height > 0 {
-                let ratio = (width as f32 / height as f32) / (WIDTH as f32 / HEIGHT as f32);
-                if ratio > 1. {
-                    source.left = (1. - 1. / ratio) / 2.;
-                    source.right = 1. - source.left;
-                } else {
-                    source.top = (1. - ratio) / 2.;
-                    source.bottom = 1. - source.top;
-                }
-            }
+            bitmap.GetSize(&mut width, &mut height)?;
             let dest = RECT {
                 left: 0,
                 top: 0,
-                right: WIDTH as i32,
-                bottom: HEIGHT as i32,
+                right: width as i32,
+                bottom: height as i32,
             };
-            engine.TransferVideoFrame(&self.bitmap, Some(&source), &dest, None)?;
-            let mut frame = SharedPixelBuffer::<Rgba8Pixel>::new(WIDTH, HEIGHT);
-            self.bitmap
-                .CopyPixels(std::ptr::null(), WIDTH * 4, frame.make_mut_bytes())?;
+            engine.TransferVideoFrame(bitmap, None, &dest, None)?;
+            let mut frame = SharedPixelBuffer::<Rgba8Pixel>::new(width, height);
+            bitmap.CopyPixels(std::ptr::null(), width * 4, frame.make_mut_bytes())?;
             for pixel in frame.make_mut_slice() {
                 std::mem::swap(&mut pixel.r, &mut pixel.b);
                 pixel.a = 255;
@@ -108,5 +109,18 @@ impl Preview {
                 engine.HasAudio().as_bool(),
             )))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::preview_size;
+
+    #[test]
+    fn preview_keeps_poster_framing_inside_the_thumbnail_budget() {
+        assert_eq!(preview_size(3840, 2160, 16, 9), (640, 360));
+        assert_eq!(preview_size(1080, 1920, 9, 16), (270, 480));
+        assert_eq!(preview_size(320, 240, 0, 0), (320, 240));
+        assert_eq!(preview_size(720, 576, 16, 9), (640, 360));
     }
 }

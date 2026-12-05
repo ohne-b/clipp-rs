@@ -37,8 +37,8 @@ impl App {
     pub(super) fn stop_player(&mut self, ui: &Dashboard) {
         crate::platform::frame::leave_player_fullscreen(ui);
         self.selected = None;
-        self.clear_player(ui);
         ui.set_player_open(false);
+        self.clear_player(ui);
         let store = ui.global::<crate::Store>();
         store.set_selected_image(Default::default());
         store.set_selected_clip(Default::default());
