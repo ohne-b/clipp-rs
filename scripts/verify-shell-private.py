@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import struct
+import subprocess
 import tempfile
 import time
 import zlib
@@ -272,10 +273,25 @@ def test_caption(lab, desktop, hwnd, title, report, out):
         time.sleep(.25)
 
     notify_focus(hwnd)
-    inspect(desktop, hwnd, "Capture source")
-    quick = wait_names(desktop, hwnd, "Recorder settings", "Recording quality", "Recorder microphone")
+    def recorder_menu():
+        inspect(desktop, hwnd, "Capture source")
+        return wait_names(desktop, hwnd, "Recorder settings", "Recording quality", "Recorder microphone")
+
+    def bounds(rows, name, kind):
+        return next(row["bounds"] for row in rows if row["name"] == name and row["kind"].endswith(kind))
+
+    quick = recorder_menu()
     report["images"].append(capture(hwnd, out / "quick-recorder.png"))
-    click_bounds(hwnd, next(row["bounds"] for row in quick if row["name"] == "Recorder settings" and row["kind"].endswith(".Button")))
+    original = lab.cmd("status")["settings"]
+    assert original["microphone"] == "" and not original["replay_enabled"]
+    for label, device in (("Windows default", "default"), ("Off", "")):
+        click_bounds(hwnd, bounds(quick, "Recorder microphone", ".ComboBox"))
+        options = wait_names(desktop, hwnd, "Off", "Windows default")
+        click_bounds(hwnd, bounds(options, label, ".ListItem"))
+        wait(lambda: lab.cmd("status")["settings"] == dict(original, microphone=device))
+        quick = recorder_menu()
+    report["checks"].append("The quick microphone selector changes only the chosen input")
+    click_bounds(hwnd, bounds(quick, "Recorder settings", ".Button"))
     wait_names(desktop, hwnd, "Capture settings", "Capture target")
     posted_click(desktop, hwnd, "Go back")
     wait_names(desktop, hwnd, title, "Collapse library sidebar")
@@ -601,6 +617,13 @@ def test_shortcuts(lab, desktop, hwnd, report, function_key=13):
 def run(lab, desktop_name, report, out, fixtures):
     u.SetThreadDpiAwarenessContext(c.c_void_p(-4))
     lab.root.mkdir(parents=True)
+    media = lab.root / "media"
+    media.mkdir()
+    # A complete one-shot PNG awaiting indexing exercises the same startup recovery as a saved F7 frame.
+    encoder = lab.bin / "media/ffmpeg.exe"
+    subprocess.run([encoder, "-nostdin", "-v", "error", "-ss", "0.5", "-i", fixtures[0],
+                    "-frames:v", "1", "-threads", "1", "-c:v", "png", "-f", "image2", "-update", "1",
+                    media / "Screenshot-a.part"], check=True, creationflags=subprocess.CREATE_NO_WINDOW)
     # Windows hotkeys can also be held by the installed recorder.
     (lab.root / "settings.json").write_text(json.dumps({
         "save_hotkey": "Ctrl+Alt+F20", "session_hotkey": "Ctrl+Alt+F21",
@@ -673,6 +696,25 @@ def exercise(lab, launch_on, tray_receiver, report, out, fixtures):
         inspect(launch_on, hwnd, "All clips")
         wait_names(launch_on, hwnd, *titles)
         report["checks"].append("Sessions, Trash and return to All clips")
+
+        inspect(launch_on, hwnd, "Screenshots")
+        wait_names(launch_on, hwnd, "Take screenshot", "Search screenshots", "1 screenshot", "Screenshot")
+        report["images"].append(capture(hwnd, out / "screenshots.png"))
+        inspect(launch_on, hwnd, "Screenshot")
+        viewer = wait_names(launch_on, hwnd, "Actual size", "Export", "Move to trash")
+        assert not any(row["name"] in ("Play", "Mute") for row in viewer)
+        inspect(launch_on, hwnd, "Actual size")
+        wait_names(launch_on, hwnd, "Fit to window")
+        inspect(launch_on, hwnd, "Move to trash")
+        wait_names(launch_on, hwnd, "No screenshots yet")
+        inspect(launch_on, hwnd, "Trash")
+        wait_names(launch_on, hwnd, "Screenshot")
+        inspect(launch_on, hwnd, "Screenshot")
+        wait_names(launch_on, hwnd, "Restore screenshot")
+        inspect(launch_on, hwnd, "Restore screenshot")
+        inspect(launch_on, hwnd, "Screenshots")
+        wait_names(launch_on, hwnd, "Screenshot", "1 screenshot")
+        report["checks"].append("Screenshot recovery, dedicated tab, actual-size viewer, Trash and restore")
 
         inspect(launch_on, hwnd, "Settings")
         wait_names(launch_on, hwnd, "Capture settings", "Capture target", "System audio", "Microphone",
