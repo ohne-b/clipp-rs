@@ -10,7 +10,7 @@ use std::sync::{
 use windows::Win32::{
     Foundation::{HANDLE, HWND, RECT},
     Graphics::Gdi::{
-        CombineRgn, CreateRectRgn, CreateRectRgnIndirect, IntersectRect, RGN_DIFF, SetWindowRgn,
+        CombineRgn, CreateRectRgn, CreateRoundRectRgn, IntersectRect, RGN_DIFF, SetWindowRgn,
     },
     Media::MediaFoundation::{
         CLSID_MFMediaEngineClassFactory, IMFAttributes, IMFMediaEngineClassFactory,
@@ -61,8 +61,14 @@ impl IMFMediaEngineNotify_Impl for Notify_Impl {
 
 struct Surface(HWND);
 
+#[derive(Clone, Copy, PartialEq)]
+struct MenuCutout {
+    bounds: RECT,
+    diameter: i32,
+}
+
 impl Surface {
-    fn set_cutout(&self, width: i32, height: i32, cutout: Option<RECT>) -> Result<()> {
+    fn set_cutout(&self, width: i32, height: i32, cutout: Option<MenuCutout>) -> Result<()> {
         let Some(cutout) = cutout else {
             ensure!(
                 unsafe { SetWindowRgn(self.0, None, true) } != 0,
@@ -71,7 +77,17 @@ impl Surface {
             return Ok(());
         };
         let video = unsafe { Owned::new(CreateRectRgn(0, 0, width, height)) };
-        let menu = unsafe { Owned::new(CreateRectRgnIndirect(&cutout)) };
+        let r = cutout.bounds;
+        let menu = unsafe {
+            Owned::new(CreateRoundRectRgn(
+                r.left,
+                r.top,
+                r.right,
+                r.bottom,
+                cutout.diameter,
+                cutout.diameter,
+            ))
+        };
         ensure!(
             !video.is_invalid() && !menu.is_invalid(),
             "Create video clipping regions"
@@ -115,7 +131,9 @@ fn menu_cutout(
     let mut cutout = RECT::default();
     unsafe { IntersectRect(&mut cutout, &video, &menu) }
         .as_bool()
-        .then_some(cutout)
+        // GDI clips the subtraction to the video. Rounding the intersection here
+        // would create extra corners where a straight menu edge crosses the video.
+        .then_some(menu)
 }
 
 pub(crate) struct MediaFoundation;
@@ -138,7 +156,7 @@ pub struct Player {
     events: Arc<Events>,
     surface: Surface,
     bounds: [i32; 4],
-    cutout: Option<RECT>,
+    cutout: Option<MenuCutout>,
     aspect: Option<f64>,
     visible: bool,
     probe: Option<HWND>,
@@ -267,6 +285,10 @@ impl Player {
                 ],
                 scale,
             )
+            .map(|bounds| MenuCutout {
+                bounds,
+                diameter: (2.0 * ui.get_recorder_menu_radius() * scale).round() as i32,
+            })
         } else {
             None
         };
@@ -425,8 +447,8 @@ mod tests {
         assert_eq!(
             menu_cutout([80, 100, 200, 200], menu, scale),
             Some(RECT {
-                left: 0,
-                top: 0,
+                left: -7,
+                top: -37,
                 right: 144,
                 bottom: 39
             })
@@ -434,10 +456,10 @@ mod tests {
         assert_eq!(
             menu_cutout([80, 100, 110, 31], menu, scale),
             Some(RECT {
-                left: 0,
-                top: 0,
-                right: 110,
-                bottom: 31
+                left: -7,
+                top: -37,
+                right: 144,
+                bottom: 39
             })
         );
         assert_eq!(menu_cutout([224, 100, 200, 200], menu, scale), None);
