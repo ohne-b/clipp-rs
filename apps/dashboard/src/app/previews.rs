@@ -14,20 +14,20 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
             return;
         };
         let store = ui.global::<Store>();
-        if store.get_preview_id() != id {
-            store.invoke_hover_clip(id.clone(), true);
+        if store.get_preview_id() != id || !store.get_preview_has_audio() {
+            return;
         }
-        if store.get_preview_id() == id {
-            let muted = !store.get_preview_muted();
-            let mut state = owner.borrow_mut();
-            match state.preview.as_ref().map(|p| p.set_muted(muted)) {
-                Some(Err(e)) => super::message(&ui, format!("Could not change preview audio. {e}")),
-                _ => {
-                    state.audible_preview = (!muted).then_some(id);
-                    store.set_preview_muted(muted);
-                }
-            }
+        let muted = !store.get_preview_muted();
+        let mut state = owner.borrow_mut();
+        let Some(preview) = &state.preview else {
+            return;
+        };
+        if let Err(e) = preview.set_muted(muted) {
+            super::message(&ui, format!("Could not change preview audio. {e}"));
+            return;
         }
+        state.audible_preview = (!muted).then_some(id);
+        store.set_preview_muted(muted);
     });
     let weak = ui.as_weak();
     let app = Rc::downgrade(app);
