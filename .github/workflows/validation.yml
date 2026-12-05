@@ -62,14 +62,14 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           ./scripts/get-minisign.ps1
           node --test scripts/tests/release.test.mjs
-      - name: Build and verify the Windows payload
+      - name: Build the Windows payload
         if: github.event_name != 'pull_request'
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           rustup component add rust-docs
           cargo fetch --locked
           ./scripts/package-windows.ps1
-          ./scripts/test-installer.ps1 -ArtifactDirectory dist
+
       - name: Run Rust tests
         env:
           DASHBOARD_ONLY: ${{ steps.scope.outputs.dashboard_only }}

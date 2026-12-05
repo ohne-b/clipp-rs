@@ -64,7 +64,6 @@ To sign a locally built release from a **clean Git checkout**, use new staging a
 
 ```powershell
 .\scripts\package-windows.ps1 -Offline
-.\scripts\test-installer.ps1 -ArtifactDirectory dist
 .\scripts\test-deployment.ps1 -ArtifactDirectory dist
 $commit = git rev-parse HEAD
 $version = node scripts/release.mjs version

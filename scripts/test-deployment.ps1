@@ -7,6 +7,13 @@ $artifacts = (Get-Item -LiteralPath $ArtifactDirectory).FullName
 $hashes = Get-PayloadHashes (Join-Path $artifacts 'clipp-rs')
 $version = & node (Join-Path $PSScriptRoot 'release.mjs') version
 if ($LASTEXITCODE) { throw 'Could not read the workspace version.' }
+$reportDir = Join-Path $PSScriptRoot '../target/installer-ci'
+$report = Join-Path $reportDir 'report.json'
+if (Test-Path -LiteralPath $report) { Remove-Item -LiteralPath $report }
+$production = Join-Path $artifacts "clipp-rs-$version-windows-x64-setup.exe"
+$digest = (Get-FileHash -LiteralPath $production).Hash.ToLowerInvariant()
+& (Join-Path $PSScriptRoot 'test-installer.ps1') -ArtifactDirectory $artifacts
+
 $base = [version]($version.Split('-')[0])
 $newVersion = if ($base.Build -lt 65535) { "$($base.Major).$($base.Minor).$($base.Build + 1)" }
               elseif ($base.Minor -lt 65535) { "$($base.Major).$($base.Minor + 1).0" }
@@ -198,3 +205,7 @@ try {
         }
     } else { Write-Warning "Retained isolated fixture $slug for diagnosis." }
 }
+
+Assert ((Get-FileHash -LiteralPath $production).Hash -eq $digest) 'Setup changed during verification.'
+$null = New-Item -ItemType Directory -Force -Path $reportDir
+[IO.File]::WriteAllText($report, (@{ passed = $true; version = $version; setup_sha256 = $digest } | ConvertTo-Json))
