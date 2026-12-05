@@ -30,7 +30,7 @@ pub(crate) struct Media {
     count: Arc<AtomicU32>,
     pub(crate) used_bytes: Arc<AtomicU64>,
     pub(crate) budget_gib: Arc<AtomicU32>,
-    revision: Arc<AtomicU64>,
+    pub(crate) revision: Arc<AtomicU64>,
     rescan: Arc<AtomicBool>,
     thread: thread::JoinHandle<()>,
     events: SyncSender<Event>,
@@ -100,9 +100,6 @@ impl Media {
                         MediaJob::Command(Command::Export { id, path }) => library
                             .export(&id, &path)
                             .map(|_| "Original file exported".into()),
-                        MediaJob::Command(Command::Favorite { id, enabled }) => library
-                            .favorite(&id, enabled)
-                            .map(|_| "Favorites updated".to_owned()),
                         MediaJob::Command(Command::Trash { id }) => {
                             library.trash(&id).map(|_| "Moved to Trash".into())
                         }
@@ -236,7 +233,7 @@ impl Media {
     }
 }
 
-pub(crate) fn library_reader(reader: Library) -> Result<SyncSender<(Command, Reply)>> {
+pub(crate) fn library_reader(reader: Library, revision: Arc<AtomicU64>) -> Result<SyncSender<(Command, Reply)>> {
     let (tx, rx) = mpsc::sync_channel::<(Command, Reply)>(8);
     thread::Builder::new()
         .name("library queries".into())
@@ -247,6 +244,11 @@ pub(crate) fn library_reader(reader: Library) -> Result<SyncSender<(Command, Rep
                 }
                 let result = (|| -> Result<Value, String> {
                     match command {
+                        Command::Favorite { id, enabled } => {
+                            reader.favorite(&id, enabled)?;
+                            revision.fetch_add(1, Ordering::Release);
+                            return Ok(serde_json::json!({"accepted": true}));
+                        }
                         Command::Detail { id } => serde_json::to_value(reader.detail(&id)?),
                         Command::List {
                             trashed,

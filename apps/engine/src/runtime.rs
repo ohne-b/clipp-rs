@@ -222,7 +222,7 @@ pub(crate) fn run() -> Result<()> {
         },
         std::sync::atomic::Ordering::Release,
     );
-    let reader = Library::open_reader(library_root.clone()).map_err(anyhow::Error::msg)?;
+    let reader = Library::open_catalog(library_root.clone()).map_err(anyhow::Error::msg)?;
     let mut last = "Ready".to_string();
     // An HWND is valid only for the lifetime of a particular window.
     if settings.target.starts_with("window:") {
@@ -269,7 +269,7 @@ pub(crate) fn run() -> Result<()> {
         tray,
         last: storage_notice.unwrap_or(last),
     };
-    ipc::serve(reader, events)?;
+    ipc::serve(reader, engine.media.revision.clone(), events)?;
     loop {
         engine.collect();
         if let Err(e) = engine.find_game() {
