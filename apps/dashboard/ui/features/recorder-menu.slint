@@ -46,7 +46,7 @@ export component RecorderMenu inherits Rectangle {
                 }
                 VerticalLayout {
                     alignment: center; spacing: 3px; horizontal-stretch: 1;
-                    Text { text: Store.detected-game == "" ? "Waiting for a game" : Store.detected-game; color: Theme.ink; font-size: 14px; font-weight: 600; overflow: elide; }
+                    Text { text: !Store.supports-games ? "Capture source" : Store.detected-game == "" ? "Waiting for a game" : Store.detected-game; color: Theme.ink; font-size: 14px; font-weight: 600; overflow: elide; }
                     Text { text: root.source-name; color: Theme.soft; font-size: 12px; overflow: elide; }
                 }
                 if Store.supports-games: Rectangle {
