@@ -60,6 +60,7 @@ component Tile inherits Rectangle {
     changed hovered-clip => { Store.hover-clip(root.card.id, self.hovered-clip != ""); }
     private property <bool> previewing: Store.preview-id == root.card.id && root.card.id != "" && Store.preview-frame.width > 0;
 
+    mouse := TouchArea { mouse-cursor: pointer; clicked => { root.pointer-focus = true; focus.focus(); root.activate(); } }
     VerticalLayout {
         padding: 1px; spacing: 0px;
         Rectangle {
@@ -103,11 +104,22 @@ component Tile inherits Rectangle {
                 }
             }
         }
-        Rectangle {
-            height: 53px;
+        HorizontalLayout {
+            height: 53px; padding-left: 10px; padding-right: 12px; spacing: 7px;
+            if root.card.game != "" && Store.page != 5: Action {
+                y: (parent.height - self.height) / 2;
+                width: 32px; height: 32px; icon-size: 26px; icon-only: true; quiet: true;
+                label: root.card.game; hint: "Show clips from " + root.card.game;
+                symbol: root.card.game-icon.width > 0 ? root.card.game-icon : Store.fallback-game-icon;
+                preserve-icon-colors: true;
+                clicked => { Store.open-game(root.card.game); }
+            }
+            if Store.page == 5 && root.card.game != "": Image {
+                width: 32px; height: 32px; y: (parent.height - self.height) / 2; image-fit: contain;
+                source: root.card.game-icon.width > 0 ? root.card.game-icon : Store.fallback-game-icon;
+            }
             VerticalLayout {
-                padding-left: 12px;
-                padding-right: 12px;
+                horizontal-stretch: 1;
                 alignment: center;
                 spacing: 3px;
                 Text {
@@ -119,10 +131,9 @@ component Tile inherits Rectangle {
                 }
                 HorizontalLayout {
                     spacing: 5px;
-                    if root.card.game == "" || Store.page == 5: Text {
-                        text: root.card.subtitle; color: Theme.soft; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1;
+                    Text {
+                        text: root.card.subtitle; color: Theme.soft; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide;
                     }
-                    if root.card.game != "" && Store.page != 5: Rectangle { horizontal-stretch: 1; }
                     if Store.page != 5 && root.width >= 220px && root.card.file-size != "": Text {
                         text: root.card.file-size; color: Theme.soft; font-size: 11px; vertical-alignment: center;
                     }
@@ -140,18 +151,6 @@ component Tile inherits Rectangle {
     }
     Rectangle {
         border-radius: Theme.group-radius; border-width: 1px; border-color: root.border-color;
-    }
-    mouse := TouchArea { mouse-cursor: pointer; clicked => { root.pointer-focus = true; focus.focus(); root.activate(); } }
-    if Store.page == 5 && root.card.game != "": Rectangle {
-        x: parent.width - self.width - 9px; y: parent.height - 44px;
-        height:34px; width:34px; border-radius:7px; background:Theme.surface;
-        Image {width:26px;height:26px;image-fit:contain;source:root.card.game-icon.width > 0 ? root.card.game-icon : Store.fallback-game-icon;}
-    }
-    if Store.page != 5 && root.card.game != "": Action {
-        x: 8px; y: parent.height - 27px; height: 23px; width: min(parent.width - 80px, self.preferred-width);
-        inset: 4px; quiet: true; align-left: true; label: root.card.game; hint: "Show clips from " + root.card.game;
-        symbol: root.card.game-icon.width > 0 ? root.card.game-icon : Store.fallback-game-icon; preserve-icon-colors: true;
-        clicked => { Store.open-game(root.card.game); }
     }
     if Store.page != 5 && Store.page != 2: Action {
         x: parent.width - 34px; y: 6px; width: 28px; height: 28px; icon-only: true;
