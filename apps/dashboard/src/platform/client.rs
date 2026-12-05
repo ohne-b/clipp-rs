@@ -119,7 +119,9 @@ fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
                 if let Err(error) = status().and_then(|current| {
                     let mut settings = current.settings;
                     settings.microphone = id;
-                    request(&Command::Configure { settings })
+                    request(&Command::Configure {
+                        settings: Box::new(settings),
+                    })
                 }) {
                     send(Update::Message(error.to_string()));
                 }
@@ -130,7 +132,10 @@ fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
                         .and_then(|current| {
                             let mut settings = current.settings;
                             shortcuts.apply(&mut settings);
-                            request(&Command::Configure { settings }).map(|_| ())
+                            request(&Command::Configure {
+                                settings: Box::new(settings),
+                            })
+                            .map(|_| ())
                         })
                         .map_err(|error| error.to_string()),
                 );
@@ -232,6 +237,7 @@ fn status() -> Result<Status> {
         .settings
         .screenshot_hotkey
         .clone_from(&status.screenshot_hotkey);
+    status.settings.preferences = status.preferences.take();
     status.settings.recording_options = status.recording_options;
     Ok(status)
 }

@@ -159,7 +159,13 @@ impl Capture {
                         encoder,
                         first: 0,
                         closed: 0,
-                        retain: settings.replay_seconds,
+                        retain: settings.replay_seconds.max(
+                            settings
+                                .preferences
+                                .as_ref()
+                                .filter(|p| !p.alternate_key.is_empty())
+                                .map_or(0, |p| p.alternate_seconds),
+                        ),
                         disk_check: Instant::now(),
                         backend: "wgc",
                         last_frame: 0,
@@ -466,8 +472,7 @@ impl Capture {
         let mut status = self.status();
         status["game_detection"] = true.into();
         let selector = self.screenshot_selector(target).ok();
-        let exe = selector.and_then(|s| self.detector.sample(s));
-        if let Some(game) = self.detector.game(exe.as_deref()) {
+        if let Some(game) = self.detector.status_game(selector) {
             status["game"] = json!(game.name);
             status["game_icon"] = json!(game.icon);
         }

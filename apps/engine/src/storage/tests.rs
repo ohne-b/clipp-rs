@@ -36,7 +36,7 @@ fn game_filter_counts_before_paging_and_preserves_older_libraries() {
             .unwrap();
     }
     let page = lib
-        .browse(false, 1, 1, "replay", ("clip", "Game"), true, false)
+        .browse(false, 1, 1, "replay", ("clip", "Game"), (true, false))
         .unwrap();
     assert_eq!(page.total, 3);
     assert_eq!(page.clips[0].id, "Clip-a-b-1");
@@ -49,19 +49,19 @@ fn game_filter_counts_before_paging_and_preserves_older_libraries() {
     );
     lib.trash("Clip-a-b-1").unwrap();
     assert_eq!(
-        lib.browse(true, 0, 24, "", ("", "Game"), false, false)
+        lib.browse(true, 0, 24, "", ("", "Game"), (false, false))
             .unwrap()
             .total,
         1
     );
     assert_eq!(
-        lib.browse(false, 0, 24, "", ("", "Game"), false, false)
+        lib.browse(false, 0, 24, "", ("", "Game"), (false, false))
             .unwrap()
             .total,
         2
     );
     assert_eq!(
-        lib.browse(false, 0, 24, "", ("", ""), false, false)
+        lib.browse(false, 0, 24, "", ("", ""), (false, false))
             .unwrap()
             .total,
         132
@@ -102,21 +102,21 @@ fn pending_import_and_trash_survive_restart() {
     assert_eq!(recovered.duration_ms, 1000);
     assert_eq!(
         reader
-            .browse(false, 0, 24, "tEsT", ("", ""), true, false)
+            .browse(false, 0, 24, "tEsT", ("", ""), (true, false))
             .unwrap()
             .total,
         1
     );
     assert_eq!(
         reader
-            .browse(false, 0, 24, "", ("session", ""), false, false)
+            .browse(false, 0, 24, "", ("session", ""), (false, false))
             .unwrap()
             .total,
         0
     );
     assert_eq!(
         reader
-            .browse(false, 1, 24, "Test", ("import", ""), false, false)
+            .browse(false, 1, 24, "Test", ("import", ""), (false, false))
             .unwrap()
             .clips
             .len(),
@@ -261,4 +261,33 @@ fn video_import_export_thumbnail_and_recording_recovery() {
     );
     drop(lib);
     fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn storage_limit_removes_trash_first_and_protects_favorites_and_imports() {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = Library::open(dir.path().into(), PathBuf::new(), PathBuf::new()).unwrap();
+    let size = 1_i64 << 29;
+    for (i, (id, kind)) in [
+        ("Clip-a", "clip"),
+        ("Import-b", "import"),
+        ("Session-c", "session"),
+        ("Clip-d", "clip"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        lib.db.execute("INSERT INTO clips(id,title,filename,kind,duration_ms,created_ms,bytes,ready) VALUES(?1,?1,?1||'.mp4',?2,1000,?3,?4,1)",rusqlite::params![id,kind,i as i64,size]).unwrap();
+        fs::write(
+            dir.path().join("media").join(format!("{id}.mp4")),
+            b"fixture",
+        )
+        .unwrap();
+    }
+    lib.favorite("Clip-a", true).unwrap();
+    lib.trash("Clip-d").unwrap();
+    assert_eq!(lib.enforce_budget(0).unwrap(), 4 * size as u64);
+    assert_eq!(lib.enforce_budget(1).unwrap(), 2 * size as u64);
+    assert!(lib.detail("Clip-a").unwrap().favorite && lib.detail("Import-b").is_ok());
+    assert!(!lib.has_clip("Session-c").unwrap() && !lib.has_clip("Clip-d").unwrap());
 }

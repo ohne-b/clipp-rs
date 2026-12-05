@@ -39,6 +39,10 @@ pub(crate) fn executable(selector: &str) -> Option<PathBuf> {
         "hmonitor" => display_window(id)?,
         _ => return None,
     };
+    window_executable(window)
+}
+
+fn window_executable(window: HWND) -> Option<PathBuf> {
     unsafe {
         let mut pid = 0;
         if GetWindowThreadProcessId(window, &mut pid) == 0 {
@@ -48,11 +52,42 @@ pub(crate) fn executable(selector: &str) -> Option<PathBuf> {
         if process.is_null() {
             return None;
         }
-        let mut buf = vec![0; 32768];
-        let mut size = buf.len() as u32;
-        let ok = QueryFullProcessImageNameW(process, 0, buf.as_mut_ptr(), &mut size);
+        let result = process_path(process);
         CloseHandle(process);
-        (ok != 0).then(|| OsString::from_wide(&buf[..size as usize]).into())
+        result
+    }
+}
+
+pub(in crate::capture) fn process_path(
+    process: windows_sys::Win32::Foundation::HANDLE,
+) -> Option<PathBuf> {
+    let mut buf = vec![0; 32768];
+    let mut size = buf.len() as u32;
+    (unsafe { QueryFullProcessImageNameW(process, 0, buf.as_mut_ptr(), &mut size) } != 0)
+        .then(|| OsString::from_wide(&buf[..size as usize]).into())
+}
+
+struct DisplayGame {
+    monitor: usize,
+    hwnd: usize,
+    exe: PathBuf,
+    game: tracking::Game,
+}
+impl DisplayGame {
+    fn observed(monitor: usize, path: &Path, game: &tracking::Game) -> Option<Self> {
+        let window = display_window(monitor)?;
+        (window_executable(window).as_deref() == Some(path)).then(|| Self {
+            monitor,
+            hwnd: window as usize,
+            exe: path.into(),
+            game: game.clone(),
+        })
+    }
+    fn still_open(&self, monitor: usize) -> bool {
+        let hwnd = self.hwnd as HWND;
+        self.monitor == monitor
+            && unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL) } as usize == monitor
+            && window_executable(hwnd).as_deref() == Some(self.exe.as_path())
     }
 }
 
@@ -155,7 +190,7 @@ pub(crate) fn recognize(root: &Path, exe: &Path) -> Option<String> {
     Some(name.into())
 }
 
-fn same_path(a: &Path, b: &Path) -> bool {
+pub(super) fn same_path(a: &Path, b: &Path) -> bool {
     path_key(a) == path_key(b)
 }
 

@@ -54,6 +54,8 @@ pub struct Sources {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Status {
+    #[serde(default)]
+    pub preferences: Option<crate::Preferences>,
     pub pid: u32,
     pub settings: Settings,
     #[serde(default)]
@@ -149,7 +151,7 @@ pub enum Command {
         limit: u32,
     },
     Configure {
-        settings: Settings,
+        settings: Box<Settings>,
     },
     Save {
         seconds: u32,

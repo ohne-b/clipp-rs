@@ -89,7 +89,17 @@ impl Encoder {
                 &settings.height.to_string(),
                 &settings.fps.to_string(),
                 &settings.bitrate_kbps.to_string(),
-                if sound { "1" } else { "0" },
+                if !sound {
+                    "0"
+                } else if settings
+                    .preferences
+                    .as_ref()
+                    .is_some_and(|p| p.separate_tracks)
+                {
+                    "3"
+                } else {
+                    "1"
+                },
                 &wall_us.to_string(),
                 &settings
                     .recording_options

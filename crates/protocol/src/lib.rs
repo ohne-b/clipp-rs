@@ -1,3 +1,5 @@
+mod artwork;
+pub use artwork::{artwork_path, icon_path};
 pub mod media;
 mod model;
 mod pipe;
@@ -9,7 +11,9 @@ pub use model::{
     UpdateStatus,
 };
 pub use pipe::{current_user_sid, request, scope, serve};
-pub use settings::{DEFAULT_SCREENSHOT_HOTKEY, RecordingOptions, Settings};
+pub use settings::{
+    ApplicationAudio, DEFAULT_SCREENSHOT_HOTKEY, Preferences, RecordingOptions, Settings,
+};
 
 pub const MAX_FRAME: usize = 256 * 1024;
 pub const VERSION: u16 = 1;

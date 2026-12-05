@@ -44,8 +44,7 @@ impl Library {
         limit: u32,
         query: &str,
         (kind, game): (&str, &str),
-        oldest: bool,
-        largest: bool,
+        (oldest, largest): (bool, bool),
     ) -> Result<clipp_protocol::Page, String> {
         if !(1..=64).contains(&limit)
             || query.len() > 256
@@ -110,14 +109,14 @@ impl Library {
         if query.len() > 256 || !(1..=64).contains(&limit) {
             return Err("Invalid games query".into());
         }
-        let filter = "ready=1 AND trashed=0 AND game IS NOT NULL AND game!='' AND instr(lower(game), lower(?1))>0";
+        let filter = "ready=1 AND trashed=0 AND kind!='screenshot' AND game IS NOT NULL AND game!='' AND instr(lower(game), lower(?1))>0";
         let tx = checked(self.db.unchecked_transaction())?;
         let total = checked(tx.query_row(
             &format!("SELECT COUNT(DISTINCT game) FROM clips WHERE {filter}"),
             [query],
             |r| get_u64(r, 0),
         ))?;
-        let mut stmt = checked(tx.prepare(&format!("SELECT game, COUNT(*), (SELECT id FROM clips c WHERE c.game=clips.game AND c.ready=1 AND c.trashed=0 ORDER BY c.created_ms DESC, c.id DESC LIMIT 1) FROM clips WHERE {filter} GROUP BY game ORDER BY game COLLATE NOCASE,game LIMIT ?2 OFFSET ?3")))?;
+        let mut stmt = checked(tx.prepare(&format!("SELECT game, COUNT(*), (SELECT id FROM clips c WHERE c.game=clips.game AND c.ready=1 AND c.trashed=0 AND c.kind!='screenshot' ORDER BY c.created_ms DESC, c.id DESC LIMIT 1) FROM clips WHERE {filter} GROUP BY game ORDER BY game COLLATE NOCASE,game LIMIT ?2 OFFSET ?3")))?;
         let rows = checked(stmt.query_map(params![query, limit, offset], |r| {
             let name: String = r.get(0)?;
             let icon = crate::capture::games::icon_path(&self.root, &name);

@@ -103,6 +103,42 @@ impl Library {
         Ok(library)
     }
 
+    pub fn used_bytes(&self) -> Result<u64, String> {
+        checked(self.db.query_row(
+            "SELECT COALESCE(SUM(bytes),0) FROM clips WHERE ready=1",
+            [],
+            |r| r.get::<_, i64>(0),
+        ))
+        .map(|n| n.max(0) as u64)
+    }
+
+    pub fn enforce_budget(&self, gib: u32) -> Result<u64, String> {
+        let mut used = self.used_bytes()?;
+        while gib > 0 && used > u64::from(gib) * (1 << 30) {
+            let item: Option<(String, i64, i64)> = checked(
+                self.db
+                    .query_row(
+                        "SELECT id,bytes,trashed FROM clips
+                 WHERE ready=1 AND kind IN ('clip','session','screenshot')
+                   AND NOT EXISTS (SELECT 1 FROM favorites WHERE clip_id=clips.id)
+                 ORDER BY trashed DESC,created_ms,id LIMIT 1",
+                        [],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    )
+                    .optional(),
+            )?;
+            let Some((id, size, trashed)) = item else {
+                break;
+            };
+            if trashed == 0 {
+                self.trash(&id)?;
+            }
+            self.purge(&id)?;
+            used = used.saturating_sub(size.max(0) as u64);
+        }
+        Ok(used)
+    }
+
     pub fn favorite(&self, id: &str, enabled: bool) -> Result<(), String> {
         self.detail(id)?;
         let sql = if enabled {

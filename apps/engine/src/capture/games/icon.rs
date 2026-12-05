@@ -1,11 +1,4 @@
-use sha2::{Digest, Sha256};
-use std::{
-    fs, io,
-    mem::size_of,
-    os::windows::ffi::OsStrExt,
-    path::{Path, PathBuf},
-    ptr, slice,
-};
+use std::{fs, io, mem::size_of, os::windows::ffi::OsStrExt, path::Path, ptr, slice};
 use windows_sys::Win32::{
     Graphics::Gdi::{
         BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
@@ -16,23 +9,10 @@ use windows_sys::Win32::{
 
 const SIZE: i32 = 128;
 
-fn artwork_path(root: &Path, name: &str) -> PathBuf {
-    root.join("game-icons")
-        .join(format!("{:x}-128.png", Sha256::digest(name.as_bytes())))
-}
-
-pub(crate) fn icon_path(root: &Path, name: &str) -> PathBuf {
-    let artwork = artwork_path(root, name);
-    if artwork.is_file() {
-        return artwork;
-    }
-
-    root.join("game-icons")
-        .join(format!("{:x}.png", Sha256::digest(name.as_bytes())))
-}
+pub(crate) use clipp_protocol::icon_path;
 
 pub(super) fn cache(root: &Path, name: &str, exe: &Path) -> anyhow::Result<()> {
-    let target = artwork_path(root, name);
+    let target = clipp_protocol::artwork_path(root, name);
     if target.is_file() {
         return Ok(());
     }

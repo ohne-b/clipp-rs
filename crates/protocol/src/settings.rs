@@ -33,9 +33,29 @@ impl RecordingOptions {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Preferences {
+    pub library_folder: Option<std::path::PathBuf>,
+    pub budget_gib: u32,
+    pub alternate_key: String,
+    pub alternate_seconds: u32,
+    pub applications: Vec<ApplicationAudio>,
+    pub talk_key: u16,
+    pub separate_tracks: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApplicationAudio {
+    pub executable: std::path::PathBuf,
+    pub volume: u8,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preferences: Option<Preferences>,
     pub target: String,
     pub fps: u32,
     pub width: u32,
@@ -57,6 +77,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            preferences: None,
             target: "display:0".into(),
             fps: 60,
             width: 1920,
@@ -78,6 +99,43 @@ impl Default for Settings {
 impl Settings {
     pub fn validate(&self) -> anyhow::Result<()> {
         use anyhow::ensure;
+        if let Some(p) = &self.preferences {
+            let local = |path: &std::path::Path| {
+                path.is_absolute()
+                    && matches!(path.components().next(),Some(std::path::Component::Prefix(x)) if matches!(x.kind(),std::path::Prefix::Disk(_) | std::path::Prefix::VerbatimDisk(_)))
+                    && path.to_string_lossy().len() <= 1024
+                    && !path
+                        .components()
+                        .any(|c| c == std::path::Component::ParentDir)
+            };
+            ensure!(
+                p.library_folder.as_deref().is_none_or(local),
+                "Choose a local library folder"
+            );
+            ensure!(p.budget_gib <= 8192, "Storage limit exceeds 8192 GiB");
+            ensure!(
+                p.applications.len() <= 8 && matches!(p.talk_key, 0 | 0xA3 | 0xA5 | 0x04),
+                "Invalid audio settings"
+            );
+            let mut keys = std::collections::BTreeSet::new();
+            for a in &p.applications {
+                ensure!(
+                    local(&a.executable)
+                        && a.executable
+                            .extension()
+                            .is_some_and(|x| x.eq_ignore_ascii_case("exe"))
+                        && keys.insert(a.executable.to_string_lossy().to_lowercase())
+                        && a.volume <= 100,
+                    "Choose distinct local audio applications with levels from 0 to 100"
+                );
+            }
+            ensure!(
+                p.alternate_key.len() <= 64
+                    && p.alternate_seconds <= 300
+                    && (p.alternate_key.is_empty() || p.alternate_seconds > 0),
+                "Choose a valid second replay length"
+            );
+        }
         if let Some(options) = self.recording_options {
             ensure!(
                 options.system_volume <= 100 && options.mic_volume <= 100,
