@@ -94,20 +94,20 @@ class LocalMainTest(unittest.TestCase):
 
     def test_existing_watcher_keeps_ownership(self):
         scope = self.env["CLIPP_SCOPE"]
-        locks = (self.stage / "watch.lock", self.library.parent / f"{scope}.watch.lock")
-        for path in locks:
-            with self.subTest(path=path.name), dev.lease(path) as locked, \
-                    patch.object(dev, "ROOT", self.original), patch.object(dev, "SCOPE", scope), \
-                    patch.dict(os.environ, self.env), patch.object(dev, "watch") as watch:
-                self.assertTrue(locked)
-                with self.assertRaisesRegex(SystemExit, "already running"):
-                    dev.main()
-                watch.assert_not_called()
+        with dev.lease(self.library.parent / f"{scope}.watch.lock") as locked, \
+                patch.object(dev, "ROOT", self.original), patch.object(dev, "SCOPE", scope), \
+                patch.dict(os.environ, self.env), patch.object(dev, "watch") as watch:
+            self.assertTrue(locked)
+            with self.assertRaisesRegex(SystemExit, "already running"):
+                dev.main()
+            watch.assert_not_called()
 
     def test_local_merges_keep_the_recorder_and_failed_build_keeps_the_window(self):
         launches = []
+        requests = []
         engine_binary = None
         holder = None
+        exited = False
         recorder = self.library / "recorder-state"
         recorder.write_text("recording")
         original_popen = subprocess.Popen
@@ -126,6 +126,7 @@ class LocalMainTest(unittest.TestCase):
             if program.name != "clipp-dashboard.exe":
                 return original_popen(command, **kwargs)
             self.assertEqual(kwargs["env"]["CLIPP_SCOPE"], self.env["CLIPP_SCOPE"])
+            self.assertEqual(kwargs["env"]["CLIPP_DEV_WATCHER"], "1")
             with original_popen(command, env=kwargs["env"], stdout=subprocess.PIPE, text=True) as process:
                 version = process.communicate(timeout=10)[0].strip()
                 self.assertEqual(process.returncode, 0)
@@ -145,7 +146,18 @@ class LocalMainTest(unittest.TestCase):
             dashboard.closed = True
             return True
 
+        def restart(binary, pid, env, _reply):
+            self.assertEqual((binary, pid, env["CLIPP_SCOPE"]), (engine_binary, 17, self.env["CLIPP_SCOPE"]))
+            bundles = self.stage / "main"
+            staged = next(bundle for bundle in bundles.iterdir() if bundle != binary.parent)
+            self.assertTrue((staged / "clipp-dashboard.exe").is_file())
+            self.assertEqual((staged / "media/fixture.txt").read_text().strip(), "media-one")
+            state = recorder.read_text()
+            requests.append(state)
+            return state == "idle"
+
         def ticks():
+            nonlocal exited
             yield
             self.assertEqual([item[0] for item in launches], ["first"])
             self.git(self.original, "switch", "-f", "-c", "other-feature")
@@ -175,15 +187,23 @@ class LocalMainTest(unittest.TestCase):
             self.assertEqual(recorder.read_text(), "exporting")
             self.assertEqual(len(launches), 2)
             self.assertFalse(launches[1][1].closed)
-            # The user quits the tray only after the engine has finished exporting.
             recorder.write_text("idle")
-            unlock()
-            launches[1][1].closed = True
             yield
+            self.assertEqual(requests, ["recording", "exporting", "idle"])
+            self.assertFalse(launches[1][1].closed)
+            self.put(self.main, "apps/dashboard/src/main.rs", "compile_error!(\"newer commit\");\n")
+            self.commit(self.main, "main advances while recorder shuts down")
+            unlock()
+            yield
+            self.assertFalse(launches[1][1].closed)
+            exited = True
             yield
             self.assertEqual([item[0] for item in launches], ["first", "local-merge", "after-restart"])
             self.assertNotEqual(launches[1][2], launches[2][2])
             self.assertEqual(subprocess.check_output([engine_binary], text=True).strip(), "recorder-two")
+            self.assertTrue(launches[1][1].closed)
+            yield
+            self.assertFalse(launches[2][1].closed)
             launches[2][1].closed = True
             yield
 
@@ -192,10 +212,11 @@ class LocalMainTest(unittest.TestCase):
         with patch.object(dev.subprocess, "Popen", side_effect=launch), \
                 patch.object(dev.time, "sleep", side_effect=lambda _: next(steps)), \
                 patch.object(dev, "window", return_value=None), \
-                patch.object(dev, "engine_matches", side_effect=lambda path, _: path == engine_binary.parent), \
+                patch.object(dev, "running_engine", side_effect=lambda _: (engine_binary, 17)), \
                 patch.object(dev, "engine_ready", return_value=True), \
-                patch.object(dev, "close_dashboard", side_effect=close):
-            dev.watch(self.original, self.stage, self.library, self.env)
+                patch.object(dev, "close_dashboard", side_effect=close), \
+                patch.object(dev, "process_exited", side_effect=lambda _: exited), \
+                patch.object(dev, "request_restart", side_effect=restart):
             dev.watch(self.original, self.stage, self.library, self.env)
 
 

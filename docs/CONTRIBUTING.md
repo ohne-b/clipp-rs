@@ -27,11 +27,10 @@ For an existing launcher worktree, use
 `git -C target/dev-main-launcher switch --detach refs/heads/main` before launch.
 
 The recorder uses `%LOCALAPPDATA%\clipp-rs-tests\dev-dashboard`. Recorder,
-shared protocol, and media changes wait for a recorder restart. Finish the
-session and wait for saves to complete, then choose **Quit clipp-rs** from the
-development recorder's tray icon and rerun the launcher. The same library
-reopens and display replay refills. Select any window capture source again.
-Use the same handoff when switching from the previous launcher.
+shared protocol, and media changes build in the background. The watcher applies
+them automatically after the recorder finishes its session and pending work,
+then reopens the dashboard with the same settings and library. Display replay
+refills after the restart. Select any window capture source again.
 
 Build and launch the packaged release with PowerShell.
 
