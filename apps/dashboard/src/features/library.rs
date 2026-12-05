@@ -156,7 +156,8 @@ pub(crate) fn file_size(bytes: u64) -> String {
         1..1000 => format!("{bytes} B"),
         1000..1_000_000 => format!("{:.0} kB", bytes as f64 / 1000.),
         1_000_000..1_000_000_000 => format!("{:.1} MB", bytes as f64 / 1e6),
-        _ => format!("{:.1} GB", bytes as f64 / 1e9),
+        1_000_000_000..1_000_000_000_000 => format!("{:.1} GB", bytes as f64 / 1e9),
+        _ => format!("{:.1} TB", bytes as f64 / 1e12),
     }
 }
 
@@ -211,6 +212,7 @@ mod tests {
     fn presents_safe_export_file_name_and_clip_duration() {
         assert_eq!(file_size(54_900_000), "54.9 MB");
         assert_eq!(file_size(3_200_000_000), "3.2 GB");
+        assert_eq!(file_size(1_200_000_000_000), "1.2 TB");
         assert!(file_size(0).is_empty());
         assert_eq!(export_name("Test: 1/2", false), "clipp-rs - Test 12.mp4");
         assert_eq!(export_name("Screenshot", true), "clipp-rs - Screenshot.png");

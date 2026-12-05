@@ -55,21 +55,18 @@ impl App {
                 .unwrap_or_default()
                 .into(),
         );
-        let gib = |bytes: u64| bytes as f64 / (1u64 << 30) as f64;
+        let used = status.capture["library_bytes"].as_u64();
         let free = status.capture["available_bytes"].as_u64();
-        let bytes = status.capture["library_bytes"].as_u64().unwrap_or_default();
-        let used = if bytes == 0 {
-            "0 B".to_owned()
-        } else {
-            crate::features::library::file_size(bytes)
+        let size_label = |bytes: Option<u64>, suffix: &str| match bytes {
+            None => String::new(),
+            Some(0) => format!("0 B {suffix}"),
+            Some(n) => format!("{} {suffix}", crate::features::library::file_size(n)),
         };
-        store.set_storage_usage(
-            match free {
-                Some(f) => format!("{used} used · {:.1} GiB free", gib(f)),
-                None => format!("{used} used"),
-            }
-            .into(),
-        );
+        store.set_storage_used(size_label(used, "used").into());
+        store.set_storage_free(size_label(free, "free").into());
+        store.set_storage_fraction(used.zip(free).map_or(-1.0, |(used, free)| {
+            (used as f64 / (used as f64 + free as f64).max(1.0)) as f32
+        }));
         let warning = if status.capture["storage_disconnected"].as_bool() == Some(true) {
             "Recording folder disconnected. Reconnect it or choose another folder."
         } else if free.is_some_and(|n| n < 512 << 20) {

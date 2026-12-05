@@ -61,7 +61,10 @@ export global Store {
     in property <image> detected-game-icon;
     in property <bool> has-preferences;
     in-out property <string> storage-folder;
-    in property <string> storage-usage;
+    in property <string> storage-used;
+    in property <string> storage-free;
+    in property <float> storage-fraction: -1;
+    out property <string> storage-usage: storage-used + (storage-used != "" && storage-free != "" ? ", " : "") + storage-free;
     in-out property <int> budget-index;
     in-out property <int> alternate-index;
     in property <[string]> playing-apps: ["Choose a running app"];
