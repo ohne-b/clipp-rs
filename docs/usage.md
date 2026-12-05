@@ -119,9 +119,9 @@ recognized game. A replay uses the game shown for the longest time in the
 saved interval, including time spent outside games. Older untagged clips
 remain visible under **All games**.
 
-Use the gamepad and filmstrip above the clips to filter by game or type.
-Select a filter chip to remove it. Search by title at the right of the toolbar,
-next to the sort menu and result count. [Library with a game filter](images/library.png)
+Use the gamepad and filmstrip beside the sort menu to filter by game or type.
+Select a filter chip to remove it, or use the search field to find a clip by title.
+[Library with a game filter](images/library.png)
 
 Hover over a video card for a muted preview. Move away to stop it, or click
 the card to open the full player. The arrows return to earlier views, including playback.
