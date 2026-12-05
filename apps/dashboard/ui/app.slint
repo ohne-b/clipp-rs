@@ -54,7 +54,7 @@ export component Dashboard inherits Window {
     private property <length> player-inset: root.immersive ? 0px : Theme.edge;
     private property <length> bookmark-width: Store.bookmarks-open && mark-options.length > 0 ? clamp(root.width * 0.19, 186px, 250px) : 0px;
     out property <length> video-x: root.content-x + root.player-inset;
-    out property <length> video-y: root.content-y + (root.immersive ? 0px : 64px);
+    out property <length> video-y: root.content-y + (root.immersive ? 0px : root.section-height);
     out property <length> video-width: root.width - root.content-x - 2 * root.player-inset - root.bookmark-width;
     out property <length> video-height: max(1px, root.height - root.video-y - root.footer-height - (Store.selected-screenshot ? 0px : 68px) - (root.immersive ? 0px : 12px));
 
@@ -124,10 +124,6 @@ export component Dashboard inherits Window {
 
     // Player
     in property selected-trashed <=> Store.selected-trashed;
-    in property selected-title <=> Store.selected-title;
-    in property selected-subtitle <=> Store.selected-subtitle;
-    in property selected-thumbnail <=> Store.selected-thumbnail;
-    in property selected-has-thumbnail <=> Store.selected-has-thumbnail;
     in property playback-ready <=> Store.playback-ready;
     in property playback-error <=> Store.playback-error;
     in property playing <=> Store.playing;

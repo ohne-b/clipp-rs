@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- fix: Show the game icon, clip title, recording time and file size in one row above playback.
 - feat: Choose Desktop, Game or Window capture. Save automatic Game capture before launch and keep the selected game when switching apps.
 - feat: Give each game its own clip length, video and audio settings, and choose clips, automatic full sessions or recording off.
 - fix: Recognize games such as Rocket League when the store starts a separate launcher.

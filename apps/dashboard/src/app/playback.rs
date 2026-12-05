@@ -32,8 +32,9 @@ impl App {
         self.selected = None;
         self.clear_player(ui);
         ui.set_player_open(false);
-        ui.global::<crate::Store>()
-            .set_selected_image(Default::default());
+        let store = ui.global::<crate::Store>();
+        store.set_selected_image(Default::default());
+        store.set_selected_clip(Default::default());
     }
 
     fn clear_player(&mut self, ui: &Dashboard) {

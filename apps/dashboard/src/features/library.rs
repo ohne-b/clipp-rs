@@ -83,7 +83,10 @@ pub(crate) fn render_page(ui: &Dashboard, page: &Page, view: i32) {
 }
 
 pub(crate) fn render_details(ui: &Dashboard, clip: &Clip) {
-    let preview = card(clip);
+    let mut preview = card(clip);
+    if matches!(clip.kind.as_str(), "clip" | "replay") && clip.title == "Replay clip" {
+        preview.title = "Clip".into();
+    }
     let store = ui.global::<crate::Store>();
     let screenshot = clip.kind == "screenshot";
     let image = if screenshot {
@@ -91,29 +94,16 @@ pub(crate) fn render_details(ui: &Dashboard, clip: &Clip) {
     } else {
         None
     };
-    let kind = match clip.kind.as_str() {
-        "session" => "Session",
-        "clip" | "replay" => "Replay",
-        "screenshot" => "Screenshot",
-        _ => "Clip",
-    };
-    let mut subtitle = clip_subtitle(&clip.title, kind, local_time(clip.created_ms));
-    if let Some(game) = &clip.game {
-        subtitle = format!("{game} · {subtitle}");
-    }
-    if let Some(image) = &image {
-        let size = image.size();
-        subtitle = format!("{subtitle} · {} × {}", size.width, size.height);
-    }
-    if !preview.file_size.is_empty() {
-        subtitle = format!("{subtitle} · {}", preview.file_size);
-    }
     store.set_selected_screenshot(screenshot);
     store.set_selected_image(image.unwrap_or_default());
-    ui.set_selected_title(preview.title);
-    ui.set_selected_subtitle(subtitle.into());
-    ui.set_selected_thumbnail(preview.thumbnail);
-    ui.set_selected_has_thumbnail(preview.has_thumbnail);
+    store.set_selected_clip(preview);
+    store.set_selected_when(
+        local_time(clip.created_ms)
+            .as_ref()
+            .map(recorded_at)
+            .unwrap_or_default()
+            .into(),
+    );
     ui.set_selected_trashed(clip.trashed);
     let marks: Vec<SharedString> = clip
         .bookmarks_ms
@@ -172,22 +162,14 @@ pub(crate) fn file_size(bytes: u64) -> String {
     }
 }
 
-fn clip_subtitle(title: &str, kind: &str, local: Option<SYSTEMTIME>) -> String {
-    let Some(time) = local else {
-        return kind.to_owned();
-    };
-    let when = format!(
+fn recorded_at(time: &SYSTEMTIME) -> String {
+    format!(
         "{} {:02}:{:02}:{:02}",
-        date(&time),
+        date(time),
         time.wHour,
         time.wMinute,
         time.wSecond
-    );
-    if title.eq_ignore_ascii_case(kind) {
-        when
-    } else {
-        format!("{kind} · {when}")
-    }
+    )
 }
 
 pub(crate) fn export_name(title: &str, screenshot: bool) -> String {
@@ -215,7 +197,7 @@ mod tests {
 
     #[test]
     fn clip_dates_distinguish_recordings_with_the_same_title() {
-        let time = Some(SYSTEMTIME {
+        let time = SYSTEMTIME {
             wYear: 2026,
             wMonth: 12,
             wDay: 4,
@@ -223,16 +205,8 @@ mod tests {
             wMinute: 3,
             wSecond: 7,
             ..Default::default()
-        });
-        assert_eq!(
-            clip_subtitle("Session", "Session", time),
-            "2026-12-04 18:03:07"
-        );
-        assert_eq!(
-            clip_subtitle("Replay clip", "Replay", time),
-            "Replay · 2026-12-04 18:03:07"
-        );
-        assert_eq!(clip_subtitle("Game", "Clip", None), "Clip");
+        };
+        assert_eq!(recorded_at(&time), "2026-12-04 18:03:07");
     }
 
     #[test]
