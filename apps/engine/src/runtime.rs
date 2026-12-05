@@ -44,6 +44,7 @@ fn shared_capture_key(
 }
 
 struct Engine {
+    game_finder: crate::capture::GameFinder,
     selected_window: Option<std::sync::Arc<Binding>>,
     root: PathBuf,
     library_root: PathBuf,
@@ -55,6 +56,23 @@ struct Engine {
     updates: Updates,
 }
 impl Engine {
+    fn find_game(&mut self) -> Result<()> {
+        if self.settings.target != clipp_protocol::AUTO_GAME
+            || self.capture.active()
+            || self.selected_window.as_ref().is_some_and(|w| w.alive())
+        {
+            return Ok(());
+        }
+        self.selected_window = self
+            .game_finder
+            .find(&self.tray.windows, &self.library_root)?;
+        if self.selected_window.is_some() && self.settings.replay_enabled {
+            self.capture
+                .start(&self.settings, self.selected_window.as_deref())?;
+        }
+        Ok(())
+    }
+
     fn recording_sound(&self) {
         if self
             .settings
@@ -82,7 +100,8 @@ impl Engine {
             handoff.commit()
         })();
         if commit.is_err() && prior["active"] == true {
-            self.capture.start(&self.settings)?;
+            self.capture
+                .start(&self.settings, self.selected_window.as_deref())?;
             if prior["recording"] == true {
                 self.capture.start_session()?;
             }
@@ -203,12 +222,14 @@ pub(crate) fn run() -> Result<()> {
     }
     let mut capture = Capture::new(library_root.clone(), tools)?;
     if settings.replay_enabled
-        && let Err(e) = capture.start(&settings)
+        && settings.target != clipp_protocol::AUTO_GAME
+        && let Err(e) = capture.start(&settings, None)
     {
         last = format!("Capture error: {e}");
         tray.notify(&last);
     }
     let mut engine = Engine {
+        game_finder: Default::default(),
         selected_window: None,
         updates: Updates::new(&root, events.clone()),
         root,
@@ -222,9 +243,21 @@ pub(crate) fn run() -> Result<()> {
     ipc::serve(reader, events)?;
     loop {
         engine.collect();
+        if let Err(e) = engine.find_game() {
+            engine.note(format!("Game capture error: {e:#}"));
+        }
         let state = engine.capture.status();
-        let event = if state["active"] == true || state["jobs"].as_u64().unwrap_or(0) > 0 {
-            match rx.recv_timeout(Duration::from_millis(100)) {
+        let timeout = if state["active"] == true || state["jobs"].as_u64().unwrap_or(0) > 0 {
+            Some(Duration::from_millis(100))
+        } else if engine.settings.replay_enabled
+            && engine.settings.target == clipp_protocol::AUTO_GAME
+        {
+            Some(Duration::from_secs(2))
+        } else {
+            None
+        };
+        let event = if let Some(timeout) = timeout {
+            match rx.recv_timeout(timeout) {
                 Ok(e) => e,
                 Err(mpsc::RecvTimeoutError::Timeout) => continue,
                 Err(_) => break,

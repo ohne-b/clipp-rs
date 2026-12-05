@@ -20,7 +20,9 @@ impl Engine {
         // The v1 dashboard rejects unknown fields inside settings but accepts new status fields.
         let options = settings.recording_options.take().unwrap_or_default();
         let screenshot_hotkey = settings.screenshot_hotkey.take();
-        let mut capture = self.capture.status_for_target(&self.settings.target);
+        let mut capture = self
+            .capture
+            .status_for_target(&self.settings.target, self.selected_window.as_deref());
         capture["available_bytes"] = crate::capture::available_space(&self.library_root)
             .ok()
             .into();
@@ -113,11 +115,17 @@ impl Engine {
             !restart || !recording,
             "Stop the current session before changing capture settings"
         );
-        let selected_window = crate::capture::Binding::prepare(
-            &mut next.target,
-            self.selected_window.as_ref(),
-            &self.tray.windows,
-        )?;
+        let keep_auto =
+            next.target == clipp_protocol::AUTO_GAME && next.target == self.settings.target;
+        let selected_window = if keep_auto {
+            self.selected_window.clone().filter(|w| w.alive())
+        } else {
+            crate::capture::Binding::prepare(
+                &mut next.target,
+                self.selected_window.as_ref(),
+                &self.tray.windows,
+            )?
+        };
         self.tray.bind(&next)?;
         let apply = (|| -> Result<()> {
             if restart {
@@ -125,8 +133,10 @@ impl Engine {
                     self.capture.stop_input()?;
                     self.collect();
                 }
-                if next.replay_enabled {
-                    self.capture.start(&next)?;
+                if next.replay_enabled
+                    && (next.target != clipp_protocol::AUTO_GAME || selected_window.is_some())
+                {
+                    self.capture.start(&next, selected_window.as_deref())?;
                 }
             }
             store_settings(&self.root, &next)
@@ -137,7 +147,9 @@ impl Engine {
                 let _ = self.capture.stop_input();
                 self.collect();
                 if active && self.settings.replay_enabled {
-                    let _ = self.capture.start(&self.settings);
+                    let _ = self
+                        .capture
+                        .start(&self.settings, self.selected_window.as_deref());
                 }
             }
             return Err(e);
@@ -158,6 +170,9 @@ impl Engine {
         self.media
             .budget_gib
             .store(limit, std::sync::atomic::Ordering::Release);
+        if next.target != self.settings.target {
+            self.game_finder = Default::default();
+        }
         self.settings = next;
         self.selected_window = selected_window;
         self.last = "Capture settings saved".into();
@@ -185,6 +200,7 @@ impl Engine {
             Command::Configure { settings } => self.configure(*settings)?,
             Command::RegisterGame { path, name } => {
                 crate::capture::games::register(&self.library_root, &path, &name)?;
+                self.game_finder = Default::default();
                 return Ok(json!({"registered":true}));
             }
             Command::Save { seconds } => {
@@ -200,7 +216,10 @@ impl Engine {
                 self.last = "Session bookmarked".into();
             }
             Command::Screenshot => {
-                let selector = self.capture.screenshot_selector(&self.settings.target)?;
+                self.find_game()?;
+                let selector = self
+                    .capture
+                    .screenshot_selector(&self.settings.target, self.selected_window.as_deref())?;
                 self.media.screenshot(
                     &self.library_root,
                     selector,
@@ -209,9 +228,11 @@ impl Engine {
                 self.last = "Taking screenshot".into();
             }
             Command::StartSession => {
+                self.find_game()?;
                 let started = self.capture.status()["active"] != true;
                 if started {
-                    self.capture.start(&self.settings)?;
+                    self.capture
+                        .start(&self.settings, self.selected_window.as_deref())?;
                 }
                 if let Err(e) = self.capture.start_session() {
                     if started {

@@ -9,7 +9,7 @@ mod target;
 mod windows;
 mod worker;
 pub(crate) use target::Selector;
-pub(crate) use windows::available_space;
+pub(crate) use windows::{GameFinder, available_space};
 pub use worker::worker;
 pub(crate) use {offers::WindowOffers, target::Binding};
 pub(crate) const FREE_SPACE_RESERVE: u64 = 256 << 20;
@@ -96,8 +96,12 @@ impl Capture {
         })
     }
 
-    pub(crate) fn screenshot_selector(&self, target: &str) -> Result<Selector> {
-        screenshot::selector(self.run.as_ref().map(|run| run.selector), target)
+    pub(crate) fn screenshot_selector(
+        &self,
+        target: &str,
+        selected: Option<&Binding>,
+    ) -> Result<Selector> {
+        screenshot::selector(self.run.as_ref().map(|run| run.selector), target, selected)
     }
 
     pub fn new(root: PathBuf, tools: PathBuf) -> Result<Self> {
@@ -120,10 +124,14 @@ impl Capture {
         Ok(capture)
     }
 
-    pub fn start(&mut self, settings: &Settings) -> Result<()> {
+    pub fn active(&self) -> bool {
+        self.run.is_some()
+    }
+
+    pub fn start(&mut self, settings: &Settings, selected: Option<&Binding>) -> Result<()> {
         ensure!(self.run.is_none(), "Capture is already active");
         settings.validate()?;
-        let selector = Selector::resolve(&settings.target)?;
+        let selector = Selector::resolve(&settings.target, selected)?;
         ensure!(
             available_space(&self.spool)? > FREE_SPACE_RESERVE,
             "Capture needs at least 256 MiB free"
@@ -489,10 +497,10 @@ impl Capture {
         Ok(())
     }
 
-    pub fn status_for_target(&mut self, target: &str) -> Value {
+    pub fn status_for_target(&mut self, target: &str, selected: Option<&Binding>) -> Value {
         let mut status = self.status();
         status["game_detection"] = true.into();
-        let selector = self.screenshot_selector(target).ok();
+        let selector = self.screenshot_selector(target, selected).ok();
         if let Some((_, game)) = self.detector.status_game(selector) {
             status["game"] = json!(game.name);
             status["game_icon"] = json!(game.icon);

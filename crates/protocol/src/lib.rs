@@ -12,7 +12,7 @@ pub use model::{
 };
 pub use pipe::{current_user_sid, request, scope, serve};
 pub use settings::{
-    ApplicationAudio, DEFAULT_SCREENSHOT_HOTKEY, Preferences, RecordingOptions, Settings,
+    AUTO_GAME, ApplicationAudio, DEFAULT_SCREENSHOT_HOTKEY, Preferences, RecordingOptions, Settings,
 };
 
 pub const MAX_FRAME: usize = 256 * 1024;

@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+pub const AUTO_GAME: &str = "game:auto";
 pub const DEFAULT_SCREENSHOT_HOTKEY: &str = "F7";
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -168,10 +169,11 @@ impl Settings {
             ),
             "Unknown encoder"
         );
-        let valid_target = self.target.split_once(':').is_some_and(|(kind, id)| {
-            matches!(kind, "window" | "display") && id.parse::<u64>().is_ok()
-        });
-        ensure!(valid_target, "Choose a display or window");
+        let valid_target = self.target == AUTO_GAME
+            || self.target.split_once(':').is_some_and(|(kind, id)| {
+                matches!(kind, "window" | "display") && id.parse::<u64>().is_ok()
+            });
+        ensure!(valid_target, "Choose a display, game or window");
         for s in [
             &self.desktop_audio,
             &self.microphone,

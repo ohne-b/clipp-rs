@@ -30,7 +30,7 @@ fn property() -> Result<&'static str> {
     Ok(KEY.get_or_init(|| key))
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
 pub(crate) struct WindowId(pub u64);
 impl WindowId {
     pub(super) fn hwnd(self) -> u32 {
@@ -75,6 +75,10 @@ impl Drop for Binding {
 }
 
 impl Binding {
+    pub(crate) fn alive(&self) -> bool {
+        self.mark.check().is_ok()
+    }
+
     pub fn normalize(&self, target: &mut String) {
         let raw = target
             .strip_prefix("window:")
@@ -165,7 +169,13 @@ pub(crate) enum Selector {
 }
 
 impl Selector {
-    pub(super) fn resolve(target: &str) -> Result<Self> {
+    pub(super) fn resolve(target: &str, selected: Option<&Binding>) -> Result<Self> {
+        if target == clipp_protocol::AUTO_GAME {
+            let binding = selected.filter(|w| w.alive()).context(
+                "Waiting for a recognized game. Open a game or add it in Capture settings",
+            )?;
+            return Ok(Self::Window(binding.mark));
+        }
         if let Some(window) = target.strip_prefix("window:") {
             let id = WindowId(window.parse()?);
             let mark = Binding::live_mark(id.hwnd())
