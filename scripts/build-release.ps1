@@ -29,7 +29,7 @@ try {
     $media = Join-Path $dest 'media'
     New-Item -ItemType Directory -Force $dest,$media | Out-Null
     $runtimeFiles = (Import-PowerShellDataFile -LiteralPath (Join-Path $root 'tools/media-files.psd1')).Keys
-    $expected = @('clipp-engine.exe','clipp-dashboard.exe','README.md','SHA256SUMS','THIRD-PARTY-NOTICES.txt',
+    $expected = @('clipp-engine.exe','clipp-dashboard.exe','LICENSE','README.md','SHA256SUMS','THIRD-PARTY-NOTICES.txt',
         'media/clipp-media.dll','media/media-tools.md') + @($runtimeFiles | ForEach-Object { "media/$_" })
     foreach ($file in Get-ChildItem -LiteralPath $dest -Recurse -File -Force) {
         $relative = $file.FullName.Substring($dest.Length+1).Replace('\','/')
@@ -43,6 +43,7 @@ try {
         Copy-Item -LiteralPath (Join-Path $mediaSource $name) -Destination $media -Force
     }
     Copy-Item -LiteralPath (Join-Path $root 'packaging/windows/README.md') -Destination (Join-Path $dest 'README.md') -Force
+    Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination $dest -Force
     Copy-Item -LiteralPath (Join-Path $root 'docs/media-tools.md') -Destination $media -Force
     & (Join-Path $root 'scripts/notices.ps1') -Destination $dest
     $manifest = @(Get-ChildItem -LiteralPath $dest -File -Recurse | Where-Object Name -ne 'SHA256SUMS' | Sort-Object FullName | ForEach-Object {

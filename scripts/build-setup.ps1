@@ -54,7 +54,7 @@ try {
         $files.Add($name)
     }
     $files.Add('SHA256SUMS')
-    foreach ($name in 'clipp-engine.exe','clipp-dashboard.exe','media\clipp-media.dll','media\ffmpeg.exe','media\ffprobe.exe','THIRD-PARTY-NOTICES.txt') {
+    foreach ($name in 'clipp-engine.exe','clipp-dashboard.exe','media\clipp-media.dll','media\ffmpeg.exe','media\ffprobe.exe','LICENSE','THIRD-PARTY-NOTICES.txt') {
         if ($files -notcontains $name) { throw "The installer payload is missing $name." }
     }
 
