@@ -260,9 +260,29 @@ export component Library inherits Rectangle {
                 clicked => { root.navigate(2); }
             }
         }
+        storage := VerticalLayout {
+            visible: !Store.library-collapsed && Store.connected && Store.storage-usage != "";
+            x: 14px; width: parent.width - 2 * self.x;
+            y: parent.height - self.height - 14px; height: self.preferred-height; spacing: 6px;
+            if Store.storage-fraction >= 0: Rectangle {
+                height: 4px; background: Theme.hover; border-radius: 2px;
+                accessible-role: progress-indicator; accessible-label: "Library storage";
+                accessible-description: Store.storage-usage;
+                accessible-value: Store.storage-fraction * 100; accessible-value-maximum: 100;
+                Rectangle {
+                    x: 0px; width: Store.storage-fraction > 0 ? max(2px, parent.width * Store.storage-fraction) : 0px;
+                    height: parent.height; border-radius: 2px; background: Theme.accent;
+                }
+            }
+            HorizontalLayout {
+                alignment: space-between;
+                Text { text: Store.storage-used; color: Theme.ink; font-size: 11px; }
+                Text { text: Store.storage-free; color: Theme.soft; font-size: 11px; }
+            }
+        }
         Action {
             x: parent.width - self.width - (Store.library-collapsed ? 12px : 10px); width: 32px;
-            y: parent.height - self.height - 12px;
+            y: (storage.visible ? storage.y : parent.height) - self.height - 12px;
             label: Store.library-collapsed ? "Expand library sidebar" : "Collapse library sidebar";
             symbol: @image-url("../../../../assets/icons/layout-sidebar.svg");
             icon-only: true; quiet: true;
