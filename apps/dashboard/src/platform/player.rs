@@ -1,5 +1,5 @@
 use super::{hwnd, wide};
-use crate::{Dashboard, Store, features::library::timestamp};
+use crate::{Dashboard, features::library::timestamp};
 use anyhow::{Context, Result, ensure};
 use slint::ComponentHandle;
 use std::path::Path;
@@ -65,13 +65,13 @@ impl IMFMediaEngineNotify_Impl for Notify_Impl {
 struct Surface(HWND);
 
 #[derive(Clone, Copy, PartialEq)]
-struct MenuCutout {
+struct OverlayCutout {
     bounds: RECT,
     diameter: i32,
 }
 
 impl Surface {
-    fn set_cutout(&self, width: i32, height: i32, cutout: Option<MenuCutout>) -> Result<()> {
+    fn set_cutout(&self, width: i32, height: i32, cutout: Option<OverlayCutout>) -> Result<()> {
         let Some(cutout) = cutout else {
             ensure!(
                 unsafe { SetWindowRgn(self.0, None, true) } != 0,
@@ -81,7 +81,7 @@ impl Surface {
         };
         let video = unsafe { Owned::new(CreateRectRgn(0, 0, width, height)) };
         let r = cutout.bounds;
-        let menu = unsafe {
+        let overlay = unsafe {
             Owned::new(CreateRoundRectRgn(
                 r.left,
                 r.top,
@@ -92,12 +92,12 @@ impl Surface {
             ))
         };
         ensure!(
-            !video.is_invalid() && !menu.is_invalid(),
+            !video.is_invalid() && !overlay.is_invalid(),
             "Create video clipping regions"
         );
         ensure!(
-            unsafe { CombineRgn(Some(*video), Some(*video), Some(*menu), RGN_DIFF) }.0 != 0,
-            "Subtract the recorder menu from the video window"
+            unsafe { CombineRgn(Some(*video), Some(*video), Some(*overlay), RGN_DIFF) }.0 != 0,
+            "Subtract the controls from the video window"
         );
         ensure!(
             unsafe { SetWindowRgn(self.0, Some(*video), true) } != 0,
@@ -115,9 +115,9 @@ impl Drop for Surface {
     }
 }
 
-fn menu_cutout(
+fn overlay_cutout(
     [x, y, width, height]: [i32; 4],
-    [left, top, menu_width, menu_height]: [f32; 4],
+    [left, top, overlay_width, overlay_height]: [f32; 4],
     scale: f32,
 ) -> Option<RECT> {
     let video = RECT {
@@ -125,18 +125,18 @@ fn menu_cutout(
         bottom: height,
         ..RECT::default()
     };
-    let menu = RECT {
+    let overlay = RECT {
         left: (left * scale).floor() as i32 - x,
         top: (top * scale).floor() as i32 - y,
-        right: ((left + menu_width) * scale).ceil() as i32 - x,
-        bottom: ((top + menu_height) * scale).ceil() as i32 - y,
+        right: ((left + overlay_width) * scale).ceil() as i32 - x,
+        bottom: ((top + overlay_height) * scale).ceil() as i32 - y,
     };
     let mut cutout = RECT::default();
-    unsafe { IntersectRect(&mut cutout, &video, &menu) }
+    unsafe { IntersectRect(&mut cutout, &video, &overlay) }
         .as_bool()
         // GDI clips the subtraction to the video. Rounding the intersection here
-        // would create extra corners where a straight menu edge crosses the video.
-        .then_some(menu)
+        // would create extra corners where a straight overlay edge crosses the video.
+        .then_some(overlay)
 }
 
 pub(crate) struct MediaFoundation;
@@ -232,7 +232,7 @@ pub struct Player {
     start_progress: Option<f32>,
     surface: Surface,
     bounds: [i32; 4],
-    cutout: Option<MenuCutout>,
+    cutout: Option<OverlayCutout>,
     aspect: Option<f64>,
     visible: bool,
     probe: Option<HWND>,
@@ -333,21 +333,16 @@ impl Player {
             };
             self.bounds = bounds;
         }
-        let cutout = if ui.get_recorder_menu_open() && !ui.global::<Store>().get_player_fullscreen()
-        {
-            menu_cutout(
+        let overlay = ui.get_video_overlay();
+        let cutout = if overlay.width > 0. {
+            overlay_cutout(
                 bounds,
-                [
-                    ui.get_recorder_menu_x(),
-                    ui.get_recorder_menu_y(),
-                    ui.get_recorder_menu_width(),
-                    ui.get_recorder_menu_height(),
-                ],
+                [overlay.x, overlay.y, overlay.width, overlay.height],
                 scale,
             )
-            .map(|bounds| MenuCutout {
+            .map(|bounds| OverlayCutout {
                 bounds,
-                diameter: (2.0 * ui.get_recorder_menu_radius() * scale).round() as i32,
+                diameter: (2.0 * overlay.radius * scale).round() as i32,
             })
         } else {
             None
@@ -516,11 +511,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn recorder_menu_cutout_uses_video_local_pixels() {
+    fn recorder_overlay_cutout_uses_video_local_pixels() {
         let menu = [58.5, 50.5, 120.0, 60.0];
         let scale = 1.25;
         assert_eq!(
-            menu_cutout([80, 100, 200, 200], menu, scale),
+            overlay_cutout([80, 100, 200, 200], menu, scale),
             Some(RECT {
                 left: -7,
                 top: -37,
@@ -529,7 +524,7 @@ mod tests {
             })
         );
         assert_eq!(
-            menu_cutout([80, 100, 110, 31], menu, scale),
+            overlay_cutout([80, 100, 110, 31], menu, scale),
             Some(RECT {
                 left: -7,
                 top: -37,
@@ -537,6 +532,6 @@ mod tests {
                 bottom: 39
             })
         );
-        assert_eq!(menu_cutout([224, 100, 200, 200], menu, scale), None);
+        assert_eq!(overlay_cutout([224, 100, 200, 200], menu, scale), None);
     }
 }

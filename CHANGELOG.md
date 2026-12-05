@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- fix: Show playback controls over fullscreen video. Clicking a Library preview's speaker keeps the clip on the card, including while it loads or when it has no audio.
+
 - fix: Ease from clip thumbnails into hover playback with matching framing and consistent card controls. Return to the Library with the title-bar Back arrow.
 
 - feat: Browse larger Library cards, unmute a clip on hover and continue its preview in fullscreen.
