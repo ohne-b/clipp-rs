@@ -29,7 +29,7 @@ Open **Settings > Updates**. **Check for updates on launch** checks GitHub when 
 
 Choose **Download**, then **Install and restart** when you're ready. The recorder checks signatures on the release information and setup EXE. An update finishes an active recording before installing into the current folder. The recorder and dashboard reopen afterward. If Setup requests a Windows restart, restart Windows before opening clipp-rs.
 
-Run a newer setup to update offline. Choose **Quit clipp-rs** in the notification area first so the recorder can finish any active session. Setup remembers the install folder and shortcut choices. To move the app, run setup again and choose an empty folder.
+Run a newer setup to update offline. Choose **Quit** in the notification area first so the recorder can finish any active session. Setup remembers the install folder and shortcut choices. To move the app, run setup again and choose an empty folder.
 
 ## Uninstall
 
