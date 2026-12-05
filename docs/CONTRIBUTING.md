@@ -53,6 +53,7 @@ Use the release build for playback, recording and performance tests.
 cargo fmt --all -- --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
+py -3 -m unittest discover -s scripts/tests -p test_dev_dashboard.py
 py -3 scripts/verify-package.py dist/clipp-rs dist/clipp-rs-windows-x64.zip
 py -3 scripts/verify-installer.py --out target/installer-ci
 ```

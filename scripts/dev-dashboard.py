@@ -156,6 +156,8 @@ def watch(root, stage, library, env):
     observed = attempted = blocked = None
     while dashboard is None or dashboard.poll() is None:
         time.sleep(0.75)
+        if dashboard is not None and dashboard.poll() is not None:
+            break
         commit = main_commit(root)
         if not commit:
             if observed != "":
