@@ -21,6 +21,11 @@ and closes any open dashboard. With capture off and no exports pending, the
 controller blocks on its event receiver. During capture it checks the spool on
 incoming events or after 100 ms. [Runtime](../apps/engine/src/runtime.rs) · [Tray](../apps/engine/src/tray.rs)
 
+The local-main watcher stages a replacement before asking its scoped debug
+recorder to restart. The controller checks sessions and pending work on the
+same queue that admits them. The watcher waits for the library lock to clear
+before reopening the dashboard with the new recorder.
+
 ## Local commands
 
 One request occupies one byte-mode pipe connection. A four-byte little-endian

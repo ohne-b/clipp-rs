@@ -96,10 +96,6 @@ impl Library {
         })
     }
 
-    pub fn register_game(&self, path: &std::path::Path, name: &str) -> Result<(), String> {
-        checked(crate::capture::games::register(&self.root, path, name))
-    }
-
     pub fn trash(&self, id: &str) -> Result<(), String> {
         self.set_trashed(id, true)
     }

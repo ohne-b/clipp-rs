@@ -222,10 +222,6 @@ pub(crate) fn library_reader(reader: Library) -> Result<SyncSender<(Command, Rep
                         Command::GameNames { trashed, after } => {
                             serde_json::to_value(reader.game_names(trashed, &after)?)
                         }
-                        Command::RegisterGame { path, name } => {
-                            reader.register_game(&path, &name)?;
-                            return Ok(serde_json::json!({"registered":true}));
-                        }
                         Command::Browse {
                             trashed,
                             offset,

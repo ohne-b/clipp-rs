@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 import time
 import zipfile
 
-from qa.windows import NO_WINDOW, process_image, u, window
+from qa.windows import NO_WINDOW, process_exited, process_image, u, window, window_pid
 
 ROOT = Path(__file__).resolve().parents[1]
 SCOPE = "dev-dashboard"
@@ -46,7 +46,6 @@ def source_key(root, commit, paths):
 
 
 def stage_directory(root):
-    # All linked checkouts share the original watch.lock, including the old launcher.
     first = git(root, "worktree", "list", "--porcelain", "-z").stdout.split(b"\0", 1)[0]
     return Path(first.removeprefix(b"worktree ").decode("utf-8")).resolve() / "target/dev-dashboard"
 
@@ -65,11 +64,10 @@ def lease(path):
             yield True
 
 
-def engine_matches(bundle, scope):
+def running_engine(scope):
     hwnd = u.FindWindowW("ClippRS.Tray." + scope, None)
-    if not hwnd:
-        return False
-    return process_image(hwnd) == bundle / f"{ENGINE}.exe"
+    pid = window_pid(hwnd) if hwnd else 0
+    return (process_image(pid) if pid else None), pid
 
 
 def engine_ready(bundle, env):
@@ -78,6 +76,27 @@ def engine_ready(bundle, env):
         env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         creationflags=NO_WINDOW, timeout=12, check=False,
     ).returncode == 0
+
+
+def request_restart(executable, pid, env, reply):
+    reply.unlink(missing_ok=True)
+    command = json.dumps({"op": "dev_restart", "pid": pid})
+    try:
+        subprocess.run(
+            [executable, "--command", command, "--reply-file", reply],
+            env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=NO_WINDOW, timeout=12, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return process_exited(pid)
+    try:
+        response = json.loads(reply.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        # The old process can release its pipe before its acceptance reaches the client.
+        return process_exited(pid)
+    if "Err" in response:
+        return False
+    return response.get("Ok", {}).get("accepted") is True
 
 
 def cargo_build(source, target, packages):
@@ -148,87 +167,118 @@ def close_dashboard(dashboard, marker):
 
 def watch(root, stage, library, env):
     scope = env["CLIPP_SCOPE"]
+    env = dict(env, CLIPP_DEV_WATCHER="1")
     marker = "ClippRS.Dashboard." + scope
     engine_lock = library / "engine.lock"
     bundles = stage / "main"
     bundles.mkdir(exist_ok=True)
     dashboard = None
-    observed = attempted = blocked = None
-    while dashboard is None or dashboard.poll() is None:
-        time.sleep(0.75)
-        if dashboard is not None and dashboard.poll() is not None:
-            break
-        commit = main_commit(root)
-        if not commit:
-            if observed != "":
-                print("Waiting for local refs/heads/main.", flush=True)
-                observed = ""
-            continue
-        if commit != observed:
-            dashboard_key = source_key(root, commit, DASHBOARD_INPUTS)
-            engine_key = source_key(root, commit, RECORDER)
-            observed = commit
-        keys = (dashboard_key, engine_key)
-        if keys == attempted:
-            continue
-        bundle = bundles / engine_key
-        executable = bundle / f"{DASHBOARD}.exe"
-        with lease(engine_lock) as idle:
-            compatible = idle or engine_matches(bundle, scope)
-        if not compatible:
-            if blocked != keys:
-                print("Recorder update waiting. After recording and saves finish, use the "
-                      "development tray's Quit and relaunch the watcher. Replay refills on restart.",
-                      flush=True)
-                blocked = keys
-            continue
-        if dashboard is None and window(None, marker=marker):
-            continue
-        attempted = keys
-        print(f"Building the development app from local main {commit[:12]}…", flush=True)
-        with TemporaryDirectory(dir=stage) as directory:
-            candidate = Path(directory) / "bundle"
-            candidate.mkdir()
-            try:
-                if not prepare(root, commit, stage, candidate, bundle):
+    observed = attempted = staged = blocked = None
+    restarting = None
+    starting = None
+    with TemporaryDirectory(dir=stage) as pending:
+        replacement = Path(pending) / f"{DASHBOARD}.exe"
+        reply = Path(pending) / "restart-reply.json"
+        while True:
+            time.sleep(0.75)
+            closed = dashboard is not None and dashboard.poll() is not None
+            if closed and not restarting:
+                break
+            if restarting and not process_exited(restarting):
+                continue
+            if not restarting or observed is None or (starting is not None and starting.poll() is not None):
+                commit = main_commit(root)
+                if not commit:
+                    if observed != "":
+                        print("Waiting for local refs/heads/main.", flush=True)
+                        observed = ""
                     continue
-            except (OSError, RuntimeError, subprocess.CalledProcessError) as exc:
-                print(f"Build failed: {exc}", flush=True)
+                if commit != observed:
+                    dashboard_key = source_key(root, commit, DASHBOARD_INPUTS)
+                    engine_key = source_key(root, commit, RECORDER)
+                    observed = commit
+                keys = (dashboard_key, engine_key)
+                if keys != attempted:
+                    attempted = keys
+                    bundle = bundles / engine_key
+                    if stage_build(root, commit, stage, bundle, replacement):
+                        staged = keys
+                    if main_commit(root) != commit:
+                        attempted = None
+                        continue
+                if staged != keys and not restarting:
+                    continue
+            bundle = bundles / staged[1]
+            executable = bundle / f"{DASHBOARD}.exe"
+            if dashboard is None and window(None, marker=marker):
                 continue
-            if main_commit(root) != commit:
-                attempted = None
-                continue
-            if dashboard is not None and dashboard.poll() is not None:
+            if dashboard is not None and dashboard.poll() is not None and not restarting:
                 break
             with lease(engine_lock) as idle:
-                try:
-                    ready = idle or (engine_matches(bundle, scope) and engine_ready(bundle, env))
-                except (OSError, subprocess.TimeoutExpired):
-                    ready = False
-                if not ready:
-                    attempted = None
+                if not idle:
+                    engine, pid = running_engine(scope)
+                    if engine != bundle / f"{ENGINE}.exe":
+                        if blocked != staged:
+                            print("Recorder update staged. Waiting for the recorder to finish its work.",
+                                  flush=True)
+                            blocked = staged
+                        if engine and engine.name == f"{ENGINE}.exe" and engine.parent.parent == bundles:
+                            restarting = pid if request_restart(engine, pid, env, reply) else None
+                        continue
+                    try:
+                        if not engine_ready(bundle, env):
+                            continue
+                    except (OSError, subprocess.TimeoutExpired):
+                        continue
+            if idle:
+                if starting is None or starting.poll() is not None:
+                    try:
+                        starting = subprocess.Popen([bundle / f"{ENGINE}.exe", "--background"], env=env,
+                                                    creationflags=NO_WINDOW)
+                    except OSError as exc:
+                        observed = None
+                        print(f"Could not start the development recorder: {exc}", flush=True)
+                continue
+            starting = None
+            if dashboard is not None:
+                if dashboard.poll() is not None:
+                    break
+                if not close_dashboard(dashboard, marker):
+                    print("Could not close the development window. Close its open dialog.", flush=True)
                     continue
-                if dashboard is None and window(None, marker=marker):
-                    attempted = None
-                    continue
-                if dashboard is not None and not close_dashboard(dashboard, marker):
-                    print("Could not close the development window. Next main change will retry.",
-                          flush=True)
-                    continue
-                try:
-                    if bundle.is_dir():
-                        (candidate / executable.name).replace(executable)
-                    else:
-                        candidate.rename(bundle)
-                except OSError as exc:
-                    if dashboard is None or not executable.is_file():
-                        raise
-                    print(f"Could not replace the development window: {exc}", flush=True)
-            dashboard = subprocess.Popen([executable], env=env)
+                dashboard = None
+            try:
+                if replacement.is_file():
+                    replacement.replace(executable)
+                dashboard = subprocess.Popen([executable], env=env)
+            except OSError as exc:
+                print(f"Could not open the development window: {exc}", flush=True)
+                continue
             print(f"Development dashboard PID {dashboard.pid}. Watching local main.", flush=True)
+            restarting = None
+            staged = None
             for other in bundles.iterdir():
                 if other != bundle and other.resolve().parent == bundles.resolve():
                     shutil.rmtree(other, ignore_errors=True)
+
+
+def stage_build(root, commit, stage, bundle, replacement):
+    print(f"Building the development app from local main {commit[:12]}…", flush=True)
+    try:
+        with TemporaryDirectory(dir=stage) as directory:
+            candidate = Path(directory) / "bundle"
+            candidate.mkdir()
+            if not prepare(root, commit, stage, candidate, bundle):
+                return False
+            if bundle.is_dir():
+                (candidate / replacement.name).replace(replacement)
+            else:
+                replacement.unlink(missing_ok=True)
+                candidate.rename(bundle)
+    except (OSError, RuntimeError, subprocess.CalledProcessError) as exc:
+        print(f"Build failed: {exc}", flush=True)
+        return False
+    return True
 
 
 def main():
@@ -238,8 +288,8 @@ def main():
     libraries = Path(env["LOCALAPPDATA"]) / "clipp-rs-tests"
     library = libraries / SCOPE
     library.mkdir(parents=True, exist_ok=True)
-    with lease(libraries / f"{SCOPE}.watch.lock") as scoped, lease(stage / "watch.lock") as legacy:
-        if not scoped or not legacy:
+    with lease(libraries / f"{SCOPE}.watch.lock") as scoped:
+        if not scoped:
             raise SystemExit("The development dashboard watcher is already running.")
         watch(ROOT, stage, library, env)
 
