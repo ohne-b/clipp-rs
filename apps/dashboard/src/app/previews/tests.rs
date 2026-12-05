@@ -55,9 +55,7 @@ fn hover_two_cards_and_leave() -> anyhow::Result<()> {
                 ui.window().dispatch_event(point(310.));
             }
             1 if !store.get_preview_id().is_empty() => {
-                click(282., 349.);
-                assert!(!ui.get_player_open());
-                assert!(!store.get_preview_muted());
+                assert!(store.get_preview_muted());
             }
             2 if store.get_preview_progress() > 0. => {
                 first_id = store.get_preview_id();
@@ -78,10 +76,7 @@ fn hover_two_cards_and_leave() -> anyhow::Result<()> {
                 ui.window().dispatch_event(point(310.));
                 assert_eq!(store.get_preview_id(), first_id);
                 assert!(app.borrow().preview.is_some());
-                click(282., 349.);
-                assert!(!ui.get_player_open());
-                assert_eq!(store.get_preview_muted(), store.get_preview_has_audio());
-                assert!(app.borrow().requested_clip.is_none());
+                assert!(!store.get_preview_has_audio());
                 click(678., 349.);
             }
             4 if ui.get_playback_ready() && store.get_player_fullscreen() => {
@@ -93,17 +88,17 @@ fn hover_two_cards_and_leave() -> anyhow::Result<()> {
             }
             5 if store.get_preview_progress() > 0. && store.get_preview_id() != first_id => {
                 assert!(store.get_preview_muted());
-                let audio = store.get_preview_has_audio();
+                assert!(store.get_preview_has_audio());
                 click(742., 349.);
-                assert_eq!(store.get_preview_muted(), !audio);
-                assert_eq!(app.borrow().preview.as_ref().unwrap().muted(), !audio);
+                assert!(!store.get_preview_muted());
+                assert!(!app.borrow().preview.as_ref().unwrap().muted());
                 assert!(app.borrow().requested_clip.is_none());
                 assert!(!ui.get_player_open());
                 ui.window().dispatch_event(WindowEvent::PointerExited);
             }
             6 if store.get_preview_id().is_empty() && app.borrow().preview.is_none() => {
                 assert_eq!(store.get_preview_frame().size().width, 0);
-                click(870., 245.);
+                click(282., 349.);
             }
             7 if ui.get_playback_ready() && !store.get_player_fullscreen() => {
                 click(72., 24.);
