@@ -31,12 +31,11 @@ pub(crate) fn render_page(ui: &Dashboard, page: &Page, view: i32) {
         }
     }
     ui.set_rows(ModelRc::new(VecModel::from(rows).map(|(heading, row)| {
-        let tile = |clip: &Clip| card(clip, false);
         ClipRow {
             heading: heading.into(),
-            first: tile(&row[0]),
-            second: row.get(1).map(tile).unwrap_or_default(),
-            third: row.get(2).map(tile).unwrap_or_default(),
+            first: card(&row[0]),
+            second: row.get(1).map(card).unwrap_or_default(),
+            third: row.get(2).map(card).unwrap_or_default(),
         }
     })));
     if view == crate::app::GAMES {
@@ -94,7 +93,7 @@ pub(crate) fn render_page(ui: &Dashboard, page: &Page, view: i32) {
 }
 
 pub(crate) fn render_details(ui: &Dashboard, clip: &Clip) {
-    let preview = card(clip, true);
+    let preview = card(clip);
     let store = ui.global::<crate::Store>();
     let screenshot = clip.kind == "screenshot";
     let image = if screenshot {
@@ -102,19 +101,27 @@ pub(crate) fn render_details(ui: &Dashboard, clip: &Clip) {
     } else {
         None
     };
-    let mut subtitle = if let Some(image) = &image {
-        let size = image.size();
-        format!("{} · {} × {}", preview.subtitle, size.width, size.height).into()
-    } else {
-        preview.subtitle
+    let kind = match clip.kind.as_str() {
+        "session" => "Session",
+        "clip" | "replay" => "Replay",
+        "screenshot" => "Screenshot",
+        _ => "Clip",
     };
+    let mut subtitle = clip_subtitle(&clip.title, kind, local_time(clip.created_ms));
+    if let Some(game) = &clip.game {
+        subtitle = format!("{game} · {subtitle}");
+    }
+    if let Some(image) = &image {
+        let size = image.size();
+        subtitle = format!("{subtitle} · {} × {}", size.width, size.height);
+    }
     if !preview.file_size.is_empty() {
-        subtitle = format!("{subtitle} · {}", preview.file_size).into();
+        subtitle = format!("{subtitle} · {}", preview.file_size);
     }
     store.set_selected_screenshot(screenshot);
     store.set_selected_image(image.unwrap_or_default());
     ui.set_selected_title(preview.title);
-    ui.set_selected_subtitle(subtitle);
+    ui.set_selected_subtitle(subtitle.into());
     ui.set_selected_thumbnail(preview.thumbnail);
     ui.set_selected_has_thumbnail(preview.has_thumbnail);
     ui.set_selected_trashed(clip.trashed);
@@ -138,21 +145,11 @@ pub(crate) fn render_details(ui: &Dashboard, clip: &Clip) {
     ui.set_player_open(true);
 }
 
-fn card(clip: &Clip, include_date: bool) -> ClipCard {
+fn card(clip: &Clip) -> ClipCard {
     let image = clip
         .thumbnail
         .as_ref()
         .and_then(|path| Image::load_from_path(path).ok());
-    let kind = match clip.kind.as_str() {
-        "session" => "Session",
-        "clip" | "replay" => "Replay",
-        "screenshot" => "Screenshot",
-        _ => "Clip",
-    };
-    let mut subtitle = clip_subtitle(&clip.title, kind, local_time(clip.created_ms), include_date);
-    if include_date && let Some(game) = &clip.game {
-        subtitle = format!("{game} · {subtitle}");
-    }
     ClipCard {
         favorite: clip.favorite,
         game: clip.game.as_deref().unwrap_or_default().into(),
@@ -163,7 +160,7 @@ fn card(clip: &Clip, include_date: bool) -> ClipCard {
             .unwrap_or_default(),
         id: clip.id.as_str().into(),
         title: clip.title.as_str().into(),
-        subtitle: subtitle.into(),
+        subtitle: Default::default(),
         file_size: file_size(clip.bytes).into(),
         duration: if clip.kind == "screenshot" {
             SharedString::default()
@@ -185,16 +182,17 @@ pub(crate) fn file_size(bytes: u64) -> String {
     }
 }
 
-fn clip_subtitle(title: &str, kind: &str, local: Option<SYSTEMTIME>, include_date: bool) -> String {
+fn clip_subtitle(title: &str, kind: &str, local: Option<SYSTEMTIME>) -> String {
     let Some(time) = local else {
         return kind.to_owned();
     };
-    let clock = format!("{:02}:{:02}:{:02}", time.wHour, time.wMinute, time.wSecond);
-    let when = if include_date {
-        format!("{} {clock}", date(&time))
-    } else {
-        clock
-    };
+    let when = format!(
+        "{} {:02}:{:02}:{:02}",
+        date(&time),
+        time.wHour,
+        time.wMinute,
+        time.wSecond
+    );
     if title.eq_ignore_ascii_case(kind) {
         when
     } else {
@@ -237,14 +235,14 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(
-            clip_subtitle("Session", "Session", time, true),
+            clip_subtitle("Session", "Session", time),
             "2026-12-04 18:03:07"
         );
         assert_eq!(
-            clip_subtitle("Replay clip", "Replay", time, false),
-            "Replay · 18:03:07"
+            clip_subtitle("Replay clip", "Replay", time),
+            "Replay · 2026-12-04 18:03:07"
         );
-        assert_eq!(clip_subtitle("Game", "Clip", None, true), "Clip");
+        assert_eq!(clip_subtitle("Game", "Clip", None), "Clip");
     }
 
     #[test]

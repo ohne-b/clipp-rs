@@ -105,7 +105,7 @@ component Tile inherits Rectangle {
             }
         }
         HorizontalLayout {
-            height: 53px; padding-left: 10px; padding-right: 12px; spacing: 7px;
+            height: 44px; padding-left: 10px; padding-right: 12px; spacing: 7px;
             if root.card.game != "" && Store.page != 5: Action {
                 y: (parent.height - self.height) / 2;
                 width: 32px; height: 32px; icon-size: 26px; icon-only: true; quiet: true;
@@ -129,15 +129,12 @@ component Tile inherits Rectangle {
                     font-weight: 600;
                     overflow: elide;
                 }
-                HorizontalLayout {
-                    spacing: 5px;
-                    Text {
-                        text: root.card.subtitle; color: Theme.soft; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide;
-                    }
-                    if Store.page != 5 && root.width >= 220px && root.card.file-size != "": Text {
-                        text: root.card.file-size; color: Theme.soft; font-size: 11px; vertical-alignment: center;
-                    }
+                if Store.page == 5: Text {
+                    text: root.card.subtitle; color: Theme.soft; font-size: 12px; overflow: elide;
                 }
+            }
+            if Store.page != 5 && root.width >= 220px && root.card.file-size != "": Text {
+                text: root.card.file-size; color: Theme.soft; font-size: 11px; vertical-alignment: center;
             }
         }
     }
@@ -340,7 +337,7 @@ export component Library inherits Rectangle {
                     height: self.tile-height + self.header-height + 12px;
                     width: parent.width;
                     property <length> column: (self.width - 27px) / 3;
-                    property <length> tile-height: self.column * 9 / 16 + 53px;
+                    property <length> tile-height: self.column * 9 / 16 + 44px;
                     property <length> header-height: row.heading == "" ? 0px : 26px;
                     if row.heading != "": Text { x: 0px; y: 0px; height: 22px; text: row.heading; font-size: 12px; font-weight: 600; color: Theme.soft; vertical-alignment: center; }
                     Tile { x: 0px; y: parent.header-height; height: parent.tile-height; width: parent.column; card: row.first; opened(id) => { root.open-clip(id); } }
