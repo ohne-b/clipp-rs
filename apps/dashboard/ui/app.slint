@@ -7,7 +7,7 @@ import { SettingsSection, Store, UpdateAction } from "shared/models.slint";
 import { TitleBar } from "shell/titlebar.slint";
 import { Navigation, SectionHeader } from "shell/navigation.slint";
 import { Library } from "features/library.slint";
-import { Player } from "features/player.slint";
+import { Player, VideoOverlay } from "features/player.slint";
 import { Keybinds } from "features/keybinds.slint";
 import { Settings } from "features/settings.slint";
 import { RecorderMenu } from "features/recorder-menu.slint";
@@ -32,15 +32,15 @@ export component Dashboard inherits Window {
     // The Windows caption hit test and native player use these window coordinates.
     out property <length> caption-height: Theme.caption-height;
     in-out property <bool> recorder-menu-open;
-    changed recorder-menu-open => { if root.playback-ready { root.refresh-player(); } }
+    changed video-overlay => { if root.playback-ready { root.refresh-player(); } }
     callback refresh-player;
     changed page => { root.recorder-menu-open = false; }
     changed immersive => { root.recorder-menu-open = false; }
-    out property <length> recorder-menu-x: menu.x;
-    out property <length> recorder-menu-y: menu.y;
-    out property <length> recorder-menu-width: menu.width;
-    out property <length> recorder-menu-height: menu.height;
-    out property <length> recorder-menu-radius: menu.border-radius;
+    private property <VideoOverlay> fullscreen-overlay;
+    out property <VideoOverlay> video-overlay: root.immersive ? root.fullscreen-overlay : {
+        x: menu.x, y: menu.y, width: root.recorder-menu-open ? menu.width : 0px,
+        height: menu.height, radius: menu.border-radius
+    };
     out property <length> caption-button-width: Theme.caption-button-width;
     out property <length> caption-controls-x: titlebar.controls-x;
     out property <length> caption-controls-right: titlebar.controls-right;
@@ -51,13 +51,13 @@ export component Dashboard inherits Window {
     private property <length> content-y: root.immersive ? 0px : root.caption-height + 1px;
     private property <bool> shortcuts-page: page == 3 && !player-open && settings-section == SettingsSection.shortcuts;
     private property <length> section-height: 48px;
-    private property <length> footer-height: message == "" ? 0px : 35px;
+    private property <length> footer-height: root.immersive || message == "" ? 0px : 35px;
     private property <length> player-inset: root.immersive ? 0px : Theme.edge;
     private property <length> bookmark-width: Store.bookmarks-open && mark-options.length > 0 ? clamp(root.width * 0.19, 186px, 250px) : 0px;
     out property <length> video-x: root.content-x + root.player-inset;
     out property <length> video-y: root.content-y + (root.immersive ? 0px : root.section-height);
-    out property <length> video-width: root.width - root.content-x - 2 * root.player-inset - root.bookmark-width;
-    out property <length> video-height: max(1px, root.height - root.video-y - root.footer-height - (Store.selected-screenshot ? 0px : 68px) - (root.immersive ? 0px : 12px));
+    out property <length> video-width: root.immersive ? root.width : root.width - root.content-x - 2 * root.player-inset - root.bookmark-width;
+    out property <length> video-height: root.immersive ? root.height : max(1px, root.height - root.video-y - root.footer-height - (Store.selected-screenshot ? 0px : 68px) - 12px);
 
     // Window and recorder controls
     in property window-is-maximized <=> titlebar.window-is-maximized;
@@ -200,7 +200,7 @@ export component Dashboard inherits Window {
     Rectangle {
         x: root.immersive ? 0px : Theme.rail-width; y: root.immersive ? 0px : root.caption-height;
         width: root.width - self.x; height: root.height - self.y - root.footer-height;
-        background: Theme.line; border-top-left-radius: Theme.workspace-radius + 1px; clip: true;
+        background: Theme.line; border-top-left-radius: root.immersive ? 0px : Theme.workspace-radius + 1px; clip: true;
         Rectangle {
             x: root.immersive ? 0px : 1px; y: self.x; width: parent.width - self.x; height: parent.height - self.y;
             background: Theme.canvas; border-top-left-radius: root.immersive ? 0px : Theme.workspace-radius; clip: true;
@@ -222,6 +222,7 @@ export component Dashboard inherits Window {
                     save-settings => { root.save-settings(); }
                 }
                 if root.player-open: Player {
+                    overlay-changed(bounds) => { root.fullscreen-overlay = bounds; }
                     video-top: root.video-y - root.content-y;
                     inset: root.player-inset;
                     bookmark-width: root.bookmark-width;
@@ -253,7 +254,7 @@ export component Dashboard inherits Window {
         }
     }
 
-    if root.message != "": Rectangle {
+    if root.message != "" && !root.immersive: Rectangle {
         x: root.content-x; y: root.height - root.footer-height; width: root.width - self.x; height: root.footer-height;
         background: Theme.surface;
         Rectangle { x: 0px; y: 0px; height: 1px; background: Theme.line; }

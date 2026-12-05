@@ -14,12 +14,14 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
             return;
         };
         let store = ui.global::<Store>();
-        if store.get_preview_id() == id
-            && store.get_preview_has_audio()
-            && let Some(preview) = &owner.borrow().preview
-        {
+        if store.get_preview_id() == id {
             let muted = !store.get_preview_muted();
-            if preview.set_muted(muted).is_ok() {
+            if owner
+                .borrow()
+                .preview
+                .as_ref()
+                .is_none_or(|preview| preview.set_muted(muted).is_ok())
+            {
                 store.set_preview_muted(muted);
             }
         }
@@ -68,7 +70,8 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
                     return;
                 }
                 let mut state = owner.borrow_mut();
-                let Ok(decoder) = Preview::open(&path, &mut state.media) else {
+                let muted = ui.global::<Store>().get_preview_muted();
+                let Ok(decoder) = Preview::open(&path, &mut state.media, muted) else {
                     state.stop_preview(&ui);
                     return;
                 };

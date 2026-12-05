@@ -72,8 +72,8 @@ component SelectedGames inherits Rectangle {
 
 component CardButton inherits Action {
     width: 32px; height: 32px; icon-size: 18px; icon-only: true;
-    border-radius: Theme.radius; border-width: 1px;
-    border-color: self.focus-visible ? Theme.ink : #49494c;
+    border-radius: Theme.radius; border-width: self.focus-visible ? 1px : 0px;
+    border-color: Theme.ink;
     background: self.pressed ? #161619 : self.hovered || self.focus-visible ? #353539 : #202022;
     opacity: 1;
     icon-ink: self.enabled ? Theme.ink : #a1a1aa;
@@ -154,11 +154,13 @@ component Tile inherits Rectangle {
                 sound := CardButton {
                     x: root.control-inset; y: parent.height - self.height - root.control-inset;
                     visible: root.show-controls;
-                    enabled: root.previewing && Store.preview-has-audio;
+                    enabled: !root.previewing || Store.preview-has-audio;
                     label: root.previewing && !Store.preview-has-audio ? "No audio track"
                         : Store.preview-muted ? "Unmute preview" : "Mute preview";
-                    symbol: Store.preview-muted || !root.previewing ? @image-url("../../../../assets/icons/volume-off.svg") : @image-url("../../../../assets/icons/volume.svg");
+                    symbol: Store.preview-muted || !self.enabled ? @image-url("../../../../assets/icons/volume-off.svg") : @image-url("../../../../assets/icons/volume.svg");
                     clicked => { Store.toggle-preview-sound(root.card.id); }
+                    // A silent clip still owns this hit target; clicking it must not open the card.
+                    if !sound.enabled: TouchArea {}
                 }
                 expand := CardButton {
                     x: parent.width - self.width - root.control-inset; y: parent.height - self.height - root.control-inset;
