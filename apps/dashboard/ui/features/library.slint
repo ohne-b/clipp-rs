@@ -155,7 +155,8 @@ component Tile inherits Rectangle {
     if Store.page != 5 && Store.page != 2: Action {
         x: parent.width - 34px; y: 6px; width: 28px; height: 28px; icon-only: true;
         label: root.card.favorite ? "Remove from favorites" : "Add to favorites";
-        symbol: @image-url("../../../../assets/icons/star.svg"); icon-ink: root.card.favorite ? Theme.accent : Theme.ink;
+        symbol: root.card.favorite ? @image-url("../../../../assets/icons/star-filled.svg") : @image-url("../../../../assets/icons/star.svg");
+        icon-ink: root.card.favorite ? Theme.accent : Theme.ink;
         clicked => { Store.favorite-clip(root.card.id,!root.card.favorite); }
     }
     focus := FocusScope {
