@@ -31,13 +31,10 @@ export component SectionHeader inherits Rectangle {
         y: (parent.height - 32px) / 2; height: 32px;
         padding-left: Theme.edge; padding-right: Theme.edge; spacing: 8px;
         Text {
-            text: Store.page == 3 ? "Settings" : "Library";
+            text: "Settings";
             color: Theme.ink; font-size: 14px; font-weight: 600; vertical-alignment: center;
         }
         Rectangle { horizontal-stretch: 1; }
-        if Store.page != 3 && Store.library-ready: Text {
-            text: Store.clip-count; color: Theme.soft; font-size: 12px; vertical-alignment: center;
-        }
         if Store.page == 3 && Store.settings-section == SettingsSection.presets && Store.preset-path != "": HorizontalLayout {
             spacing: 8px;
             if Store.existing-preset: Action { label: "Remove preset"; quiet: true; enabled: Store.connected && !Store.preset-pending; clicked => { Store.submit-preset(true); } }

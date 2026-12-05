@@ -1,20 +1,15 @@
 import { ListView } from "std-widgets.slint";
 import { Theme } from "../shared/tokens.slint";
 import { Action, SearchField } from "../shared/controls.slint";
-import { DropDown, DropdownViewport } from "../shared/dropdown.slint";
+import { DropDown, DropdownViewport, MenuGlyph } from "../shared/dropdown.slint";
 import { ClipCard, Store } from "../shared/models.slint";
 
 component GameFilter inherits Action {
     callback changed-filter;
     property <string> query;
     property <[int]> matches:Store.matching-games(Store.game-options,root.query);
-    property <string> name: Store.game-index>0 ? Store.game-options[Store.game-index] : "";
-    property <image> game-image:Store.game-art(Store.library-path,root.name);
-    label: root.name == "" ? "Filter by game" : root.name;
-    selected: Store.game-index > 0;
-    max-text-width: 115px;
-    symbol:root.game-image.width > 0 ? root.game-image : Store.fallback-game-icon;
-    preserve-icon-colors:true;
+    label: "Filter by game"; icon-only: true; quiet: true; width: 40px;
+    MenuGlyph { symbol: Store.fallback-game-icon; active: Store.game-index > 0; expanded: popup.is-open; }
     clicked=>{root.query="";popup.show();}
     popup := PopupWindow {
         x: clamp(root.absolute-position.x, 4px, DropdownViewport.width - self.width - 4px) - root.absolute-position.x;
@@ -182,55 +177,71 @@ export component Library inherits Rectangle {
     callback open-clip(string);
     callback take-screenshot;
 
+    private property <bool> filter-kind: Store.page == 0 || Store.page == 1 || Store.page == 2;
+    private property <bool> filter-game: Store.page != 5 && (Store.game-options.length > 1 || Store.game-index > 0);
+    private property <[string]> kinds: Store.page == 1 ? ["All sessions", "No bookmarks"]
+        : Store.page == 2 && Store.has-screenshot-support ? ["All types", "Replays", "Sessions", "Screenshots"]
+        : ["All types", "Replays", "Sessions"];
+    private property <bool> kind-selected: root.filter-kind && Store.kind-index > 0;
+    private property <bool> game-selected: root.filter-game && Store.game-index > 0;
+    function reset-filters() {
+        Store.search = ""; Store.kind-index = 0; Store.game-index = 0;
+        root.browse-current();
+    }
+
     toolbar := Rectangle {
-        x: 0px; y: 0px; width: parent.width; height: 68px;
+        x: sidebar.width; y: 0px; width: parent.width - self.x; height: 44px;
         HorizontalLayout {
-            y: 18px; height: 32px;
-            padding-left: Theme.edge; padding-right: Theme.edge; spacing: 12px;
-            clip-search := SearchField {
-                value <=> Store.search;
-                hint: Store.page == 5 ? "Search games" : Store.page == 4 ? "Search screenshots" : "Search clips";
-                edited(query) => { root.search-changed(query); }
-                cleared => { root.browse-current(); }
+            y: (parent.height - self.height) / 2; height: 30px;
+            padding-left: Theme.edge; padding-right: Theme.edge; spacing: 4px;
+            if root.filter-kind || root.filter-game: Text {
+                text: "Filters"; color: Theme.soft; font-size: 12px; vertical-alignment: center;
             }
-            if Store.page == 1: DropDown {
-                width: 146px; height: 32px; model: ["All sessions","No bookmarks"]; current-index <=> Store.kind-index;
-                accessible-label: "Filter sessions"; selected => { root.browse-current(); }
-            }
-            if Store.page == 0 || Store.page == 2: DropDown {
-                width: 108px; height: 32px;
-                model: Store.page == 2 && Store.has-screenshot-support
-                    ? ["All types", "Replays", "Sessions", "Screenshots"] : ["All types", "Replays", "Sessions"];
-                current-index <=> Store.kind-index;
-                accessible-label: "Filter clip type"; selected => { root.browse-current(); }
-            }
-            if Store.page != 5 && (Store.game-options.length > 1 || Store.game-index > 0): GameFilter {
-                changed-filter => { root.browse-current(); }
-            }
-            if Store.game-index > 0: Action { label: "Clear game filter"; icon-only: true; quiet: true; symbol: @image-url("../../../../assets/icons/x.svg"); clicked => { Store.game-index=0; root.browse-current(); } }
-            if Store.page != 5: DropDown {
-                width: 130px; height: 32px;
-                model: ["Newest first", "Oldest first", "Largest first"];
-                current-index <=> Store.sort-index;
-                accessible-label: "Clip sort order";
+            if root.filter-game: GameFilter { changed-filter => { root.browse-current(); } }
+            if root.filter-kind: DropDown {
+                width: 40px; toolbar-icon: @image-url("../../../../assets/icons/movie.svg");
+                model: root.kinds; current-index <=> Store.kind-index;
+                accessible-label: Store.page == 1 ? "Filter sessions" : "Filter clip type";
                 selected => { root.browse-current(); }
             }
+            if (root.kind-selected && root.game-selected) || (Store.search != "" && (root.kind-selected || root.game-selected)): Action {
+                label: "Clear filters"; quiet: true; clicked => { root.reset-filters(); }
+            }
             if Store.page == 4: Action {
-                label: "Take screenshot";
+                label: "Take screenshot"; icon-only: true; quiet: true;
                 hint: Store.saved-shortcuts.screenshot == "" ? self.label : self.label + " (" + Store.saved-shortcuts.screenshot + ")";
                 symbol: @image-url("../../../../assets/icons/photo-video.svg");
                 enabled: Store.connected;
                 clicked => { root.take-screenshot(); }
             }
+            Rectangle { horizontal-stretch: 1; }
+            if Store.library-ready: Text { text: Store.clip-count; color: Theme.soft; font-size: 12px; vertical-alignment: center; }
+            if Store.page != 5: DropDown {
+                width: 40px; toolbar-icon: @image-url("../../../../assets/icons/sort.svg");
+                model: ["Newest first", "Oldest first", "Largest first"];
+                current-index <=> Store.sort-index; accessible-label: "Clip sort order";
+                selected => { root.browse-current(); }
+            }
+            clip-search := SearchField {
+                width: clamp(toolbar.width * 0.19, 122px, 176px); height: 28px; compact: true;
+                value <=> Store.search;
+                hint: Store.page == 5 ? "Search games" : Store.page == 4 ? "Search screenshots" : "Search clips";
+                edited(query) => { root.search-changed(query); }
+                cleared => { root.browse-current(); }
+            }
         }
-        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
     }
     sidebar := Rectangle {
-        x: 0px; y: toolbar.height; width: Store.library-collapsed ? 56px : Theme.sidebar-width;
-        height: parent.height - self.y; background: Theme.surface;
+        x: 0px; y: 0px; width: Store.library-collapsed ? 56px : Theme.sidebar-width;
+        height: parent.height; background: Theme.surface; border-top-left-radius: Theme.workspace-radius;
         Rectangle { x: parent.width - 1px; width: 1px; height: parent.height; background: Theme.line; }
+        if !Store.library-collapsed: Text {
+            x: Theme.edge; y: 0px; height: toolbar.height; text: "Library";
+            color: Theme.ink; font-size: 14px; font-weight: 600; vertical-alignment: center;
+        }
         VerticalLayout {
-            padding: Store.library-collapsed ? 8px : 12px; spacing: 4px; alignment: start;
+            y: toolbar.height; height: parent.height - self.y;
+            padding: Store.library-collapsed ? 8px : 12px; padding-top: 0px; spacing: 4px; alignment: start;
             for section[index] in ["All clips", "Sessions"]: Action {
                 height: 38px; horizontal-stretch: 1;
                 label: section; quiet: true; selected: Store.page == index;
@@ -262,7 +273,7 @@ export component Library inherits Rectangle {
         }
         Action {
             x: parent.width - self.width - (Store.library-collapsed ? 12px : 10px); width: 32px;
-            y: parent.height - self.height - 12px;
+            y: (toolbar.height - self.height) / 2;
             label: Store.library-collapsed ? "Expand library sidebar" : "Collapse library sidebar";
             symbol: @image-url("../../../../assets/icons/layout-sidebar.svg");
             icon-only: true; quiet: true;
@@ -274,14 +285,21 @@ export component Library inherits Rectangle {
         x: sidebar.width; y: toolbar.height; width: parent.width - self.x; height: parent.height - self.y;
         VerticalLayout {
             width: parent.width; height: parent.height;
-            padding-left: 20px; padding-right: 20px; padding-top: 16px; padding-bottom: 4px;
+            padding-left: Theme.edge; padding-right: Theme.edge; padding-top: 4px; padding-bottom: 4px;
             spacing: 8px;
 
-            if Store.page != 5 && Store.game-index > 0: HorizontalLayout {
-                height: 38px; spacing: 10px; alignment: start;
-                Image { width:32px; height:32px; image-fit:contain; source:Store.filtered-game-icon.width > 0 ? Store.filtered-game-icon : Store.fallback-game-icon; }
-                Text { text: Store.game-options[Store.game-index]; color:Theme.ink; font-size:19px; font-weight:600; vertical-alignment:center; }
-                Text { text: Store.clip-count; color:Theme.soft; font-size:12px; vertical-alignment:center; }
+            if root.game-selected || root.kind-selected: HorizontalLayout {
+                height: 28px; spacing: 6px; alignment: start;
+                if root.game-selected: Action {
+                    label: "Clear game filter"; display-text: Store.game-options[Store.game-index]; hint: "Remove game filter";
+                    symbol: Store.filtered-game-icon.width > 0 ? Store.filtered-game-icon : Store.fallback-game-icon;
+                    preserve-icon-colors: true; icon-size: 16px; height: 26px; suffix: "×"; max-text-width: 180px;
+                    clicked => { Store.game-index = 0; root.browse-current(); }
+                }
+                if root.kind-selected: Action {
+                    label: "Clear type filter"; display-text: root.kinds[Store.kind-index]; hint: "Remove type filter";
+                    height: 26px; suffix: "×"; clicked => { Store.kind-index = 0; root.browse-current(); }
+                }
             }
             if Store.rows.length == 0: Rectangle {
                 vertical-stretch: 1;
@@ -313,11 +331,8 @@ export component Library inherits Rectangle {
                         Action {
                             label: "Reset filters";
                             clicked => {
-                                Store.search = "";
-                                Store.kind-index = 0;
-                                Store.game-index = 0;
+                                root.reset-filters();
                                 clip-search.focus();
-                                root.browse-current();
                             }
                         }
                     }

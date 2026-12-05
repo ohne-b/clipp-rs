@@ -211,7 +211,7 @@ export component Dashboard inherits Window {
             background: Theme.canvas; border-top-left-radius: root.immersive ? 0px : Theme.workspace-radius; clip: true;
             VerticalLayout {
                 spacing: 0px;
-                if !root.shortcuts-page && !root.player-open: SectionHeader {
+                if root.page == 3 && !root.shortcuts-page && !root.player-open: SectionHeader {
                     height: root.section-height;
                     refresh-sources => { root.refresh-sources(); }
                     save-settings => { root.save-settings(); }

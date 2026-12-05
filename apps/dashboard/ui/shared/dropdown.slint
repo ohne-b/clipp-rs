@@ -6,8 +6,18 @@ export global DropdownViewport {
     in-out property <length> height;
 }
 
+export component MenuGlyph inherits HorizontalLayout {
+    in property <image> symbol;
+    in property <bool> active;
+    in property <bool> expanded;
+    alignment: center; spacing: 3px;
+    Image { width: 17px; height: 17px; source: root.symbol; colorize: root.active ? Theme.accent : Theme.ink; }
+    Image { width: 10px; height: 10px; source: @image-url("../../../../assets/icons/chevron-down.svg"); colorize: Theme.soft; transform-rotation: root.expanded ? 180deg : 0deg; }
+}
+
 export component DropDown inherits Rectangle {
     in property <[string]> model;
+    in property <image> toolbar-icon;
     in-out property <int> current-index;
     in property <length> menu-top: 4px;
     in property <length> menu-bottom: DropdownViewport.height - 4px;
@@ -25,11 +35,11 @@ export component DropDown inherits Rectangle {
     private property <length> viewport-height: DropdownViewport.height;
 
     height: 32px; min-width: 0px; preferred-width: 150px; vertical-stretch: 0;
-    border-width: 1px;
+    border-width: root.toolbar-icon.width > 0 ? 0px : 1px;
     border-radius: Theme.radius;
     border-color: Theme.line;
     background: keys.has-focus && !root.pointer-focus ? Theme.focus-fill
-        : mouse.has-hover || popup.is-open ? Theme.hover : Theme.field;
+        : mouse.has-hover || popup.is-open ? Theme.hover : root.toolbar-icon.width > 0 ? transparent : Theme.field;
     opacity: root.enabled ? 1 : 0.4;
     accessible-role: combobox;
     accessible-enabled: root.enabled;
@@ -57,7 +67,10 @@ export component DropDown inherits Rectangle {
         }
     }
 
-    HorizontalLayout {
+    if root.toolbar-icon.width > 0: MenuGlyph {
+        symbol: root.toolbar-icon; active: root.current-index > 0; expanded: popup.is-open;
+    }
+    if root.toolbar-icon.width == 0: HorizontalLayout {
         padding-left: 10px; padding-right: 10px; spacing: 8px;
         Text {
             text: root.value; color: Theme.ink; font-size: 12px;
@@ -80,6 +93,7 @@ export component DropDown inherits Rectangle {
         enabled: root.enabled; mouse-cursor: pointer;
         clicked => { root.pointer-focus = true; root.open(); }
     }
+    if root.toolbar-icon.width > 0: Tooltip { text: @markdown("\{root.accessible-label} · \{root.value}"); }
     keys := FocusScope {
         enabled: root.enabled; focus-on-click: false;
         changed has-focus => { if !self.has-focus && !popup.is-open { root.pointer-focus = false; } }
