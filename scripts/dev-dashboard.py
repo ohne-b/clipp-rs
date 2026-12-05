@@ -87,18 +87,16 @@ def request_restart(executable, pid, env, reply):
             env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             creationflags=NO_WINDOW, timeout=12, check=False,
         )
-    except OSError:
-        return False
-    except subprocess.TimeoutExpired:
-        return True
+    except (OSError, subprocess.TimeoutExpired):
+        return process_exited(pid)
     try:
         response = json.loads(reply.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         # The old process can release its pipe before its acceptance reaches the client.
-        return True
-    if "Ok" in response:
-        return response["Ok"]["accepted"]
-    return response.get("Err") != "Dev restart unavailable"
+        return process_exited(pid)
+    if "Err" in response:
+        return False
+    return response.get("Ok", {}).get("accepted") is True
 
 
 def cargo_build(source, target, packages):
@@ -177,16 +175,18 @@ def watch(root, stage, library, env):
     dashboard = None
     observed = attempted = staged = blocked = None
     restarting = None
+    starting = None
     with TemporaryDirectory(dir=stage) as pending:
         replacement = Path(pending) / f"{DASHBOARD}.exe"
         reply = Path(pending) / "restart-reply.json"
         while True:
             time.sleep(0.75)
-            if dashboard is not None and dashboard.poll() is not None:
-                if not restarting:
-                    break
-                dashboard = None
-            if not restarting:
+            closed = dashboard is not None and dashboard.poll() is not None
+            if closed and not restarting:
+                break
+            if restarting and not process_exited(restarting):
+                continue
+            if not restarting or observed is None or (starting is not None and starting.poll() is not None):
                 commit = main_commit(root)
                 if not commit:
                     if observed != "":
@@ -206,14 +206,14 @@ def watch(root, stage, library, env):
                     if main_commit(root) != commit:
                         attempted = None
                         continue
-                if staged != keys:
+                if staged != keys and not restarting:
                     continue
             bundle = bundles / staged[1]
             executable = bundle / f"{DASHBOARD}.exe"
             if dashboard is None and window(None, marker=marker):
                 continue
-            if dashboard is not None and dashboard.poll() is not None:
-                continue
+            if dashboard is not None and dashboard.poll() is not None and not restarting:
+                break
             with lease(engine_lock) as idle:
                 if not idle:
                     engine, pid = running_engine(scope)
@@ -230,18 +230,30 @@ def watch(root, stage, library, env):
                             continue
                     except (OSError, subprocess.TimeoutExpired):
                         continue
-                elif restarting and not process_exited(restarting):
-                    continue
-                if dashboard is not None and not close_dashboard(dashboard, marker):
-                    print("Could not close the development window. Close its open dialog.",
-                          flush=True)
-                    continue
-                if replacement.is_file():
+            if idle:
+                if starting is None or starting.poll() is not None:
                     try:
-                        replacement.replace(executable)
+                        starting = subprocess.Popen([bundle / f"{ENGINE}.exe", "--background"], env=env,
+                                                    creationflags=NO_WINDOW)
                     except OSError as exc:
-                        print(f"Could not replace the development window: {exc}", flush=True)
-            dashboard = subprocess.Popen([executable], env=env)
+                        observed = None
+                        print(f"Could not start the development recorder: {exc}", flush=True)
+                continue
+            starting = None
+            if dashboard is not None:
+                if dashboard.poll() is not None:
+                    break
+                if not close_dashboard(dashboard, marker):
+                    print("Could not close the development window. Close its open dialog.", flush=True)
+                    continue
+                dashboard = None
+            try:
+                if replacement.is_file():
+                    replacement.replace(executable)
+                dashboard = subprocess.Popen([executable], env=env)
+            except OSError as exc:
+                print(f"Could not open the development window: {exc}", flush=True)
+                continue
             print(f"Development dashboard PID {dashboard.pid}. Watching local main.", flush=True)
             restarting = None
             staged = None

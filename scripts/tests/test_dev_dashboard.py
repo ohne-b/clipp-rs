@@ -1,5 +1,6 @@
 """Windows regression checks using a throwaway Git workspace and recorder scope."""
 import importlib.util
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -103,8 +104,27 @@ class LocalMainTest(unittest.TestCase):
             watch.assert_not_called()
 
     def test_local_merges_keep_the_recorder_and_failed_build_keeps_the_window(self):
+        self.exercise_reload(close_during_restart=False)
+
+    def test_closing_the_window_during_handoff_leaves_only_the_replacement_engine(self):
+        self.exercise_reload(close_during_restart=True)
+
+    def test_busy_or_lost_reply_does_not_confirm_a_running_recorder_restart(self):
+        reply = self.stage / "reply.json"
+        def busy(*args, **kwargs):
+            reply.write_text(json.dumps({"Err": "Engine busy or shutting down"}))
+
+        with patch.object(dev.subprocess, "run", side_effect=busy):
+            self.assertFalse(dev.request_restart("engine", 17, self.env, reply))
+        with patch.object(dev.subprocess, "run"), patch.object(dev, "process_exited") as exited:
+            for exited.return_value in (False, True):
+                self.assertEqual(dev.request_restart("engine", 17, self.env, reply), exited.return_value)
+
+    def exercise_reload(self, close_during_restart):
         launches = []
         requests = []
+        engine_starts = []
+        ready = dialog = False
         engine_binary = None
         holder = None
         exited = False
@@ -123,6 +143,17 @@ class LocalMainTest(unittest.TestCase):
         def launch(command, **kwargs):
             nonlocal engine_binary, holder
             program = Path(command[0])
+            if program.name == "clipp-engine.exe" and command[1:] == ["--background"]:
+                self.assertIsNone(holder)
+                child = Dashboard()
+                engine_starts.append(program)
+                if len(engine_starts) == 2:
+                    child.closed = True  # First replacement exits before opening its pipe.
+                    return child
+                holder = dev.lease(self.engine)
+                self.assertTrue(holder.__enter__())
+                engine_binary = program
+                return child
             if program.name != "clipp-dashboard.exe":
                 return original_popen(command, **kwargs)
             self.assertEqual(kwargs["env"]["CLIPP_SCOPE"], self.env["CLIPP_SCOPE"])
@@ -131,10 +162,7 @@ class LocalMainTest(unittest.TestCase):
                 version = process.communicate(timeout=10)[0].strip()
                 self.assertEqual(process.returncode, 0)
             binary = program.with_name("clipp-engine.exe")
-            if holder is None:
-                holder = dev.lease(self.engine)
-                self.assertTrue(holder.__enter__())
-                engine_binary = binary
+            self.assertIsNotNone(holder)
             self.assertEqual(engine_binary, binary)
             dashboard = Dashboard()
             dashboard.pid = len(launches) + 1
@@ -143,6 +171,8 @@ class LocalMainTest(unittest.TestCase):
 
         def close(dashboard, _marker):
             self.assertIs(dashboard, launches[-1][1])
+            if dialog:
+                return False
             dashboard.closed = True
             return True
 
@@ -157,7 +187,11 @@ class LocalMainTest(unittest.TestCase):
             return state == "idle"
 
         def ticks():
-            nonlocal exited
+            nonlocal exited, ready, dialog
+            yield
+            self.assertEqual(len(engine_starts), 1)
+            self.assertFalse(launches)
+            ready = True
             yield
             self.assertEqual([item[0] for item in launches], ["first"])
             self.git(self.original, "switch", "-f", "-c", "other-feature")
@@ -191,12 +225,30 @@ class LocalMainTest(unittest.TestCase):
             yield
             self.assertEqual(requests, ["recording", "exporting", "idle"])
             self.assertFalse(launches[1][1].closed)
+            if close_during_restart:
+                launches[1][1].closed = True
             self.put(self.main, "apps/dashboard/src/main.rs", "compile_error!(\"newer commit\");\n")
             self.commit(self.main, "main advances while recorder shuts down")
             unlock()
             yield
-            self.assertFalse(launches[1][1].closed)
             exited = True
+            ready = False
+            yield
+            self.assertEqual(len(engine_starts), 2)
+            yield
+            self.assertEqual(len(engine_starts), 3)
+            yield
+            self.assertEqual(len(launches), 2)
+            self.assertTrue(launches[1][2].is_file())
+            ready = True
+            if close_during_restart:
+                yield  # The watcher exits once the new engine is ready.
+                self.fail("Manually closed dashboard reopened")
+            dialog = True
+            yield
+            self.assertFalse(launches[1][1].closed)
+            self.assertEqual(engine_binary, engine_starts[-1])
+            dialog = False
             yield
             self.assertEqual([item[0] for item in launches], ["first", "local-merge", "after-restart"])
             self.assertNotEqual(launches[1][2], launches[2][2])
@@ -213,11 +265,15 @@ class LocalMainTest(unittest.TestCase):
                 patch.object(dev.time, "sleep", side_effect=lambda _: next(steps)), \
                 patch.object(dev, "window", return_value=None), \
                 patch.object(dev, "running_engine", side_effect=lambda _: (engine_binary, 17)), \
-                patch.object(dev, "engine_ready", return_value=True), \
+                patch.object(dev, "engine_ready", side_effect=lambda *args: ready), \
                 patch.object(dev, "close_dashboard", side_effect=close), \
                 patch.object(dev, "process_exited", side_effect=lambda _: exited), \
                 patch.object(dev, "request_restart", side_effect=restart):
             dev.watch(self.original, self.stage, self.library, self.env)
+        if close_during_restart:
+            self.assertEqual(len(launches), 2)
+            self.assertEqual(len(engine_starts), 3)
+            self.assertIsNotNone(holder)
 
 
 if __name__ == "__main__":

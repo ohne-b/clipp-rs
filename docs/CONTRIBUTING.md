@@ -29,8 +29,10 @@ For an existing launcher worktree, use
 The recorder uses `%LOCALAPPDATA%\clipp-rs-tests\dev-dashboard`. Recorder,
 shared protocol, and media changes build in the background. The watcher applies
 them automatically after the recorder finishes its session and pending work,
-then reopens the dashboard with the same settings and library. Display replay
-refills after the restart. Select any window capture source again.
+then checks that the new recorder responds before refreshing the open
+dashboard. Closing the dashboard during a handoff leaves the new recorder
+running with the same settings and library. Display replay refills after the
+restart. Select any window capture source again.
 
 Build and launch the packaged release with PowerShell.
 
