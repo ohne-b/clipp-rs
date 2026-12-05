@@ -1,15 +1,29 @@
 use super::{App, SETTINGS};
-use crate::{
-    Dashboard, Store,
-    platform::preview::{FPS, HEIGHT, Preview, WIDTH},
-};
-use slint::{ComponentHandle, Image, Rgb8Pixel, SharedPixelBuffer, TimerMode};
-use std::{cell::RefCell, rc::Rc, sync::mpsc::TryRecvError, time::Duration};
+use crate::{Dashboard, Store, platform::preview::Preview};
+use slint::{ComponentHandle, Image, TimerMode};
+use std::{cell::RefCell, rc::Rc, time::Duration};
 
 #[cfg(test)]
 mod tests;
 
 pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
+    let weak = ui.as_weak();
+    let owner = Rc::downgrade(app);
+    ui.global::<Store>().on_toggle_preview_sound(move |id| {
+        let (Some(ui), Some(owner)) = (weak.upgrade(), owner.upgrade()) else {
+            return;
+        };
+        let store = ui.global::<Store>();
+        if store.get_preview_id() == id
+            && store.get_preview_has_audio()
+            && let Some(preview) = &owner.borrow().preview
+        {
+            let muted = !store.get_preview_muted();
+            if preview.set_muted(muted).is_ok() {
+                store.set_preview_muted(muted);
+            }
+        }
+    });
     let weak = ui.as_weak();
     let app = Rc::downgrade(app);
     ui.global::<Store>().on_hover_clip(move |id, entered| {
@@ -37,8 +51,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
             return;
         };
         let path = clip.path.clone();
-        let duration = clip.duration_ms;
-        if duration == 0 {
+        if clip.duration_ms == 0 {
             return;
         }
         store.set_preview_id(id.clone());
@@ -54,40 +67,35 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
                 if ui.global::<Store>().get_preview_id() != id {
                     return;
                 }
-                let Ok(decoder) = Preview::open(&path) else {
+                let mut state = owner.borrow_mut();
+                let Ok(decoder) = Preview::open(&path, &mut state.media) else {
+                    state.stop_preview(&ui);
                     return;
                 };
-                let mut state = owner.borrow_mut();
                 state.preview = Some(decoder);
                 let owner = Rc::downgrade(&owner);
                 let weak = ui.as_weak();
-                let mut frame = 0u64;
+
                 state.preview_timer.start(
                     TimerMode::Repeated,
-                    Duration::from_micros(1_000_000 / u64::from(FPS)),
+                    Duration::from_millis(83),
                     move || {
                         let (Some(ui), Some(owner)) = (weak.upgrade(), owner.upgrade()) else {
                             return;
                         };
                         let mut state = owner.borrow_mut();
-                        let Some(preview) = &state.preview else {
+                        let Some(preview) = &mut state.preview else {
                             return;
                         };
-                        match preview.frames.try_recv() {
-                            Ok(pixels) => {
+                        match preview.frame() {
+                            Ok(Some((image, progress, has_audio))) => {
                                 let store = ui.global::<Store>();
-                                let buffer = SharedPixelBuffer::<Rgb8Pixel>::clone_from_slice(
-                                    &pixels, WIDTH, HEIGHT,
-                                );
-                                store.set_preview_frame(Image::from_rgb8(buffer));
-                                store.set_preview_progress(
-                                    ((frame * 1000 / u64::from(FPS)) % duration) as f32
-                                        / duration as f32,
-                                );
-                                frame += 1;
+                                store.set_preview_frame(image);
+                                store.set_preview_progress(progress);
+                                store.set_preview_has_audio(has_audio);
                             }
-                            Err(TryRecvError::Disconnected) => state.stop_preview(&ui),
-                            Err(TryRecvError::Empty) => (),
+                            Err(_) => state.stop_preview(&ui),
+                            Ok(None) => (),
                         }
                     },
                 );
@@ -104,5 +112,7 @@ impl App {
         store.set_preview_id("".into());
         store.set_preview_frame(Image::default());
         store.set_preview_progress(0.);
+        store.set_preview_has_audio(false);
+        store.set_preview_muted(true);
     }
 }

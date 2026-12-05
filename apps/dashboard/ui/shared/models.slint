@@ -96,6 +96,9 @@ export global Store {
     in property <string> preview-id;
     in property <image> preview-frame;
     in property <float> preview-progress;
+    in property <bool> preview-muted: true;
+    in property <bool> preview-has-audio;
+    callback toggle-preview-sound(string);
     in-out property <SettingsSection> settings-section;
     in-out property <int> page: 0;
     in-out property <bool> player-open;

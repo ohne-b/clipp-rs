@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- feat: Browse larger Library cards, unmute a clip on hover and continue its preview in fullscreen.
+
 - fix: Show the game icon, clip title, recording time and file size in one row above playback.
 - fix: Return to the Library without rebuilding the current page’s artwork. Keep video visible around the recorder menu’s rounded corners and show when the screenshot shortcut is unassigned.
 - feat: See saved media usage and free drive space at the bottom of the Library sidebar.

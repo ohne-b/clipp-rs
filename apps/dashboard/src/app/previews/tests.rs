@@ -38,17 +38,17 @@ fn hover_two_cards_and_leave() -> anyhow::Result<()> {
                 first_id = store.get_preview_id();
                 first_pixels = store
                     .get_preview_frame()
-                    .to_rgb8()
+                    .to_rgba8()
                     .unwrap()
                     .as_bytes()
                     .to_vec();
             }
             2 if store
                 .get_preview_frame()
-                .to_rgb8()
+                .to_rgba8()
                 .is_some_and(|p| p.as_bytes() != first_pixels) =>
             {
-                ui.window().dispatch_event(point(680.));
+                ui.window().dispatch_event(point(870.));
             }
             3 if store.get_preview_progress() > 0. && store.get_preview_id() != first_id => {
                 ui.window().dispatch_event(WindowEvent::PointerExited);
