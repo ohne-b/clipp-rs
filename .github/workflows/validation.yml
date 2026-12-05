@@ -71,7 +71,7 @@ jobs:
           DASHBOARD_ONLY: ${{ steps.scope.outputs.dashboard_only }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          $packages = if ($env:DASHBOARD_ONLY -eq '1') { '-p', 'clipp-dashboard' } else { '--workspace' }
+          [string[]]$packages = if ($env:DASHBOARD_ONLY -eq '1') { '-p', 'clipp-dashboard' } else { '--workspace' }
           cargo fmt --all -- --check
           cargo clippy --locked @packages --all-targets -- -D warnings
           cargo test --locked @packages
