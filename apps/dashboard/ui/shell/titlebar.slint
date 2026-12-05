@@ -50,7 +50,7 @@ export component TitleBar inherits Rectangle {
     in property <bool> buffer-active;
     in property <bool> can-save;
     in property <string> clip-shortcut-display;
-    private property <bool> compact: save-keycaps.length + session-keycaps.length > 6 && root.width < 1040px;
+    private property <bool> compact: save-keycaps.length + session-keycaps.length > 4 && root.width < 1040px;
 
     out property <length> controls-x: recorder.x;
     out property <length> controls-right: recorder.x + recorder.width;

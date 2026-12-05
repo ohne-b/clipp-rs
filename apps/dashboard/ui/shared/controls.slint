@@ -55,13 +55,13 @@ export component Action inherits Rectangle {
             }
         }
         if root.keycaps.length > 0: HorizontalLayout {
-            spacing: 2px;
+            spacing: root.keycaps.length > 2 ? 3px : 8px;
             for key in root.keycaps: Rectangle {
-                width: key-label.preferred-width + 8px;
+                width: max(root.keycaps.length > 2 ? 24px : 32px, key-label.preferred-width + 8px);
                 Rectangle {
-                    y: (parent.height - 22px) / 2; width: parent.width; height: 22px;
-                    border-radius: 4px; background: Theme.raised;
-                    key-label := Text { text: key; color: Theme.ink; font-size: 10px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                    width: parent.width; height: 32px; y: (parent.height - self.height) / 2;
+                    border-radius: Theme.radius; background: Theme.raised;
+                    key-label := Text { text: key; color: Theme.ink; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
                 }
             }
         }
@@ -69,8 +69,8 @@ export component Action inherits Rectangle {
             text: root.display-text;
             color: root.primary ? #101915 : Theme.ink;
             max-width: root.max-text-width; overflow: elide;
-            font-size: 12px;
-            font-weight: root.primary ? 600 : 500;
+            font-size: root.keycaps.length > 0 ? 13px : 12px;
+            font-weight: root.primary || root.keycaps.length > 0 ? 600 : 500;
             vertical-alignment: center;
         }
         if root.suffix != "": Text {

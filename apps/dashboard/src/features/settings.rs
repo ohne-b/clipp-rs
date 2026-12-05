@@ -346,10 +346,7 @@ fn keycaps(shortcut: &str) -> ModelRc<SharedString> {
             .map(str::trim)
             .filter(|key| !key.is_empty())
             .map(|key| match key.to_ascii_uppercase().as_str() {
-                "CTRL" | "CONTROL" => "Ctrl".into(),
-                "ALT" => "Alt".into(),
-                "WIN" => "Win".into(),
-                "SHIFT" => "Shift".into(),
+                "CONTROL" => "CTRL".into(),
                 key if key.len() > 3 && key.starts_with('F') => {
                     format!("F{}", key[1..].trim_start_matches('0')).into()
                 }
@@ -447,7 +444,7 @@ mod tests {
         assert_eq!(capture_source("window:27", &windows), "Freedoom");
         assert_eq!(capture_source("window:0", &windows), "Choose a window");
         let chord = keycaps("control + Alt + F0008");
-        assert_eq!(chord.iter().collect::<Vec<_>>(), ["Ctrl", "Alt", "F8"]);
+        assert_eq!(chord.iter().collect::<Vec<_>>(), ["CTRL", "ALT", "F8"]);
         assert_eq!(keycaps("").row_count(), 0);
     }
 }
