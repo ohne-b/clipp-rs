@@ -227,10 +227,6 @@ export component Library inherits Rectangle {
             }
         }
         Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
-        Timer {
-            interval: 1ms; running: Store.focus-search;
-            triggered => { Store.focus-search = false; clip-search.focus(); }
-        }
     }
     sidebar := Rectangle {
         x: 0px; y: toolbar.height; width: Store.library-collapsed ? 56px : Theme.sidebar-width;

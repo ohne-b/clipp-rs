@@ -45,8 +45,6 @@ export component Dashboard inherits Window {
     out property <length> caption-controls-right: titlebar.controls-right;
     out property <length> caption-controls-top: titlebar.controls-top;
     out property <length> caption-controls-bottom: titlebar.controls-bottom;
-    out property <length> caption-search-x: titlebar.search-x;
-    out property <length> caption-search-right: titlebar.search-right;
     private property <bool> immersive: root.player-open && Store.player-fullscreen;
     private property <length> content-x: root.immersive ? 0px : Theme.rail-width + 1px;
     private property <length> content-y: root.immersive ? 0px : root.caption-height + 1px;
@@ -194,10 +192,6 @@ export component Dashboard inherits Window {
         visible: !root.immersive;
         x: 0px; y: 0px; width: root.width; height: root.caption-height;
         show-recorder => { root.refresh-sources(); root.recorder-menu-open = true; quick.focus(); }
-        search-library => {
-            if root.page != 0 || root.player-open || root.kind-index != 0 || Store.game-index != 0 { root.navigate(0); }
-            Store.focus-search = root.page == 0 && !root.player-open;
-        }
     }
     rail := Navigation {
         visible: !root.immersive;
