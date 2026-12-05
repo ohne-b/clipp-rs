@@ -27,7 +27,7 @@ area. **Quit clipp-rs** in the tray menu finishes the session and stops the engi
 ## Sound and video
 
 Choose **System audio** for a playback device and **Microphone** for an input.
-With both enabled, the MP4 contains one stereo mix. Set both to **Off** for a
+With both enabled, the default MP4 audio track contains their stereo mix. Set both to **Off** for a
 silent recording. Use **Refresh sources** after plugging in a device.
 
 Under **Audio mix**, adjust the system and microphone levels independently.
@@ -72,7 +72,7 @@ stopping a session and taking a screenshot each need their own shortcut.
 | Page | Controls |
 | --- | --- |
 | Capture | Choose a desktop, recognized game, or window. Game capture follows the selected window across Alt+Tab. For an unlisted game, choose **Add custom game** and select its executable. |
-| Video & replay | Choose resolution, frame rate, bitrate, encoder and replay length. Set a second shortcut and duration to save a different length from the same buffer. |
+| Video & replay | Choose resolution, frame rate, bitrate, encoder and replay length. Choose a second duration and assign its key in **Shortcuts** to save either length from the same buffer. |
 | Audio | Choose an output and microphone, adjust levels or test the selected mic for five seconds. Choose **Specific applications** to include named executables and their child processes. Add an app from **Apps playing sound** or choose its executable. Each entry has its own gain. **Include game audio** follows the recognized game at its own level. |
 | Storage | See saved media usage and choose a local library folder. The recorder opens that folder on its next start. Existing clips stay in the previous library. |
 | Sound alerts | Play a cue on session start and after a recording is saved. |

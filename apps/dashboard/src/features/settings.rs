@@ -20,6 +20,11 @@ const ENCODERS: [&str; 5] = ["auto", "software", "nvenc", "qsv", "amf"];
 impl From<&Settings> for Shortcuts {
     fn from(settings: &Settings) -> Self {
         Self {
+            alternate: settings
+                .preferences
+                .as_ref()
+                .map_or("", |p| p.alternate_key.as_str())
+                .into(),
             replay: settings.save_hotkey.as_str().into(),
             session: settings.session_hotkey.as_str().into(),
             bookmark: settings.bookmark_hotkey.as_str().into(),
@@ -34,6 +39,12 @@ impl From<&Settings> for Shortcuts {
 
 impl Shortcuts {
     pub(crate) fn apply(&self, settings: &mut Settings) {
+        if let Some(p) = &mut settings.preferences {
+            p.alternate_key = self.alternate.to_string();
+            if !p.alternate_key.is_empty() && p.alternate_seconds == 0 {
+                p.alternate_seconds = 30;
+            }
+        }
         settings.save_hotkey = self.replay.to_string();
         settings.session_hotkey = self.session.to_string();
         settings.bookmark_hotkey = self.bookmark.to_string();
@@ -70,7 +81,6 @@ pub(crate) fn populate(ui: &Dashboard, settings: &Settings, sources: &mut Source
                 .position(|v| *v == p.budget_gib)
                 .map_or(-1, |i| i as i32),
         );
-        store.set_alternate_key(p.alternate_key.as_str().into());
         store.set_alternate_index(
             BUFFER
                 .iter()
@@ -206,7 +216,6 @@ pub(crate) fn read(ui: &Dashboard, mut settings: Settings, sources: &Sources) ->
         let path = store.get_storage_folder();
         p.library_folder = (!path.is_empty()).then(|| std::path::PathBuf::from(path.as_str()));
         p.budget_gib = choice(&BUDGET, store.get_budget_index(), p.budget_gib);
-        p.alternate_key = store.get_alternate_key().trim().to_owned();
         p.alternate_seconds = choice(&BUFFER, store.get_alternate_index(), p.alternate_seconds);
         p.talk_key = choice(&TALK, store.get_talk_index(), p.talk_key);
         p.separate_tracks = store.get_separate_tracks();

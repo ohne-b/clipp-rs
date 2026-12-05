@@ -61,7 +61,7 @@ impl Recorder {
         ui.global::<Store>().on_record_shortcut(move |row| {
             let Some(ui) = weak.upgrade() else { return };
             recorder.cancel(&ui);
-            if (0..4).contains(&row)
+            if (0..5).contains(&row)
                 && ui.get_connected()
                 && !ui.get_shortcuts_pending()
                 && recorder.previous.get().is_none()
@@ -148,6 +148,7 @@ impl Recorder {
                             1 => draft.session = chord.into(),
                             2 => draft.bookmark = chord.into(),
                             3 => draft.screenshot = chord.into(),
+                            4 => draft.alternate = chord.into(),
                             _ => return false,
                         }
                         self.cancel(&ui);

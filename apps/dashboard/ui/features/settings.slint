@@ -1,4 +1,4 @@
-import { LineEdit, ProgressIndicator, ScrollView, Slider } from "std-widgets.slint";
+import { ProgressIndicator, ScrollView, Slider } from "std-widgets.slint";
 import { Theme } from "../shared/tokens.slint";
 import { Action } from "../shared/controls.slint";
 import { DropDown } from "../shared/dropdown.slint";
@@ -176,7 +176,7 @@ export component Settings inherits Rectangle {
             }
             if root.quality && Store.has-preferences: GroupLabel { text: "SECOND REPLAY SHORTCUT"; }
             if root.quality && Store.has-preferences: SettingsGroup {
-                SettingRow { label: "Shortcut"; LineEdit { text <=> Store.alternate-key; placeholder-text: "e.g. Ctrl+F8"; accessible-label: "Second replay shortcut"; } }
+                SettingRow { label: "Shortcut"; Action { label: "Edit second replay shortcut"; display-text: Store.saved-shortcuts.alternate == "" ? "Set shortcut" : Store.saved-shortcuts.alternate; symbol: @image-url("../../../../assets/icons/keyboard.svg"); clicked => { root.visit-settings(SettingsSection.shortcuts); } } }
                 SettingRow { label: "Save the last"; last:true; DropDown { model:["15 seconds","30 seconds","60 seconds","2 minutes","3 minutes","5 minutes"]; current-index <=> Store.alternate-index; } }
             }
             if Store.settings-section == SettingsSection.storage: GroupLabel { text:"RECORDING LIBRARY"; }

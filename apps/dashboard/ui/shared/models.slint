@@ -20,7 +20,7 @@ export struct ClipRow {
 }
 
 export enum SettingsSection { capture, quality, audio, storage, alerts, shortcuts, updates, about }
-export struct Shortcuts { replay: string, session: string, bookmark: string, screenshot: string }
+export struct Shortcuts { replay: string, session: string, bookmark: string, screenshot: string, alternate: string }
 export enum UpdateAction { none, download, cancel, install }
 
 export struct UpdateView {
@@ -45,7 +45,6 @@ export global Store {
     in-out property <string> storage-folder;
     in property <string> storage-usage;
     in-out property <int> budget-index;
-    in-out property <string> alternate-key;
     in-out property <int> alternate-index;
     in property <[string]> playing-apps: ["Choose a running app"];
     in-out property <bool> include-game-audio;
