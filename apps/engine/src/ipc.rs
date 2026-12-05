@@ -46,7 +46,6 @@ pub(crate) fn serve(reader: Library, events: SyncSender<Event>) -> Result<()> {
                     | Command::Browse { .. }
                     | Command::Detail { .. }
                     | Command::GameNames { .. }
-                    | Command::RegisterGame { .. }
             ) {
                 if let Err(
                     TrySendError::Full((_, reply)) | TrySendError::Disconnected((_, reply)),
