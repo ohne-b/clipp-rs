@@ -17,5 +17,7 @@ Your library and settings are in `%LOCALAPPDATA%\clipp-rs`. Quit before backing
 up that folder or replacing the executables. Keep the spool with your backup so
 the recorder can recover interrupted saves.
 
+clipp-rs is licensed under the GNU General Public License, version 3 only.
+See `LICENSE` for the terms and [GitHub](https://github.com/ohne-b/clipp-rs) for the source.
 Third-party credits are in `THIRD-PARTY-NOTICES.txt`. The bundled FFmpeg build
 and its sources are listed in `media/media-tools.md`.
