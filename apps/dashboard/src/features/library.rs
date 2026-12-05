@@ -175,7 +175,7 @@ fn card(clip: &Clip, include_date: bool) -> ClipCard {
     }
 }
 
-fn file_size(bytes: u64) -> String {
+pub(crate) fn file_size(bytes: u64) -> String {
     match bytes {
         0 => String::new(),
         1..1000 => format!("{bytes} B"),

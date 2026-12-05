@@ -71,8 +71,13 @@ impl Media {
                     if matches!(job, MediaJob::Scan) {
                         continue;
                     }
-                    let saved_media =
-                        matches!(job, MediaJob::Recording(..) | MediaJob::Screenshot { .. });
+                    let saved_id = match &job {
+                        MediaJob::Recording(path, _) | MediaJob::Screenshot { path, .. } => path
+                            .file_stem()
+                            .and_then(|id| id.to_str())
+                            .map(str::to_owned),
+                        _ => None,
+                    };
                     let result = match job {
                         MediaJob::Recording(p, k) => library.ingest_recording(&p, &k).map(|_| {
                             format!(
@@ -109,9 +114,14 @@ impl Media {
                         }
                         _ => unreachable!(),
                     };
-                    let result = result.and_then(|msg| {
-                        let amount = if saved_media {
-                            library.enforce_budget(budget.load(Ordering::Acquire))?
+                    let result = result.and_then(|mut msg| {
+                        let limit = budget.load(Ordering::Acquire);
+                        let amount = if let Some(id) = saved_id {
+                            let amount = library.enforce_budget(limit, &id)?;
+                            if limit > 0 && amount > u64::from(limit) * (1 << 30) {
+                                msg.push_str(". Storage limit reached. The new save was kept.");
+                            }
+                            amount
                         } else {
                             library.used_bytes()?
                         };

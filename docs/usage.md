@@ -73,7 +73,7 @@ stopping a session and taking a screenshot each need their own shortcut.
 | --- | --- |
 | Capture | Choose a desktop, recognized game, or window. Game capture follows the selected window across Alt+Tab. For an unlisted game, choose **Add custom game** and select its executable. |
 | Video & replay | Choose resolution, frame rate, bitrate, encoder and replay length. Set a second shortcut and duration to save a different length from the same buffer. |
-| Audio | Choose an output and microphone, adjust levels or test the selected mic for five seconds. Choose **Specific applications** to include named executables and their child processes. Each entry has its own gain. |
+| Audio | Choose an output and microphone, adjust levels or test the selected mic for five seconds. Choose **Specific applications** to include named executables and their child processes. Add an app from **Apps playing sound** or choose its executable. Each entry has its own gain. **Include game audio** follows the recognized game at its own level. |
 | Storage | See saved media usage and choose a local library folder. The recorder opens that folder on its next start. Existing clips stay in the previous library. |
 | Sound alerts | Play a cue on session start and after a recording is saved. |
 
@@ -83,7 +83,7 @@ to the MP4. The first track always plays the full mix.
 
 The storage limit defaults to **Unlimited**. With a limit set, new saves trigger
 permanent cleanup of the oldest recordings, starting in Trash. Favorites and
-imports are protected, even when those items alone exceed the limit.
+imports are protected. If protected items and the new save exceed the limit, the recorder keeps the new save and shows a notice.
 
 ## Library
 

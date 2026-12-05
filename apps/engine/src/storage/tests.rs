@@ -286,8 +286,10 @@ fn storage_limit_removes_trash_first_and_protects_favorites_and_imports() {
     }
     lib.favorite("Clip-a", true).unwrap();
     lib.trash("Clip-d").unwrap();
-    assert_eq!(lib.enforce_budget(0).unwrap(), 4 * size as u64);
-    assert_eq!(lib.enforce_budget(1).unwrap(), 2 * size as u64);
+    assert_eq!(lib.enforce_budget(0, "Clip-a").unwrap(), 4 * size as u64);
+    assert_eq!(lib.enforce_budget(1, "Session-c").unwrap(), 3 * size as u64);
+    assert!(!lib.has_clip("Clip-d").unwrap() && lib.has_clip("Session-c").unwrap());
+    assert_eq!(lib.enforce_budget(1, "Clip-a").unwrap(), 2 * size as u64);
     assert!(lib.detail("Clip-a").unwrap().favorite && lib.detail("Import-b").is_ok());
     assert!(!lib.has_clip("Session-c").unwrap() && !lib.has_clip("Clip-d").unwrap());
 }

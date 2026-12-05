@@ -21,6 +21,16 @@ impl Engine {
         let options = settings.recording_options.take().unwrap_or_default();
         let screenshot_hotkey = settings.screenshot_hotkey.take();
         let mut capture = self.capture.status_for_target(&self.settings.target);
+        capture["available_bytes"] = crate::capture::available_space(&self.library_root)
+            .ok()
+            .into();
+        capture["storage_disconnected"] = self
+            .settings
+            .preferences
+            .as_ref()
+            .and_then(|p| p.library_folder.as_deref())
+            .is_some_and(|p| !p.is_dir())
+            .into();
         capture["library_folder"] = json!(self.library_root);
         capture["library_bytes"] = json!(
             self.media
@@ -67,6 +77,7 @@ impl Engine {
             let p = s.preferences.clone().unwrap_or_default();
             (
                 p.applications,
+                p.game_volume,
                 p.talk_key,
                 p.separate_tracks,
                 if p.alternate_key.is_empty() {
