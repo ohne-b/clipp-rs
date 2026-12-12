@@ -1,4 +1,5 @@
 #include <windows.h>
+#include <pluginapi.h>
 #include <aclapi.h>
 #include <bcrypt.h>
 #include <msi.h>
@@ -358,7 +359,12 @@ struct Installed {
 };
 
 std::vector<Handle> destination(const Installed& old, const fs::path& target, const fs::path& data, bool prepare = false) {
-    for (const auto& system_folder : {known(FOLDERID_ProgramFiles), known(FOLDERID_ProgramFilesX86)}) {
+    // NSIS is 32-bit, so its ProgramFiles known folder points to Program Files (x86).
+    wchar_t native[MAX_PATH]{};
+    DWORD bytes = sizeof(native);
+    check(RegGetValueW(HKEY_LOCAL_MACHINE,L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion",L"ProgramFilesDir",
+                       RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY,nullptr,native,&bytes),L"Could not locate Program Files.");
+    for (const auto& system_folder : {fs::path(native), known(FOLDERID_ProgramFilesX86)}) {
         if (!inside(target,system_folder)) continue;
         auto parent = target;
         while (parent != system_folder && attrs(parent) == INVALID_FILE_ATTRIBUTES) parent = parent.parent_path();
@@ -705,7 +711,7 @@ bool completed(UINT s) { return s == 0 || s == ERROR_SUCCESS_REBOOT_REQUIRED || 
 
 wstring confirmed_identity(const wstring& intent) {
     // A single flushed registry value binds the consent, product, commit and
-    // folder. A killed helper can leave "armed", which never authorizes erase.
+    // folder. Interrupted setup can leave "armed", which never authorizes erase.
     constexpr wchar_t prefix[] = L"committed ";
     constexpr size_t offset = ARRAYSIZE(prefix) - 1;
     if (!intent.starts_with(prefix) || intent.size() <= offset + 39 || intent[offset + 38] != L' ')
@@ -720,34 +726,78 @@ wstring confirmed_identity(const wstring& intent) {
     return intent.substr(offset + 39);
 }
 
+// A normal launch needs no extra process. For Run as administrator, keep the
+// same account, command line and exit code, dropping the split token's elevation.
+int personal_setup() {
+    auto require = [](BOOL ok) {
+        if (!ok) fail(L"Could not start setup with standard user permissions.",GetLastError());
+    };
+    DWORD size{};
+    TOKEN_ELEVATION_TYPE kind{};
+    require(GetTokenInformation(GetCurrentProcessToken(),TokenElevationType,&kind,sizeof(kind),&size));
+    if (kind != TokenElevationTypeFull) return -1;
+    TOKEN_ELEVATION elevation{};
+    require(GetTokenInformation(GetCurrentProcessToken(),TokenElevation,&elevation,sizeof(elevation),&size));
+    if (!elevation.TokenIsElevated) return -1;
+
+    HANDLE raw{};
+    require(OpenProcessToken(GetCurrentProcess(),TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ADJUST_DEFAULT |
+                             TOKEN_ASSIGN_PRIMARY,&raw));
+    Handle current(raw);
+    require(CreateRestrictedToken(current.get(),LUA_TOKEN | DISABLE_MAX_PRIVILEGE,
+                                  0,nullptr,0,nullptr,0,nullptr,&raw));
+    Handle user(raw);
+    alignas(DWORD) BYTE sid[SECURITY_MAX_SID_SIZE]{};
+    size = sizeof(sid);
+    require(CreateWellKnownSid(WinMediumLabelSid,nullptr,sid,&size));
+    TOKEN_MANDATORY_LABEL label{{sid,SE_GROUP_INTEGRITY}};
+    require(SetTokenInformation(user.get(),TokenIntegrityLevel,&label,sizeof(label) + size));
+    require(GetTokenInformation(user.get(),TokenElevation,&elevation,sizeof(elevation),&size));
+    if (elevation.TokenIsElevated) fail(L"Start setup without administrator permissions.",ERROR_ACCESS_DENIED);
+
+    wstring image(32768,0), command(GetCommandLineW());
+    DWORD length = GetModuleFileNameW(nullptr,image.data(),static_cast<DWORD>(image.size()));
+    require(length && length < image.size());
+    STARTUPINFOW startup{sizeof(startup)};
+    PROCESS_INFORMATION child{};
+    require(CreateProcessAsUserW(user.get(),image.c_str(),command.data(),nullptr,nullptr,FALSE,0,
+                                 nullptr,nullptr,&startup,&child));
+    Handle process(child.hProcess), thread(child.hThread);
+    require(WaitForSingleObject(process.get(),INFINITE) == WAIT_OBJECT_0);
+    DWORD code{};
+    require(GetExitCodeProcess(process.get(),&code));
+    return static_cast<int>(code);
+}
+
 int run(const std::vector<wstring>& args) {
-    if (args.size() < 3) fail(L"Missing setup action.",ERROR_INVALID_PARAMETER);
-    const auto& action = args[2];
+    if (args.empty()) fail(L"Missing setup action.",ERROR_INVALID_PARAMETER);
+    const auto& action = args.front();
+    if (action == L"personal") return personal_setup();
     fs::path data = known(FOLDERID_LocalAppData) / slug;
-    if (action == L"check" && args.size() == 5) {
-        Installed old(args[4]);
-        destination(old,args[3],data);
+    if (action == L"check" && args.size() == 3) {
+        Installed old(args[2]);
+        destination(old,args[1],data);
         return 0;
     }
-    if ((action == L"install" && args.size() == 10) || (action == L"verify" && args.size() == 5)) {
+    if ((action == L"install" && args.size() == 8) || (action == L"verify" && args.size() == 3)) {
         // NSIS can inherit an 8.3 alias for its extraction directory from TEMP.
         wchar_t payload[MAX_PATH]{};
-        auto length = GetLongPathNameW(args[3].c_str(), payload, ARRAYSIZE(payload));
+        auto length = GetLongPathNameW(args[1].c_str(), payload, ARRAYSIZE(payload));
         if (length >= ARRAYSIZE(payload) || (!length && GetLastError() != ERROR_ACCESS_DENIED))
             fail(L"Could not expand the embedded MSI path.");
         // A traverse-only parent can prevent expansion of an already valid long path.
-        const fs::path msi = length ? fs::path(payload) : fs::path(args[3]);
+        const fs::path msi = length ? fs::path(payload) : fs::path(args[1]);
         auto msi_pin = open_checked(msi,false,GENERIC_READ,FILE_SHARE_READ);
-        if (!eq(digest(msi_pin.get()),args[4])) fail(L"The embedded Windows Installer package failed SHA-256 verification.",ERROR_CRC);
+        if (!eq(digest(msi_pin.get()),args[2])) fail(L"The embedded Windows Installer package failed SHA-256 verification.",ERROR_CRC);
         Package pkg(msi);
         if (action == L"verify") return 0;
-        bool update = args[8] == L"update";
-        if ((!update && args[8] != L"install") || (args[6] != L"0" && args[6] != L"1") ||
-            (args[7] != L"0" && args[7] != L"1")) fail(L"Invalid setup options.");
+        bool update = args[6] == L"update";
+        if ((!update && args[6] != L"install") || (args[4] != L"0" && args[4] != L"1") ||
+            (args[5] != L"0" && args[5] != L"1")) fail(L"Invalid setup options.");
         Lease guard(data);
-        Installed old(args[9]);
-        if (update && (old.path.empty() || !eq(old.path.native(),args[5]))) fail(L"An update requires the current registered installation.");
-        auto target = fs::path(args[5]);
+        Installed old(args[7]);
+        if (update && (old.path.empty() || !eq(old.path.native(),args[3]))) fail(L"An update requires the current registered installation.");
+        auto target = fs::path(args[3]);
         auto target_pins = destination(old,target,data,true);
         std::vector<Handle> old_pins;
         if (!old.path.empty()) {
@@ -759,8 +809,8 @@ int run(const std::vector<wstring>& args) {
         if (!value(pending,L"EraseIdentity").empty())
             fail(L"Finish pending data cleanup with Setup /UNINSTALL, or use /UNINSTALL /REMOVEDATA=0 to keep the data.");
         if (old.path.empty()) cleanup_desktop(value(pending,desktop_record));
-        bool desktop = update ? choice(L"Desktop") != 0 : args[6] == L"1";
-        bool startup = update ? choice(L"Startup") != 0 : args[7] == L"1";
+        bool desktop = update ? choice(L"Desktop") != 0 : args[4] == L"1";
+        bool startup = update ? choice(L"Startup") != 0 : args[5] == L"1";
         LinkSource links(data.parent_path());
         DesktopPublication desktop_link;
         auto options = L"REBOOT=ReallySuppress MSIRESTARTMANAGERCONTROL=Disable" + msi_arg(L"INSTALLFOLDER",target) +
@@ -773,27 +823,27 @@ int run(const std::vector<wstring>& args) {
         desktop_link.publish();
         return s;
     }
-    if (action == L"uninstall" && args.size() == 5 && (args[4] == L"0" || args[4] == L"1")) {
-        bool remove = args[4] == L"1";
+    if (action == L"uninstall" && args.size() == 3 && (args[2] == L"0" || args[2] == L"1")) {
+        bool remove = args[2] == L"1";
         auto intent = value(pending,L"EraseIdentity");
         auto shortcut = value(pending,desktop_record);
-        if (args[3].empty() && intent.empty()) {
+        if (args[1].empty() && intent.empty()) {
             if (shortcut.empty() || remove) fail(L"There is no registered installation or pending data cleanup.");
             Lease guard(data);
-            Installed absent(args[3]);
+            Installed absent(args[1]);
             cleanup_desktop(shortcut);
             return 0;
         }
         wstring confirmed;
-        if (args[3].empty() && remove) confirmed = confirmed_identity(intent);
-        if (args[3].empty() && (!remove || attrs(data) == INVALID_FILE_ATTRIBUTES)) {
-            Installed absent(args[3]);
+        if (args[1].empty() && remove) confirmed = confirmed_identity(intent);
+        if (args[1].empty() && (!remove || attrs(data) == INVALID_FILE_ATTRIBUTES)) {
+            Installed absent(args[1]);
             cleanup_desktop(shortcut);
             set_erase(L"");
             return 0;
         }
         Lease guard(data,remove);
-        Installed old(args[3]);
+        Installed old(args[1]);
         if (old.path.empty()) {
             if (confirmed.empty() || !eq(confirmed,guard.identity())) fail(L"The recording folder has changed. Its contents have been kept.");
             cleanup_desktop(shortcut);
@@ -829,19 +879,26 @@ int run(const std::vector<wstring>& args) {
     fail(L"Invalid setup arguments.",ERROR_INVALID_PARAMETER);
 }
 
-int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR,int) {
-    bool interactive = false;
+// Reuse the mode argument as the return slot. NSIS owns the stack and
+// allocates each string with GlobalAlloc, including empty arguments.
+int dispatch(stack_t& slot) {
+    const bool interactive = eq(slot.text,L"interactive");
     bool checking_directory = false;
     try {
-        SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
-        int count{};
-        auto argv = CommandLineToArgvW(GetCommandLineW(),&count);
-        if (!argv) fail(L"Could not read the setup arguments.");
-        Local holder(argv);
-        std::vector<wstring> args(argv,argv + count);
-        interactive = count > 1 && args[1] == L"interactive";
-        checking_directory = count > 2 && args[2] == L"check";
-        if (!interactive && (count < 2 || args[1] != L"silent")) fail(L"Invalid setup mode.");
+        std::vector<wstring> args;
+        // Pop only this call's arguments. The wizard can have its own stack entries.
+        if (!slot.next) fail(L"Missing setup action.");
+        const wstring action = slot.next->text;
+        const size_t count = action == L"personal" ? 1 : action == L"install" ? 8 : 3;
+        while (args.size() < count) {
+            if (!slot.next) fail(L"Missing setup argument.");
+            auto entry = slot.next;
+            args.emplace_back(entry->text);
+            slot.next = entry->next;
+            GlobalFree(entry);
+        }
+        checking_directory = !args.empty() && args.front() == L"check";
+        if (!interactive && !eq(slot.text,L"silent")) fail(L"Invalid setup mode.");
         if (FAILED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED))) fail(L"Could not initialize Windows Shell.");
         struct ComGuard { ~ComGuard(){ CoUninitialize(); } } com;
         return run(args);
@@ -855,4 +912,9 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR,int) {
         if (interactive) MessageBoxW(nullptr,L"Setup could not access the required Windows files.",L"clipp-rs Setup",MB_OK | MB_ICONERROR);
         return 1;
     }
+}
+
+extern "C" __declspec(dllexport) void __cdecl Run(HWND,int capacity,wchar_t*,stack_t** stack,extra_parameters*) {
+    auto& slot = **stack;
+    _itow_s(dispatch(slot),slot.text,capacity,10);
 }

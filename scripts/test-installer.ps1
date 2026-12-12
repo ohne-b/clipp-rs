@@ -27,6 +27,21 @@ try {
 $version = & node (Join-Path $PSScriptRoot 'release.mjs') version
 if ($LASTEXITCODE) { throw 'Could not read the workspace version.' }
 $setup = Join-Path $artifacts "clipp-rs-$version-windows-x64-setup.exe"
+# Verify the embedded manifests of the actual binaries, including NSIS.
+$sdk = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots').KitsRoot10
+$mt = Get-ChildItem "$sdk\bin\10.*\x64\mt.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+if (!$mt) { throw 'Windows SDK manifest tool not found.' }
+$manifest = [IO.Path]::GetTempFileName()
+try {
+    foreach ($exe in $setup, "$portable\clipp-engine.exe", "$portable\clipp-dashboard.exe") {
+        & $mt.FullName -nologo "-inputresource:$exe;#1" "-out:$manifest"
+        if ($LASTEXITCODE) { throw "Cannot read embedded manifest in $exe" }
+        $xml = [xml](Get-Content -Raw -LiteralPath $manifest)
+        $level = $xml.manifest.trustInfo.security.requestedPrivileges.requestedExecutionLevel
+        if ($level.level -cne 'asInvoker' -or $level.uiAccess -cne 'false') { throw "Unexpected execution level in $exe" }
+    }
+} finally { Remove-Item -LiteralPath $manifest }
+
 $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')
 $scratch = Join-Path $tempRoot ('clipp setup ' + [Guid]::NewGuid().ToString('N'))
 $oldTemp, $oldTmp = $env:TEMP, $env:TMP
