@@ -18,6 +18,15 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
+      - name: Check release preparation access
+        env:
+          GH_TOKEN: ${{ secrets.PUBLISHER_TOKEN }}
+        shell: pwsh
+        run: |
+          if (!$env:GH_TOKEN) { throw 'Set the PUBLISHER_TOKEN repository secret. See docs/releases.md.' }
+          gh api "repos/$env:GITHUB_REPOSITORY" --jq .permissions.push | ForEach-Object {
+            if ($_ -ne 'true') { throw 'PUBLISHER_TOKEN needs push access to this repository.' }
+          }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
@@ -30,6 +39,8 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           cargo fetch --locked
           node scripts/release.mjs bump $env:VERSION
+          cargo metadata --locked --offline --no-deps --format-version 1 | Out-Null
+          node scripts/release.mjs body $env:VERSION $env:GITHUB_STEP_SUMMARY
           git switch -c "feat/release-$env:VERSION"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -43,7 +54,6 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          if (!$env:GH_TOKEN) { throw 'Set PUBLISHER_TOKEN for release preparation.' }
           gh auth setup-git
           git push origin "HEAD:refs/heads/feat/release-$env:VERSION"
           $notesFile = Join-Path $env:RUNNER_TEMP 'release-body.md'
