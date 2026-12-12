@@ -164,7 +164,7 @@ kbd {
   nav { gap: 16px; }
   nav a { font-size: 14px; }
   .source { width: 44px; margin-left: -10px; justify-content: end; }
-  .source span, .source svg { display: none; }
+  .source span, .source svg, nav .releases { display: none; }
   .hero { padding-top: max(216px, 41svh); padding-bottom: 78px; }
   .hero__lead { font-size: 16px; line-height: 1.55; margin-top: 16px; }
   .btn-row { flex-direction: column; gap: 4px; }

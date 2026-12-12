@@ -40,7 +40,8 @@ const base = import.meta.env.BASE_URL;
         <a class="brand" href={base}><img src={logo} alt="" width="42" height="42" />clipp-rs</a>
         <nav aria-label="Project">
           <a href={repository + '/blob/main/docs/usage.md'}>Guide</a>
-          <a href={releases}>Releases</a>
+          <a class="releases" href={releases}>Releases</a>
+          <a href={base + 'donate.html'}>Donate</a>
           <a class="source" href={repository} aria-label="GitHub">
             <img src={github} alt="" width="21" height="21" />
             <span>GitHub</span>

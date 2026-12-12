@@ -1,0 +1,104 @@
+---
+import logo from '../../../assets/clipp.svg?url';
+import '../styles.css';
+
+// Same public wallet and tip-ts card as CrosshairRS (1c82820).
+const card = {
+  width: 400,
+  height: 240,
+  color: '#FF6600',
+  angle: 0,
+  showPattern: true,
+  patternOpacity: 8,
+  showTitle: false,
+  copyPosition: 'inline',
+  buttonStyle: 'soft',
+  buttonShape: 'pill',
+  density: 'airy',
+  qrSize: 147,
+  qrRadius: 15,
+  qrInk: '#1A0B00',
+  qrEyeColor: '#1A0B00',
+  qrPaper: '#FA883F',
+  qrOpacity: 0,
+  wallets: [
+    {
+      symbol: 'XMR',
+      name: 'Monero',
+      network: 'Monero',
+      address: '841qM7QZEutVqxLPwMf2iqPUoGxDVUWpKPQYETyqnRChTRfPFkkxL3vZCc38dvzZHZEkSUVV3hHfgAMtHcZcEKnPU4An1Eg'
+    }
+  ]
+} as const;
+const address = card.wallets[0].address;
+const base = import.meta.env.BASE_URL;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Donate to clipp-rs</title>
+    <meta name="description" content="Support clipp-rs with Monero (XMR)." />
+    <link rel="icon" href={logo} type="image/svg+xml" />
+    <link rel="canonical" href={new URL(base + 'donate.html', Astro.site)} />
+  </head>
+  <body>
+    <main id="main">
+      <section aria-labelledby="donate-title">
+        <a href={base}>&larr; Back to clipp-rs</a>
+        <h1 id="donate-title">Support clipp-rs</h1>
+        <p>Scan the QR code or copy the address to send Monero (XMR).</p>
+        <tip-ts data-config={JSON.stringify(card)}>
+          <img src={base + 'assets/donate-xmr-monero.svg'} width="400" height="240" alt="Monero donation QR code" />
+        </tip-ts>
+        <code>{address}</code>
+      </section>
+    </main>
+    <script is:inline defer src={base + 'assets/tip.js'}></script>
+  </body>
+</html>
+
+<style>
+  main {
+    display: grid;
+    place-items: center;
+    min-height: 100svh;
+    padding: 32px 20px;
+  }
+  section {
+    width: min(100%, 400px);
+    min-width: 0;
+  }
+  a {
+    color: var(--accent);
+    font-size: 14px;
+    text-underline-offset: 4px;
+  }
+  h1 {
+    margin: 32px 0 8px;
+    font-size: clamp(24px, 7vw, 36px);
+    letter-spacing: -0.04em;
+    line-height: 1.2;
+  }
+  p, code {
+    color: #c1c7ce;
+  }
+  p {
+    margin: 0 0 24px;
+  }
+  tip-ts, code {
+    display: block;
+  }
+  img {
+    display: block; width: 100%; height: auto;
+  }
+  code {
+    margin-top: 16px;
+    line-height: 1.6;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+</style>
