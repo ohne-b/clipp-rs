@@ -85,6 +85,13 @@ impl Preview {
         Ok(Self(ui))
     }
 
+    // Let Slint draw its original SVGs at the backing resolution of the canvas.
+    pub fn render_scale(&self, scale_factor: f32) {
+        self.0
+            .window()
+            .dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor });
+    }
+
     pub fn back(&self) -> bool {
         if self.0.global::<Store>().get_player_fullscreen() {
             self.0.global::<Store>().set_player_fullscreen(false);

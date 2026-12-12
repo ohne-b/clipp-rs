@@ -8,17 +8,7 @@ const preview = import.meta.env.BASE_URL + 'preview.html';
   </svg>
   Try live demo
 </button>
-<dialog aria-labelledby="demo-title">
-  <div class="bar">
-    <h2 id="demo-title">Dashboard demo</h2>
-    <span>Sample clips only. Changes reset on close.</span>
-    <span class="rotate">Rotate for a larger view</span>
-    <button class="close" type="button" aria-label="Close demo" autofocus>
-      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-        <path d="m6 6 12 12M6 18 18 6" />
-      </svg>
-    </button>
-  </div>
+<dialog aria-label="ClippRS demo">
   <iframe title="Interactive ClippRS sample library" data-src={preview} allow="autoplay"></iframe>
 </dialog>
 
@@ -35,7 +25,6 @@ const preview = import.meta.env.BASE_URL + 'preview.html';
     dialog.showModal();
     frame.src = frame.dataset.src!;
   });
-  dialog.querySelector('.close')!.addEventListener('click', () => dialog.close());
   dialog.addEventListener('click', e => {
     if (e.target === dialog) dialog.close();
   });
@@ -67,40 +56,23 @@ const preview = import.meta.env.BASE_URL + 'preview.html';
   .try:active { transform: scale(.98); }
   dialog {
     color: var(--ink);
-    width: min(1160px, 96vw);
-    height: min(820px, 94dvh);
+    width: min(1160px, 96vw, 157dvh);
+    height: min(766px, 94dvh, 74vw);
     max-width: 100vw;
     max-height: 100dvh;
     padding: 0;
     border: 1px solid #ffffff25;
     background: #151516;
-    border-radius: 15px;
-    font-size: 14px;
+    border-radius: 10px;
+    overflow: hidden;
   }
-  dialog[open] { display: flex; flex-direction: column; }
   dialog.wide { width: 100vw; height: 100dvh; border: 0; border-radius: 0; }
   dialog::backdrop { background: #02080dda; backdrop-filter: blur(12px); }
-  .bar { display: flex; align-items: center; gap: 20px; min-height: 54px; padding: 0 6px 0 18px; border-bottom: 1px solid #ffffff1a; }
-  h2 { font-size: 15px; margin: 0; }
-  .bar span { font-size: 13px; color: #bec2c5; }
-  .bar .rotate { display: none; }
-  .close { margin-left: auto; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 8px; }
-  .close:focus-visible { outline-offset: -3px; }
-  .close:hover { background: #ffffff15; }
-  iframe { border: 0; width: 100%; flex: 1; }
-  @media (max-width: 700px) and (orientation: portrait) {
-    dialog { height: min(94dvh, 85vw); }
-    .bar { gap: 10px; min-height: 46px; }
-    .bar span:not(.rotate) { display: none; }
-    .bar .rotate { display: inline; font-size: 12px; }
-    .bar h2 { font-size: 14px; }
+  iframe { display: block; border: 0; width: 100%; height: 100%; }
+  @media (max-width: 700px) {
     .try { font-size: 15px; }
   }
-  @media (max-width: 359px) {
-    .bar .rotate { display: none; }
-  }
   @media (max-height: 560px) and (orientation: landscape) {
-    dialog { height: 100dvh; width: 100vw; border: 0; border-radius: 0; }
-    .bar { min-height: 44px; }
+    dialog { height: 100dvh; width: min(100vw, 167dvh); border: 0; border-radius: 0; }
   }
 </style>

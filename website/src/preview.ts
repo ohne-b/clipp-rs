@@ -4,6 +4,7 @@ import packedModule from '../demo/pkg/dashboard_bg.wasm.gz?url';
 
 const base = import.meta.env.BASE_URL;
 const desktop = document.querySelector<HTMLElement>('#desktop')!;
+const canvas = document.querySelector('canvas')!;
 const status = document.querySelector<HTMLElement>('#status')!;
 const video = document.querySelector('video')!;
 const bitmap = document.createElement('canvas');
@@ -17,8 +18,8 @@ let timer = 0;
 // The Slint window has a minimum logical size. Scale its isolated frame as a unit.
 function resize() {
   const scale = Math.min(1, Math.max(1, innerWidth) / 1070, Math.max(1, innerHeight) / 640);
-  const width = Math.min(innerWidth / scale, 1380);
-  const height = Math.min(innerHeight / scale, 900);
+  const width = innerWidth / scale;
+  const height = innerHeight / scale;
   Object.assign(desktop.style, {
     width: width + 'px',
     height: height + 'px',
@@ -26,6 +27,14 @@ function resize() {
     top: (innerHeight - height * scale) / 2 + 'px',
     transform: `scale(${scale})`,
   });
+
+  // Supersample SVGs on low-density screens. Winit enforces the window's
+  // minimum logical size before CSS transforms, so never go below native DPI.
+  const density =
+    width <= 1440 && height <= 1000 ? Math.max(devicePixelRatio, 2) : devicePixelRatio;
+  const ratio = density / devicePixelRatio;
+  canvas.style.setProperty('--resolution', String(ratio));
+  if (ui) ui.render_scale(density);
 }
 
 // The desktop player uses a native video surface. Place a browser video in the
@@ -118,12 +127,15 @@ async function start() {
         ? response.body
         : response.body.pipeThrough(new DecompressionStream('gzip'));
     await init({
-      module_or_path: new Response(bytes, { headers: { 'Content-Type': 'application/wasm' } }),
+      module_or_path: new Response(bytes, {
+        headers: { 'Content-Type': 'application/wasm' },
+      }),
     });
   } else {
     await init();
   }
   ui = new Preview();
+  resize();
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !ui.back()) parent.postMessage('close', location.origin);
   });
@@ -134,4 +146,8 @@ start().catch((error) => {
   console.error(error);
   status.querySelector('span')!.textContent =
     'The demo couldn’t start. Try a browser with WebGL enabled.';
+  status.querySelector('button')!.hidden = false;
 });
+status
+  .querySelector('button')!
+  .addEventListener('click', () => parent.postMessage('close', location.origin));

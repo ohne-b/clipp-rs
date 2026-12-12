@@ -17,6 +17,7 @@ import { repository } from '../lib/releases';
     <div id="status" role="status">
       <span>Opening the sample library…</span>
       <a href={repository + '/blob/main/docs/usage.md'} target="_blank" rel="noopener">Recording guide ↗</a>
+      <button type="button" hidden>Close</button>
     </div>
     <script>
       import '../preview';
@@ -27,10 +28,18 @@ import { repository } from '../lib/releases';
 <style>
   body { margin: 0; background: #171718; color: #ececec; font: 15px system-ui, sans-serif; overflow: hidden; }
   #desktop { position: absolute; transform-origin: top left; }
-  canvas { display: block; width: 100% !important; height: 100% !important; outline: none; }
+  canvas {
+    display: block;
+    width: calc(100% * var(--resolution, 1)) !important;
+    height: calc(100% * var(--resolution, 1)) !important;
+    transform: scale(calc(1 / var(--resolution, 1)));
+    transform-origin: top left;
+    outline: none;
+  }
   video { position: absolute; pointer-events: none; object-fit: contain; }
   #status { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; background: #171718; }
   #status[hidden] { display: none; }
   #status span { max-width: 90vw; text-align: center; }
   a { color: #73edaa; }
+  button { font: inherit; background: none; border: 0; color: inherit; cursor: pointer; padding: 12px; }
 </style>

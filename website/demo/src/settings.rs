@@ -15,13 +15,13 @@ fn select_mode(ui: &Dashboard, mode: i32) {
     let target = match mode {
         0 => "Primary display",
         1 => "Automatically detect a game",
-        _ => "Highlands",
+        _ => "Project CARS",
     };
     store.set_mode_targets(strings(&[target]));
     store.set_mode_indices([0].as_slice().into());
     store.set_mode_index(0);
     store.set_automatic_game(mode == 1);
-    ui.set_capture_source(if mode == 1 { "Highlands" } else { target }.into());
+    ui.set_capture_source(if mode == 1 { "Project CARS" } else { target }.into());
     ui.set_source_is_window(mode != 0);
 }
 
@@ -54,6 +54,7 @@ pub fn connect(ui: &Dashboard) {
     store.set_audio_rate_options(strings(&["160 kbps", "256 kbps", "320 kbps"]));
     store.set_audio_rate_index(1);
     store.set_storage_folder("Sample library".into());
+    store.set_detected_game_icon(library::racing_icon());
     store.set_source_mode(1);
     select_mode(ui, 1);
 

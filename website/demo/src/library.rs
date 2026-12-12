@@ -2,6 +2,10 @@ use super::*;
 use slint::Image;
 use std::{cell::RefCell, rc::Rc};
 
+pub fn racing_icon() -> Image {
+    Image::load_from_data(include_bytes!("../icons/racing.svg"), Some("svg")).unwrap()
+}
+
 struct Item {
     card: ClipCard,
     session: bool,
@@ -16,10 +20,16 @@ fn sample(id: &str, title: &str, game: &str, data: &[u8], duration: &str, bytes:
             id: id.into(),
             title: title.into(),
             game: game.into(),
+            game_icon: if game == "Veloren" {
+                Image::load_from_data(include_bytes!("../icons/mountains.svg"), Some("svg"))
+                    .unwrap()
+            } else {
+                racing_icon()
+            },
             duration: duration.into(),
             thumbnail,
             has_thumbnail: true,
-            favorite: id == "valley",
+            favorite: id == "circuit",
             file_size: if bytes >= 1_000_000 {
                 format!("{:.1} MB", bytes as f32 / 1e6)
             } else {
@@ -28,7 +38,7 @@ fn sample(id: &str, title: &str, game: &str, data: &[u8], duration: &str, bytes:
             .into(),
             ..Default::default()
         },
-        session: id == "lake",
+        session: id == "drift",
         trashed: false,
         bytes,
     }
@@ -148,44 +158,44 @@ pub fn connect(ui: &Dashboard) {
         ui: ui.as_weak(),
         items: RefCell::new(vec![
             sample(
-                "valley",
-                "Castle overlook",
-                "Highlands",
-                include_bytes!("../../public/media/valley.webp"),
+                "circuit",
+                "Sunset run",
+                "Project CARS",
+                include_bytes!("../../public/media/circuit.webp"),
                 "0:30",
-                include_bytes!("../../public/media/valley.mp4").len(),
+                include_bytes!("../../public/media/circuit.mp4").len(),
             ),
             sample(
-                "coast",
-                "Coastal sprint",
-                "Riviera",
-                include_bytes!("../../public/media/coast.webp"),
+                "summit",
+                "At the summit",
+                "Veloren",
+                include_bytes!("../../public/media/summit.webp"),
                 "",
-                include_bytes!("../../public/media/coast.webp").len(),
+                include_bytes!("../../public/media/summit.webp").len(),
             ),
             sample(
-                "orbit",
-                "Arrival at the rings",
-                "Orbit",
-                include_bytes!("../../public/media/orbit.webp"),
+                "glider",
+                "Night flight",
+                "Veloren",
+                include_bytes!("../../public/media/glider.webp"),
                 "",
-                include_bytes!("../../public/media/orbit.webp").len(),
+                include_bytes!("../../public/media/glider.webp").len(),
             ),
             sample(
-                "lake",
-                "Night at the lake",
-                "Highlands",
-                include_bytes!("../../public/media/lake.webp"),
+                "drift",
+                "Drift practice",
+                "Project CARS",
+                include_bytes!("../../public/media/drift.webp"),
                 "0:12",
-                include_bytes!("../../public/media/lake.mp4").len(),
+                include_bytes!("../../public/media/drift.mp4").len(),
             ),
             sample(
-                "ruins",
-                "The lost shrine",
-                "Highlands",
-                include_bytes!("../../public/media/ruins.webp"),
+                "pagani",
+                "Pagani Huayra",
+                "Project CARS",
+                include_bytes!("../../public/media/pagani.webp"),
                 "",
-                include_bytes!("../../public/media/ruins.webp").len(),
+                include_bytes!("../../public/media/pagani.webp").len(),
             ),
         ]),
     });
@@ -210,7 +220,7 @@ pub fn connect(ui: &Dashboard) {
         }
         lib.render();
     });
-    store.set_game_options(strings(&["Highlands", "Orbit", "Riviera"]));
+    store.set_game_options(strings(&["Project CARS", "Veloren"]));
     store.on_matching_games(|games, query| {
         let query = query.to_lowercase();
         games

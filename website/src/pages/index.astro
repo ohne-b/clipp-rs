@@ -25,13 +25,13 @@ const base = import.meta.env.BASE_URL;
     <meta property="og:type" content="website" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
-    <meta property="og:image" content={new URL(base + 'media/valley.webp', Astro.site)} />
+    <meta property="og:image" content={new URL(base + 'media/circuit.webp', Astro.site)} />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="canonical" href={new URL(base, Astro.site)} />
     <link rel="license" href={base + 'notices.txt'} />
     <link rel="icon" href={logo} type="image/svg+xml" />
     <link rel="preload" href={manrope} as="font" type="font/ttf" crossorigin />
-    <link rel="preload" href={base + 'media/valley.webp'} as="image" fetchpriority="high" />
+    <link rel="preload" href={base + 'media/circuit.webp'} as="image" fetchpriority="high" />
   </head>
   <body>
     <header class="nav">
@@ -56,10 +56,10 @@ const base = import.meta.env.BASE_URL;
       <section class="hero hero--film" data-enter aria-labelledby="headline">
         <div class="wrap">
           <div class="hero-text">
-            <h1 id="headline">Game clips,<br /> one key away<span>.</span></h1>
+            <h1 id="headline">Record your<br /> gameplay<span>.</span></h1>
             <p class="hero__lead">
-              Press <kbd>F8</kbd> to save the last 30 seconds of gameplay.
-              Clips and full sessions stay on your PC.
+              Press <kbd>F8</kbd> to save the last 30 seconds.<br />
+              Record a full session with <kbd>Alt</kbd> + <kbd>F7</kbd>.
             </p>
             <div class="btn-row">
               <a class="btn" data-download href={releases} target="_blank" rel="noopener noreferrer">
@@ -68,7 +68,10 @@ const base = import.meta.env.BASE_URL;
               </a>
               <Demo />
             </div>
-            <p class="requirements">Windows 11 x64 <span>·</span> Free and open source</p>
+            <p class="requirements">
+              Windows 11 x64 <span>·</span> Free and open source <span>·</span>
+              <a href={base + 'notices.txt'}>Credits</a>
+            </p>
           </div>
         </div>
         <Replay />

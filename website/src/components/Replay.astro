@@ -5,11 +5,13 @@ import sound from '../../../assets/icons/volume.svg?url';
 import silent from '../../../assets/icons/volume-off.svg?url';
 import expand from '../../../assets/icons/fullscreen.svg?url';
 import shrink from '../../../assets/icons/exit-fullscreen.svg?url';
-const media = import.meta.env.BASE_URL + 'media/valley';
+const media = import.meta.env.BASE_URL + 'media/circuit';
 ---
 <div class="replay">
   <video muted playsinline loop preload="none" poster={media + '.webp'}
-    src={media + '.mp4'} aria-label="A red-cloaked traveler overlooking a castle and waterfalls at sunset">
+    aria-label="Racing highlights from Project CARS">
+    <source src={media + '-av1.mp4'} type='video/mp4; codecs="av01.0.05M.08, mp4a.40.2"' />
+    <source src={media + '.mp4'} type="video/mp4" />
   </video>
   <div class="transport wrap" role="group" aria-label="Sample clip" hidden>
     <button class="toggle" type="button" aria-label="Play clip">
@@ -84,7 +86,8 @@ const media = import.meta.env.BASE_URL + 'media/valley';
   if (video.canPlayType('video/mp4')) {
     transport.hidden = false;
     updateTime();
-    if (!reduced.matches) void video.play().catch(() => {});
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (!reduced.matches && !connection?.saveData) void video.play().catch(() => {});
   }
 </script>
 
@@ -101,8 +104,8 @@ const media = import.meta.env.BASE_URL + 'media/valley';
     content: '';
     pointer-events: none;
     background:
-      linear-gradient(90deg, #050b12ba, #050b12aa 34%, #050b1200 64%),
-      linear-gradient(180deg, #02090fd9, transparent 22%, transparent 68%, #03090ee8);
+      linear-gradient(90deg, #050b12df, #050b12b8 32%, #050b1200 68%),
+      linear-gradient(180deg, #02090fe8, transparent 25%, transparent 64%, #03090ef2);
   }
   .transport {
     display: flex;
@@ -159,7 +162,7 @@ const media = import.meta.env.BASE_URL + 'media/valley';
   .replay:fullscreen video { object-fit: contain; cursor: pointer; }
   .replay:fullscreen::after { background: linear-gradient(transparent 78%, #000b); }
   @media (max-aspect-ratio: 6/5), (max-width: 760px) and (min-height: 561px) {
-    .replay:not(:fullscreen) video { height: 55%; object-position: 86% center; }
+    .replay:not(:fullscreen) video { height: 55%; object-position: 65% center; }
     .replay:not(:fullscreen)::after {
       background: linear-gradient(#050b12d9, transparent 17%, transparent 31%, var(--bg) 55%);
     }
