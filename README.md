@@ -31,10 +31,6 @@ and the [installation guide](docs/installation.md).
   <img src=".github/assets/ram-comparison.png" width="800" alt="Approximate RAM in MB with the dashboard open and closed, respectively. clipp-rs 80 and 70, PalaClips 220 and 55, OBS Studio 280 and 280, Medal.tv 510 and 530, Outplayed 1200 and 620.">
 </picture>
 
-Each bar shows median private RAM during a 1080p capture test, including helper
-processes. We minimized OBS to the tray for the second reading. Outplayed
-recorded continuously with Overwolf.
-
 ## Contributing
 
 See [Contributing](docs/CONTRIBUTING.md) for the Windows build and tests.
