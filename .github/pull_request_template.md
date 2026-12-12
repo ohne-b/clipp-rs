@@ -12,4 +12,4 @@
 
 ## Remaining risks or release requirements
 
-<!-- Keep incomplete work in draft. Merge and publication each require authorization. -->
+<!-- Keep incomplete work in draft. Note any outstanding validation or release steps. -->

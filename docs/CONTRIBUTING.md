@@ -77,7 +77,8 @@ and tested head SHAs, commands, results, CI links, and outstanding limitations.
 For a UI change, show the full window. For a capture change, include a playable
 sample or the measurements that reproduce the issue.
 
-Merge only with authorization. Use a merge commit with the conventional PR
+A release request includes merging the changes needed to prepare that release.
+Use a merge commit with the conventional PR
 title and number, for example `fix(player): restore the paused frame after resize (#123)`.
 Publish releases through the separate manual release workflow. Preserve
 existing settings, libraries and unfinished saves. Keep
