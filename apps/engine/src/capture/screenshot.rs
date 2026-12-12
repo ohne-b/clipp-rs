@@ -28,7 +28,7 @@ pub(crate) fn take(ffmpeg: &Path, selector: Selector, path: &Path) -> Result<(),
     };
     // Let Windows Graphics Capture choose the native size. Preserve the RGB frame through PNG.
     let graph = format!(
-        "gfxcapture={selector}:capture_cursor=0:display_border=1:premultiplied=1,hwdownload,format=bgra,format=rgb24"
+        "gfxcapture={selector}:capture_cursor=0:display_border=0:premultiplied=1,hwdownload,format=bgra,format=rgb24"
     );
     // A static source can wait for another frame during teardown. Stop at the atomic PNG rename.
     let result = invoke_until(
