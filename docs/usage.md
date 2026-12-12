@@ -102,13 +102,12 @@ Finish an active session before changing capture settings.
 
 ## Shortcuts
 
-Open **Keyboard shortcuts** in the left rail. Select the current keys or
-**Set shortcut**, then press a letter, digit or F1–F24 (except F12). You can
-hold Ctrl, Alt, Shift or Win. Release the key to save, or press **Esc** to cancel.
-Use **×** beside a shortcut to clear it. To reset all shortcuts, open
-**Shortcut help** and choose **Restore defaults**. Shortcuts work with the
-dashboard closed and stay assigned across updates.
-
+Open **Keyboard shortcuts** in the left rail. Select an action’s keyboard
+button and press the combination you want. Use a letter, digit or F1–F24
+(except F12), optionally with Ctrl, Alt, Shift or Win. Esc cancels recording.
+Use the trash button to clear an assignment, or open **Shortcut help** and
+choose **Restore defaults**. Release the recorded key to apply a shortcut. It works while the dashboard is closed and
+stays assigned across updates.
 Saving a replay and adding a bookmark can share a shortcut. Starting and
 stopping a session and taking a screenshot each need their own shortcut.
 

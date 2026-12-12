@@ -14,8 +14,6 @@ use std::{cell::RefCell, ffi::OsStr, rc::Rc};
 pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     use slint::{Model, ModelRc, VecModel};
     super::presets::attach(ui, app);
-    ui.global::<crate::Store>()
-        .on_shortcut_keys(|chord| crate::features::settings::keycaps(&chord));
     fn add_app(ui: &Dashboard, p: &std::path::Path) {
         let store = ui.global::<crate::Store>();
         let mut apps: Vec<_> = store.get_audio_apps().iter().collect();
