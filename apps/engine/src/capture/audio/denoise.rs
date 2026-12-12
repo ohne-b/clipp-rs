@@ -66,6 +66,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn compensates_one_frame_of_delay_and_keeps_stereo_channels_independent() {
+        let mut filter = MicFilter::new();
+        let mut samples = vec![[0.; 2]; 2 * BLOCK];
+        samples[BLOCK / 2][0] = 0.8;
+        let mut queue = VecDeque::from([Packet { start: 0, samples }]);
+        let mut mic = [[0.; 2]; BLOCK];
+        filter.render(&mut queue, 0, &mut mic, 1., false);
+        let peak = mic
+            .iter()
+            .enumerate()
+            .max_by(|(_, a), (_, b)| a[0].abs().total_cmp(&b[0].abs()))
+            .unwrap();
+        assert_eq!(peak.0, BLOCK / 2);
+        assert!(mic.iter().all(|frame| frame[1] == 0.));
+        assert!(queue.is_empty());
+    }
+
+    #[test]
     fn attenuates_stationary_noise_and_preserves_centered_mono() {
         let mut filter = MicFilter::new();
         let mut seed = 1u32;
