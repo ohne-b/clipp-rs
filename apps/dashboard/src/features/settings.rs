@@ -1,5 +1,7 @@
 use crate::{Dashboard, Shortcuts, Store};
-use clipp_protocol::{AUTO_GAME, Choice, DEFAULT_SCREENSHOT_HOTKEY, Settings, Sources};
+use clipp_protocol::{
+    AUTO_GAME, AudioBitrate, Choice, DEFAULT_SCREENSHOT_HOTKEY, Settings, Sources, VideoFormat,
+};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 pub(crate) const SIZES: [(u32, u32); 6] = [
@@ -12,7 +14,19 @@ pub(crate) const SIZES: [(u32, u32); 6] = [
 ];
 pub(crate) const FPS: [u32; 4] = [24, 30, 60, 120];
 pub(crate) const BUFFER: [u32; 6] = [15, 30, 60, 120, 180, 300];
-pub(crate) const BITRATE: [u32; 5] = [3000, 6000, 12000, 20000, 35000];
+pub(crate) const BITRATE: [u32; 8] = [3000, 6000, 12000, 20000, 35000, 50000, 70000, 100000];
+const FORMATS: [VideoFormat; 5] = [
+    VideoFormat::H264,
+    VideoFormat::Hevc,
+    VideoFormat::Av1,
+    VideoFormat::HevcHdr,
+    VideoFormat::Av1Hdr,
+];
+const AUDIO_RATES: [AudioBitrate; 3] = [
+    AudioBitrate::Kbps160,
+    AudioBitrate::Kbps256,
+    AudioBitrate::Kbps320,
+];
 const BUDGET: [u32; 8] = [0, 5, 10, 25, 50, 100, 250, 500];
 const TALK: [u16; 4] = [0, 0xA3, 0xA5, 4];
 pub(crate) const ENCODERS: [&str; 5] = ["auto", "software", "nvenc", "qsv", "amf"];
@@ -111,6 +125,25 @@ pub(crate) fn populate(ui: &Dashboard, settings: &Settings, sources: &mut Source
                 })
                 .collect::<Vec<_>>(),
         )));
+    }
+    store.set_has_encoding(settings.encoding.is_some());
+    if let Some(encoding) = settings.encoding {
+        let (index, labels) = options(&FORMATS, encoding.format, |format| match format {
+            VideoFormat::H264 => "H.264".into(),
+            VideoFormat::Hevc => "HEVC".into(),
+            VideoFormat::Av1 => "AV1".into(),
+            VideoFormat::HevcHdr => "HEVC · 10-bit HDR".into(),
+            VideoFormat::Av1Hdr => "AV1 · 10-bit HDR".into(),
+        });
+        store.set_format_options(labels);
+        store.set_format_index(index);
+        store.set_profile_index(encoding.performance.into());
+        let (index, labels) = options(&AUDIO_RATES, encoding.audio, |rate| {
+            format!("{} kbps", rate.kbps())
+        });
+        store.set_audio_rate_options(labels);
+        store.set_audio_rate_index(index);
+        store.set_suppress_mic_noise(encoding.suppress_mic_noise);
     }
     store.set_has_recording_options(settings.recording_options.is_some());
     if let Some(options) = settings.recording_options {
@@ -237,6 +270,12 @@ pub(crate) fn read(ui: &Dashboard, mut settings: Settings, sources: &Sources) ->
             })
             .collect();
     }
+    if let Some(encoding) = &mut settings.encoding {
+        encoding.format = choice(&FORMATS, store.get_format_index(), encoding.format);
+        encoding.performance = store.get_profile_index() == 1;
+        encoding.audio = choice(&AUDIO_RATES, store.get_audio_rate_index(), encoding.audio);
+        encoding.suppress_mic_noise = store.get_suppress_mic_noise();
+    }
     if let Some(options) = &mut settings.recording_options {
         let store = ui.global::<Store>();
         options.capture_cursor = store.get_capture_cursor();
@@ -278,6 +317,9 @@ pub(crate) fn apply_edit(current: &mut Settings, before: &Settings, after: Setti
     }
     copy_changes!(current, before, after; target, width, height, fps, bitrate_kbps, replay_seconds,
         encoder, desktop_audio, microphone, replay_enabled);
+    if let (Some(c), Some(b), Some(a)) = (&mut current.encoding, &before.encoding, after.encoding) {
+        copy_changes!(c, b, a; format, performance, audio, suppress_mic_noise);
+    }
     if let (Some(c), Some(b), Some(a)) = (
         &mut current.preferences,
         &before.preferences,
@@ -437,6 +479,24 @@ fn source_options(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn queued_format_change_preserves_new_audio_preferences() {
+        let before = Settings {
+            encoding: Some(Default::default()),
+            ..Default::default()
+        };
+        let mut edit = before.clone();
+        edit.encoding.as_mut().unwrap().format = VideoFormat::HevcHdr;
+        let mut current = before.clone();
+        current.encoding.as_mut().unwrap().audio = AudioBitrate::Kbps320;
+        current.encoding.as_mut().unwrap().suppress_mic_noise = true;
+        apply_edit(&mut current, &before, edit);
+        let encoding = current.encoding.unwrap();
+        assert_eq!(encoding.format, VideoFormat::HevcHdr);
+        assert_eq!(encoding.audio, AudioBitrate::Kbps320);
+        assert!(encoding.suppress_mic_noise);
+    }
 
     #[test]
     fn saving_volume_preserves_changes_made_while_the_edit_was_queued() {
