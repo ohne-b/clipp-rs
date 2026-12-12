@@ -75,7 +75,7 @@ component CardButton inherits Action {
     width: 32px; height: 32px; icon-size: 18px; icon-only: true;
     border-radius: Theme.radius; border-width: self.focus-visible ? 1px : 0px;
     border-color: Theme.ink;
-    background: self.pressed ? #161619 : self.hovered || self.focus-visible ? #353539 : #202022;
+    background: self.pressed ? #161619 : self.focus-visible ? #353539 : self.hovered ? Theme.raised-hover : #202022;
     opacity: 1;
     icon-ink: self.enabled ? Theme.ink : #a1a1aa;
 }

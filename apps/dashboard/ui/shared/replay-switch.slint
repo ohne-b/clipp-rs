@@ -21,8 +21,8 @@ export component ReplaySwitch inherits Action {
         x: root.show-label ? parent.width - self.width - root.inset : (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         width: 52px; height: 28px; border-radius: self.height / 2;
-        background: root.checked ? (root.hovered ? #54e6a1 : Theme.accent)
-            : root.hovered ? Theme.hover : Theme.field;
+        background: root.checked ? (root.hovered ? Theme.accent-hover : Theme.accent)
+            : root.hovered ? Theme.raised-hover : Theme.field;
         border-width: 1px;
         border-color: root.focus-visible ? Theme.ink : transparent;
         animate background { duration: 130ms; easing: ease-out; }

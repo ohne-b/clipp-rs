@@ -85,13 +85,15 @@ export component TitleBar inherits Rectangle {
         }
     }
     recorder := HorizontalLayout {
-        x: Theme.rail-width; y: 7px; width: self.preferred-width; height: 34px; spacing: 4px;
+        x: Theme.rail-width; y: (parent.height - self.height) / 2;
+        width: self.preferred-width; height: 40px; spacing: 4px;
         HorizontalLayout {
-            spacing: 3px;
+            y: (parent.height - self.height) / 2; height: self.preferred-height; spacing: 3px;
             HistoryButton { enabled: root.can-go-back; clicked => { root.history-step(false); } }
             HistoryButton { forward: true; enabled: root.can-go-forward; clicked => { root.history-step(true); } }
         }
         source := Action {
+            y: (parent.height - self.height) / 2;
             label: Store.connected ? "Capture source" : "Connect recorder"; quiet: true; inset: 7px;
             display-text: !Store.connected ? (Store.connecting ? "Connecting…" : "Recorder offline")
                 : root.source-is-window && Store.detected-game != "" ? Store.detected-game : root.capture-source;
@@ -109,22 +111,27 @@ export component TitleBar inherits Rectangle {
         }
         Action {
             label: "Save clip"; display-text: root.compact ? "Clip" : "Clip " + root.replay-duration + "s"; quiet: true; inset: 7px;
-            keycaps: root.save-keycaps; prominent-label: true;
+            height: parent.height; keycaps: root.save-keycaps; prominent-label: true;
             hint: "Save clip" + (root.clip-shortcut-display != "" ? " · " + root.clip-shortcut-display : "");
             enabled: Store.connected && root.can-save; clicked => { root.save-clip(); }
         }
         Action {
             label: root.session-active ? "Stop recording" : "Record session";
             display-text: root.compact ? (root.session-active ? "Stop" : "Record") : root.session-active ? "Stop recording" : "Long recording";
-            keycaps: root.session-keycaps; prominent-label: true; quiet: true; inset: 7px;
+            height: parent.height; keycaps: root.session-keycaps; prominent-label: true; quiet: true; inset: 7px;
             hint: self.label + (root.session-shortcut-display != "" ? " · " + root.session-shortcut-display : "");
             enabled: Store.connected && (!Store.preset-off || root.session-active); selected: root.session-active; clicked => { root.toggle-session(); }
         }
         ReplaySwitch {
+            y: (parent.height - self.height) / 2;
             show-label: !root.compact; checked: root.buffer-active;
             enabled: Store.connected; clicked => { root.toggle-buffer(); }
         }
-        if root.session-active: Action { label: "Bookmark"; icon-only: true; quiet: true; symbol: @image-url("../../../../assets/icons/bookmark.svg"); clicked => { root.add-bookmark(); } }
+        if root.session-active: Action {
+            y: (parent.height - self.height) / 2;
+            label: "Bookmark"; icon-only: true; quiet: true; symbol: @image-url("../../../../assets/icons/bookmark.svg");
+            clicked => { root.add-bookmark(); }
+        }
     }
     captions := HorizontalLayout {
         x: parent.width - 3 * Theme.caption-button-width; width: 3 * Theme.caption-button-width; height: parent.height;

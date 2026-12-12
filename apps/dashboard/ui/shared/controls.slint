@@ -35,8 +35,9 @@ export component Action inherits Rectangle {
     vertical-stretch: 0;
     border-radius: Theme.radius;
     background: !root.enabled ? transparent : root.focus-visible ? (root.primary ? Theme.ink : Theme.focus-fill)
-        : root.primary ? (mouse.has-hover ? #54e6a1 : Theme.accent)
-        : mouse.has-hover ? Theme.hover : root.selected || !root.quiet ? Theme.raised : transparent;
+        : root.primary ? (mouse.has-hover ? Theme.accent-hover : Theme.accent)
+        : root.selected || !root.quiet ? (mouse.has-hover ? Theme.raised-hover : Theme.raised)
+        : mouse.has-hover ? Theme.hover : transparent;
     opacity: root.enabled ? 1 : root.keycaps.length > 0 ? 0.7 : 0.46;
     accessible-role: button;
     accessible-label: root.label;
@@ -122,14 +123,17 @@ export component SearchField inherits Rectangle {
     }
     height: 32px; min-width: 100px; horizontal-stretch: 1;
     private property <length> text-left: root.show-icon ? 34px : 9px;
-    border-radius: Theme.radius; background: input.has-focus ? Theme.focus-fill : Theme.field;
+    border-radius: Theme.radius;
+    background: input.has-focus ? Theme.raised-hover : Theme.field;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent.with-alpha(0.55) : transparent;
     if root.show-icon: Image {
         x: 11px; y: (parent.height - self.height) / 2; width: 15px; height: 15px;
-        source: @image-url("../../../../assets/icons/search.svg"); colorize: input.has-focus ? Theme.ink : Theme.soft;
+        source: @image-url("../../../../assets/icons/search.svg"); colorize: Theme.soft;
     }
     if root.value == "": Text {
         x: root.text-left; width: parent.width - self.x - 9px; height: parent.height; overflow: elide;
-        text: root.hint; font-size: 12px; color: input.has-focus ? Theme.ink : Theme.soft; vertical-alignment: center;
+        text: root.hint; font-size: 12px; color: Theme.soft; vertical-alignment: center;
     }
     FocusScope {
         focus-on-click: false;
