@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="-53 -53 106 106" role="img" aria-labelledby="title">
+  <title id="title">clipp-rs</title>
+  <defs>
+    <path id="tooth" d="M46 3L51 0 46 -3Z"/>
+    <g id="quarter" stroke-width="3" stroke-linejoin="round">
+      <use href="#tooth"/>
+      <use href="#tooth" transform="rotate(11.25)"/>
+      <use href="#tooth" transform="rotate(22.5)"/>
+      <use href="#tooth" transform="rotate(33.75)"/>
+      <use href="#tooth" transform="rotate(45)"/>
+      <use href="#tooth" transform="rotate(56.25)"/>
+      <use href="#tooth" transform="rotate(67.5)"/>
+      <use href="#tooth" transform="rotate(78.75)"/>
+    </g>
+    <path id="tab" d="M-7 -42L0 -35 7 -42Z"/>
+    <circle id="hole" cy="-40" r="3"/>
+    <mask id="cutouts" maskUnits="userSpaceOnUse" x="-53" y="-53" width="106" height="106">
+      <rect x="-53" y="-53" width="106" height="106" fill="white"/>
+      <use href="#hole"/>
+      <use href="#hole" transform="rotate(72)"/>
+      <use href="#hole" transform="rotate(144)"/>
+      <use href="#hole" transform="rotate(216)"/>
+      <use href="#hole" transform="rotate(288)"/>
+    </mask>
+  </defs>
+  <g fill="#3F454D" stroke="#3F454D" mask="url(#cutouts)">
+    <circle r="43" fill="none" stroke-width="9"/>
+    <use href="#quarter"/>
+    <use href="#quarter" transform="rotate(90)"/>
+    <use href="#quarter" transform="rotate(180)"/>
+    <use href="#quarter" transform="rotate(270)"/>
+    <g stroke-width="6" stroke-linejoin="round">
+      <use href="#tab"/>
+      <use href="#tab" transform="rotate(72)"/>
+      <use href="#tab" transform="rotate(144)"/>
+      <use href="#tab" transform="rotate(216)"/>
+      <use href="#tab" transform="rotate(288)"/>
+    </g>
+  </g>
+  <path fill="#30A46C" transform="matrix(.103515625 0 0 .103515625 -53 -53)"
+        d="M376.836 312.558
+           C376.836 288.097 387.626 283.886 407.47 295.344
+           L750.706 493.544
+           C772.822 506.314 772.822 517.686 750.706 530.456
+           L407.47 728.656
+           C387.626 740.114 376.836 735.903 376.836 711.442Z"/>
+</svg>

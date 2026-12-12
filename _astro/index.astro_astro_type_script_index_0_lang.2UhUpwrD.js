@@ -1,0 +1,1 @@
+import{r as e}from"./releases.DZojaz8s.js";var t=document.querySelector(`[data-download]`);e().then(e=>{e!==`https://github.com/ohne-b/clipp-rs/releases`&&(t.href=e,t.removeAttribute(`target`))});
