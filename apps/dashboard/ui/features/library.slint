@@ -241,6 +241,56 @@ component Tile inherits Rectangle {
     }
 }
 
+component EmptyLibrary inherits Rectangle {
+    callback reset;
+    vertical-stretch: 1;
+    private property <bool> filtered: Store.library-ready && Store.library-filtered;
+    private property <image> symbol: root.filtered ? @image-url("../../../../assets/icons/search.svg")
+        : Store.page == 6 ? @image-url("../../../../assets/icons/star.svg")
+        : Store.page == 5 ? @image-url("../../../../assets/icons/device-gamepad.svg")
+        : Store.page == 4 ? @image-url("../../../../assets/icons/photo-video.svg")
+        : Store.page == 2 ? @image-url("../../../../assets/icons/trash.svg")
+        : Store.page == 1 ? @image-url("../../../../assets/icons/movie.svg")
+        : @image-url("../../../../assets/icons/layout-grid.svg");
+    private property <string> title: !Store.library-ready ? (Store.connecting || Store.connected ? "Loading library…" : "Library unavailable")
+        : Store.page == 5 ? (root.filtered ? "No matching games" : "No recorded games yet")
+        : Store.page == 4 ? (root.filtered ? "No matching screenshots" : "No screenshots yet")
+        : Store.page == 1 ? (root.filtered ? "No matching sessions" : "No sessions yet")
+        : Store.page == 6 ? (root.filtered ? "No matching favorites" : "No favorites yet")
+        : root.filtered ? "No matching clips" : Store.page == 2 ? "Trash is empty" : "No clips yet";
+    private property <string> guidance: Store.page == 6 ? "Select the star on a clip to keep it here."
+        : Store.page == 5 ? "Record a recognized game to see it here."
+        : Store.page == 4 ? (Store.saved-shortcuts.screenshot == "" ? "Use the camera button above to take a screenshot."
+            : "Press " + Store.saved-shortcuts.screenshot + " to take a screenshot.")
+        : Store.page == 2 ? "Clips you move to Trash can be restored here."
+        : Store.page == 1 ? (Store.saved-shortcuts.session == "" ? "Use Long recording to start a session."
+            : "Press " + Store.saved-shortcuts.session + " to start or stop a session.")
+        : "Start a recording or save a replay.";
+
+    VerticalLayout {
+        alignment: center; spacing: 8px;
+        Rectangle {
+            height: 54px;
+            Rectangle {
+                width: 46px; height: 46px; border-radius: Theme.workspace-radius;
+                background: Theme.field;
+                Image { width: 24px; height: 24px; source: root.symbol; colorize: Theme.accent; }
+            }
+        }
+        Text {
+            text: root.title; color: Theme.ink; font-size: 16px; font-weight: 600;
+            horizontal-alignment: center;
+        }
+        if Store.library-ready && !root.filtered: Text {
+            text: root.guidance; color: Theme.soft; font-size: 12px; horizontal-alignment: center;
+        }
+        if root.filtered: HorizontalLayout {
+            alignment: center;
+            Action { label: "Reset filters"; clicked => { root.reset(); } }
+        }
+    }
+}
+
 export component Library inherits Rectangle {
     callback navigate(int);
     callback search-changed(string);
@@ -299,7 +349,9 @@ export component Library inherits Rectangle {
             clip-search := SearchField {
                 width: clamp(toolbar.width * 0.19, 144px, 184px); show-icon: true;
                 value <=> Store.search;
-                hint: Store.page == 5 ? "Search games" : Store.page == 4 ? "Search screenshots" : "Search clips";
+                hint: Store.page == 5 ? "Search games" : Store.page == 4 ? "Search screenshots"
+                    : Store.page == 1 ? "Search sessions" : Store.page == 6 ? "Search favorites"
+                    : Store.page == 2 ? "Search trash" : "Search clips";
                 edited(query) => { root.search-changed(query); }
                 cleared => { root.browse-current(); }
             }
@@ -382,48 +434,8 @@ export component Library inherits Rectangle {
             padding-left: Theme.edge; padding-right: Theme.edge; padding-top: 4px; padding-bottom: 4px;
             spacing: 8px;
 
-            if Store.clip-groups.length == 0: Rectangle {
-                vertical-stretch: 1;
-                VerticalLayout {
-                    alignment: center;
-                    spacing: 8px;
-                    Rectangle {
-                        height: 38px;
-                        Image {
-                            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-                            width: 28px; height: 28px; colorize: Theme.soft;
-                            source: Store.page == 4 ? @image-url("../../../../assets/icons/photo-video.svg")
-                                : Store.page == 2 ? @image-url("../../../../assets/icons/trash.svg") : @image-url("../../../../assets/icons/movie.svg");
-                        }
-                    }
-                    Text {
-                        text: !Store.library-ready ? (Store.connecting || Store.connected ? "Loading library…" : "Library unavailable")
-                            : Store.page == 5 ? (Store.library-filtered ? "No matching games" : "No recorded games yet")
-                            : Store.page == 6 && !Store.library-filtered ? "No favorites yet"
-                            : Store.page == 4 ? (Store.library-filtered ? "No matching screenshots" : "No screenshots yet")
-                            : Store.library-filtered ? "No matching clips" : Store.page == 0 ? "No clips yet" : Store.page == 1 ? "No sessions yet" : "Trash is empty";
-                        color: Theme.ink;
-                        font-size: 16px;
-                        font-weight: 600;
-                        horizontal-alignment: center;
-                    }
-                    if Store.library-ready && Store.library-filtered: HorizontalLayout {
-                        alignment: center;
-                        Action {
-                            label: "Reset filters";
-                            clicked => {
-                                root.reset-filters();
-                                clip-search.focus();
-                            }
-                        }
-                    }
-                    if Store.library-ready && !Store.library-filtered && Store.page == 0: Text {
-                        text: "Start a recording or save a replay.";
-                        color: Theme.soft;
-                        font-size: 12px;
-                        horizontal-alignment: center;
-                    }
-                }
+            if Store.clip-groups.length == 0: EmptyLibrary {
+                reset => { root.reset-filters(); clip-search.focus(); }
             }
 
             if Store.clip-groups.length > 0: ListView {

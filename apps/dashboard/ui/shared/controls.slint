@@ -115,6 +115,11 @@ export component SearchField inherits Rectangle {
     callback edited(string);
     callback cleared;
     forward-focus: input;
+    function clear() {
+        root.value = "";
+        input.focus();
+        root.cleared();
+    }
     height: 32px; min-width: 100px; horizontal-stretch: 1;
     private property <length> text-left: root.show-icon ? 34px : 9px;
     border-radius: Theme.radius; background: input.has-focus ? Theme.focus-fill : Theme.field;
@@ -126,21 +131,27 @@ export component SearchField inherits Rectangle {
         x: root.text-left; height: parent.height;
         text: root.hint; font-size: 12px; color: input.has-focus ? Theme.ink : Theme.soft; vertical-alignment: center;
     }
-    input := TextInput {
-        x: root.text-left; width: parent.width - self.x - (root.value == "" ? 9px : 34px); height: parent.height;
-        single-line: true; color: Theme.ink; font-size: 12px; vertical-alignment: center;
-        accessible-label: root.hint;
-        selection-background-color: Theme.accent; selection-foreground-color: Theme.canvas;
-        edited => { root.edited(self.text); }
+    FocusScope {
+        focus-on-click: false;
+        capture-key-pressed(event) => {
+            if event.text == Key.Escape && root.value != "" {
+                root.clear();
+                return accept;
+            }
+            return reject;
+        }
+        input := TextInput {
+            x: root.text-left; width: parent.width - self.x - (root.value == "" ? 9px : 34px); height: parent.height;
+            single-line: true; color: Theme.ink; font-size: 12px; vertical-alignment: center;
+            accessible-label: root.hint;
+            selection-background-color: Theme.accent; selection-foreground-color: Theme.canvas;
+            edited => { root.edited(self.text); }
+        }
     }
     if root.value != "": Action {
         x: parent.width - 32px; y: 2px; width: 30px; height: 28px;
         label: "Clear search"; icon-only: true; icon-size: 15px; quiet: true;
         symbol: @image-url("../../../../assets/icons/x.svg");
-        clicked => {
-            root.value = "";
-            input.focus();
-            root.cleared();
-        }
+        clicked => { root.clear(); }
     }
 }
