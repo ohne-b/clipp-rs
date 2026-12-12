@@ -37,7 +37,7 @@ try {
         & $mt.FullName -nologo "-inputresource:$exe;#1" "-out:$manifest"
         if ($LASTEXITCODE) { throw "Cannot read embedded manifest in $exe" }
         $xml = [xml](Get-Content -Raw -LiteralPath $manifest)
-        $level = $xml.manifest.trustInfo.security.requestedPrivileges.requestedExecutionLevel
+        $level = $xml.assembly.trustInfo.security.requestedPrivileges.requestedExecutionLevel
         if ($level.level -cne 'asInvoker' -or $level.uiAccess -cne 'false') { throw "Unexpected execution level in $exe" }
     }
 } finally { Remove-Item -LiteralPath $manifest }

@@ -654,7 +654,15 @@ wstring shell_options(const Installed& old, const fs::path& target, const fs::pa
             int icon_index{};
             if (exists && SUCCEEDED(link->GetIconLocation(icon,ARRAYSIZE(icon),&icon_index)) && eq(icon,resolved) &&
                 FAILED(link->SetIconLocation(dashboard.c_str(),icon_index))) fail(L"Could not retarget the shortcut icon.");
-            if (FAILED(link->SetPath(dashboard.c_str())) || FAILED(link->SetWorkingDirectory(target.c_str())) ||
+            // Keep the literal target when 32-bit setup and 64-bit Explorer
+            // disagree on the location of the Program Files known folder.
+            Com<IShellLinkDataList> data;
+            DWORD flags{};
+            if (FAILED(link->SetPath(dashboard.c_str())) ||
+                FAILED(link->QueryInterface(IID_PPV_ARGS(&data.p))) ||
+                FAILED(data->GetFlags(&flags)) ||
+                FAILED(data->SetFlags(flags | SLDF_DISABLE_KNOWNFOLDER_RELATIVE_TRACKING)) ||
+                FAILED(link->SetWorkingDirectory(target.c_str())) ||
                 FAILED(file->Save(copy.c_str(),FALSE))) fail(L"Could not preserve the shortcut while moving clipp-rs.");
         }
         if (managed && retarget) publication.source = copy;
