@@ -1,0 +1,42 @@
+import { Action } from "controls.slint";
+import { Theme } from "tokens.slint";
+
+export component ReplaySwitch inherits Action {
+    in property <bool> checked;
+    in property <bool> show-label;
+
+    label: "Replay";
+    display-text: root.show-label ? root.label : "";
+    align-left: true;
+    inset: 7px;
+    hint: root.checked ? "Turn replay off" : "Turn replay on";
+    accessible-role: switch;
+    accessible-checked: root.checked;
+    width: root.show-label ? 118px : 64px;
+    height: 34px;
+    background: transparent;
+
+    Rectangle {
+        x: root.show-label ? 54px : (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 52px; height: 28px; border-radius: self.height / 2;
+        background: root.checked ? (root.hovered ? #54e6a1 : Theme.accent)
+            : root.hovered ? Theme.hover : Theme.field;
+        border-width: 1px;
+        border-color: root.focus-visible ? Theme.ink : transparent;
+        animate background { duration: 130ms; easing: ease-out; }
+        Rectangle {
+            x: root.checked ? parent.width - self.width - 4px : 4px;
+            y: (parent.height - self.height) / 2;
+            width: 20px; height: self.width; border-radius: self.width / 2;
+            background: root.checked ? Theme.canvas : Theme.raised;
+            animate x { duration: 130ms; easing: ease-out; }
+            Image {
+                width: 14px; height: self.width;
+                source: root.checked ? @image-url("../../../../assets/icons/restore.svg")
+                    : @image-url("../../../../assets/icons/power.svg");
+                colorize: root.checked ? Theme.accent : Theme.soft;
+            }
+        }
+    }
+}

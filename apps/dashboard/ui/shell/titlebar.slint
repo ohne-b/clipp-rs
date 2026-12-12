@@ -1,5 +1,6 @@
 import { Theme } from "../shared/tokens.slint";
 import { Action } from "../shared/controls.slint";
+import { ReplaySwitch } from "../shared/replay-switch.slint";
 import { Store } from "../shared/models.slint";
 
 component HistoryButton inherits Action {
@@ -84,7 +85,7 @@ export component TitleBar inherits Rectangle {
         }
     }
     recorder := HorizontalLayout {
-        x: Theme.rail-width; y: 8px; width: self.preferred-width; height: 32px; spacing: 4px;
+        x: Theme.rail-width; y: 7px; width: self.preferred-width; height: 34px; spacing: 4px;
         HorizontalLayout {
             spacing: 3px;
             HistoryButton { enabled: root.can-go-back; clicked => { root.history-step(false); } }
@@ -118,9 +119,8 @@ export component TitleBar inherits Rectangle {
             hint: self.label + (root.session-shortcut-display != "" ? " · " + root.session-shortcut-display : "");
             enabled: Store.connected && (!Store.preset-off || root.session-active); selected: root.session-active; clicked => { root.toggle-session(); }
         }
-        Action {
-            label: root.buffer-active ? "Stop buffer" : "Start buffer"; display-text: "Replay"; suffix: root.buffer-active ? "ON" : "OFF";
-            quiet: true; inset: 7px; selected: root.buffer-active; hint: self.label;
+        ReplaySwitch {
+            show-label: !root.compact; checked: root.buffer-active;
             enabled: Store.connected; clicked => { root.toggle-buffer(); }
         }
         if root.session-active: Action { label: "Bookmark"; icon-only: true; quiet: true; symbol: @image-url("../../../../assets/icons/bookmark.svg"); clicked => { root.add-bookmark(); } }

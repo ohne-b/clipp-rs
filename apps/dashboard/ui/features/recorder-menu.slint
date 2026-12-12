@@ -1,5 +1,6 @@
 import { Theme } from "../shared/tokens.slint";
 import { Action } from "../shared/controls.slint";
+import { ReplaySwitch } from "../shared/replay-switch.slint";
 import { DropDown } from "../shared/dropdown.slint";
 import { Store } from "../shared/models.slint";
 
@@ -31,13 +32,11 @@ export component RecorderMenu inherits Rectangle {
     content := VerticalLayout {
         padding: 10px; spacing: 4px;
         HorizontalLayout {
-            padding-left: 8px; height: 32px;
+            padding-left: 8px; height: 34px;
             Text { text: "REPLAY RECORDING"; font-size: 11px; font-weight: 650; color: Theme.soft; vertical-alignment: center; horizontal-stretch: 1; }
-            Action {
-                label: root.replay-enabled ? "Turn replay off" : "Turn replay on";
-                display-text: root.replay-enabled ? "On" : "Off"; selected: root.replay-enabled;
-                symbol: @image-url("../../../../assets/icons/player-record.svg"); icon-size: 14px;
-                enabled: !root.recording; clicked => { root.toggle-replay(); }
+            ReplaySwitch {
+                checked: root.replay-enabled; enabled: Store.connected && !root.recording;
+                clicked => { root.toggle-replay(); }
             }
         }
         Rectangle {
