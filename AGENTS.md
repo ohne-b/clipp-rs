@@ -10,4 +10,3 @@ user’s desktop input and recordings alone.
 Keep the root README short. Put user instructions in `docs/` and reference-client
 findings in `docs/reference/`. Follow the branch, draft PR, validation and
 merge conventions in Contributing for every change.
-Merge and release each require separate authorization.
