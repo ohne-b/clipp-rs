@@ -1,0 +1,175 @@
+---
+// Median private working sets in MiB from the same moving test pattern.
+// Keep the measured heights and round only the labels.
+const apps = [
+  { name: 'clipp-rs', open: 74.6, closed: 66.5 },
+  { name: 'PalaClips', open: 205.9, closed: 53.7 },
+  { name: 'OBS Studio', open: 269.8, closed: 268.4 },
+  { name: 'Medal.tv', open: 487.9, closed: 503.5 },
+  { name: 'Outplayed', open: 1142.5, closed: 591.0 },
+];
+const states = ['open', 'closed'] as const;
+const toMB = (mib: number) => mib * 1024 ** 2 / 1_000_000;
+const ceiling = 1200;
+function rounded(value: number) {
+  const step = value < 100 ? 5 : 10;
+  return Math.round(value / step) * step;
+}
+---
+
+<section id="ram" aria-labelledby="ram-heading" inert>
+  <div class="ram-header">
+    <h2 id="ram-heading">RAM usage <span>~MB</span></h2>
+    <div class="legend" aria-hidden="true">
+      {states.map(state => <span class={state}>Dashboard {state}</span>)}
+    </div>
+  </div>
+  <div class="plot">
+    <div class="grid" aria-hidden="true">
+      {[1200, 900, 600, 300, 0].map(tick => <span>{tick}</span>)}
+    </div>
+    <ul role="list">
+      {apps.map(app => (
+        <li>
+          <strong>{app.name}</strong>
+          {states.map(state => (
+            <div class:list={['bar', state]} style={`height: ${100 * toMB(app[state]) / ceiling}%`}>
+              <span class="value">
+                <span class="sr">Dashboard {state}, about </span>{rounded(toMB(app[state]))}<span class="sr"> MB</span>
+              </span>
+            </div>
+          ))}
+        </li>
+      ))}
+    </ul>
+  </div>
+</section>
+
+<script>
+  const stage = document.querySelector<HTMLElement>('.stage')!;
+  const stop = document.getElementById('ram-stop')!;
+  const chart = document.getElementById('ram')!;
+  stop.hidden = false;
+
+  function showChart() {
+    const visible = window.scrollY > (document.documentElement.scrollHeight - innerHeight) / 2;
+    if (visible === !chart.inert) return;
+    chart.inert = !visible;
+    stage.classList.toggle('comparing', visible);
+  }
+
+  window.addEventListener('scroll', showChart, { passive: true });
+  window.addEventListener('resize', showChart);
+  showChart();
+</script>
+
+<style>
+  #ram {
+    --open: #c3cbd3;
+    --closed: var(--accent);
+    --axis: 3.2em;
+    --plot-height: clamp(170px, min(22vw, 36svh), 420px);
+    position: absolute;
+    z-index: 1;
+    top: 50%;
+    right: var(--gutter);
+    width: min(45vw, 940px);
+    transform: translateY(-50%);
+    transition: opacity .32s ease, translate .45s ease, visibility .32s;
+    font-variant-numeric: tabular-nums;
+    font-size: clamp(13px, 1.03vw, 18px);
+  }
+  #ram[inert] { opacity: 0; visibility: hidden; translate: 0 16px; }
+  .ram-header, .legend, .legend span {
+    display: flex;
+    align-items: center;
+  }
+  .ram-header { flex-wrap: wrap; gap: 8px; margin-bottom: 36px; }
+  h2 { margin: 0; font-size: 1.85em; font-weight: 600; letter-spacing: -.04em; }
+  h2 span { font-size: .54em; color: var(--open); letter-spacing: 0; font-weight: 500; margin-left: .2em; }
+  .legend { margin-left: auto; gap: 1.3em; font-weight: 500; }
+  .legend span { gap: .55em; }
+  .legend span::before { content: ''; width: .75em; height: .75em; border-radius: 2px; background: var(--color); }
+  .open { --color: var(--open); }
+  .closed { --color: var(--closed); }
+  .plot { position: relative; height: var(--plot-height); margin: 0 0 2.4em var(--axis); }
+  .grid, .plot ul { position: absolute; inset: 0; padding: 0; margin: 0; }
+  .grid { display: flex; flex-direction: column; justify-content: space-between; }
+  .grid span { height: 0; border-top: 1px solid #e8f4ff16; color: #b6c1ca; text-indent: calc(-1 * var(--axis)); line-height: 0; font-size: .9em; }
+  .grid span:last-child { border-color: #e8f4ff3d; }
+  .plot ul { list-style: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .plot li { display: flex; justify-content: center; align-items: end; gap: 5%; position: relative; }
+  strong { position: absolute; top: calc(100% + .8em); text-align: center; font-weight: 550; white-space: nowrap; }
+  li:first-child strong { color: var(--accent); font-weight: 750; }
+  .bar {
+    position: relative;
+    background: var(--color);
+    width: 31%;
+    border-radius: 4px 4px 0 0;
+    transform-origin: bottom;
+  }
+  .value {
+    position: absolute;
+    bottom: calc(100% + .42em);
+    left: 50%;
+    transform: translateX(-50%);
+    color: var(--color);
+    font-size: .96em;
+    font-weight: 650;
+  }
+  .open .value { color: white; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  @media (prefers-reduced-motion: no-preference) {
+    #ram[inert] .bar { transform: scaleY(0); }
+    #ram[inert] .value { opacity: 0; }
+    #ram:not([inert]) .bar { transition: transform .85s cubic-bezier(.22,.61,.36,1) .06s; }
+    #ram:not([inert]) .value { transition: opacity .3s ease-out .43s; }
+  }
+  @media (max-width: 1150px) {
+    #ram { --axis: 0px; }
+    .grid span { font-size: 0; }
+    .legend { gap: 1em; font-size: 12px; }
+  }
+  @media (max-width: 935px) {
+    .ram-header { margin-bottom: 26px; }
+    .legend { width: 100%; gap: 1.3em; }
+    #ram { font-size: 12px; }
+    .bar { width: 35%; }
+  }
+  @media (max-aspect-ratio: 6/5), (max-width: 760px) and (min-height: 561px) {
+    #ram {
+      top: max(76px, 11svh);
+      width: min(84vw, 670px);
+      right: 50%;
+      transform: translateX(50%);
+      --plot-height: min(23svh, 29vw, 41svh - 152px);
+      font-size: clamp(12px, min(2.4vw, 2.15svh), 16px);
+    }
+    .ram-header { margin-bottom: 22px; }
+    .legend { width: auto; }
+  }
+  @media (max-width: 560px) and (max-aspect-ratio: 6/5) {
+    #ram { top: max(64px, 9svh); width: calc(100% - 32px); --plot-height: 18svh; }
+    .legend { width: 100%; }
+    .ram-header { margin-bottom: 21px; }
+    .plot li { gap: 9%; }
+    strong { font-size: .94em; }
+    h2 { font-size: 1.55em; }
+  }
+  @media (max-width: 560px) and (max-height: 740px) and (max-aspect-ratio: 6/5) {
+    #ram { --plot-height: 13svh; top: 60px; }
+    .ram-header { margin-bottom: 20px; }
+    .legend { font-size: 11px; }
+    .plot { font-size: 11px; }
+  }
+  @media (max-height: 560px) and (min-aspect-ratio: 6/5) {
+    #ram { width: 45vw; --plot-height: 28svh; font-size: 11px; }
+    .ram-header { margin-bottom: 20px; }
+    .legend { width: 100%; font-size: 11px; }
+  }
+  @media (max-width: 620px) and (max-height: 560px) and (min-aspect-ratio: 6/5) {
+    :global(.comparing .hero-text) { visibility: hidden; }
+    #ram { width: 84vw; right: 8vw; }
+    .legend { width: auto; }
+  }
+</style>
