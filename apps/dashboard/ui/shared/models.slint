@@ -188,6 +188,7 @@ export global Store {
     in-out property <int> quality-index: 3;
     in property <[string]> quality-options;
     in property <Shortcuts> saved-shortcuts;
+    pure callback shortcut-keys(string) -> [string];
     in-out property <Shortcuts> shortcut-draft;
     in property <int> capture-row: -1;
     in property <bool> shortcuts-pending;

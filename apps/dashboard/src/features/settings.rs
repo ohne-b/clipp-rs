@@ -418,7 +418,7 @@ fn capture_source(target: &str, sources: &[Choice]) -> String {
         .map_or_else(|| "Selected window".into(), |source| source.label.clone())
 }
 
-fn keycaps(shortcut: &str) -> ModelRc<SharedString> {
+pub(crate) fn keycaps(shortcut: &str) -> ModelRc<SharedString> {
     ModelRc::new(VecModel::from(
         shortcut
             .split('+')

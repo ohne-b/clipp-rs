@@ -11,51 +11,55 @@ component BindingRow inherits Rectangle {
     callback clear;
     private property <bool> recording: Store.capture-row == root.row-index;
 
+    in property <image> icon;
+    private property <bool> editable: Store.connected && !Store.shortcuts-pending;
+    private property <[string]> keys: Store.shortcut-keys(root.chord);
     height: 56px; vertical-stretch: 0;
     HorizontalLayout {
-        spacing: 0px;
-        Rectangle {
-            horizontal-stretch: 1;
-            Text {
-                x: 12px; width: parent.width - 24px;
-                text: root.action-name; color: Theme.ink; font-size: 12px;
-                vertical-alignment: center; overflow: elide;
+        padding-left: 16px; padding-right: 10px; spacing: 12px;
+        Image {
+            width: 18px; height: 18px; y: (parent.height - self.height) / 2;
+            source: root.icon; colorize: root.recording ? Theme.accent : Theme.soft;
+        }
+        Text {
+            text: root.action-name; color: Theme.ink; font-size: 13px;
+            horizontal-stretch: 1; vertical-alignment: center; overflow: elide;
+        }
+        Action {
+            y: (parent.height - self.height) / 2; width: 224px; height: 38px;
+            label: root.button-label;
+            keycaps: root.recording ? [] : root.keys;
+            display-text: root.recording ? "Press a key" : root.chord == "" ? "Set shortcut"
+                : root.keys.length == 0 ? root.chord : "";
+            accessible-description: root.recording ? "Press a key, or Escape to cancel"
+                : root.chord == "" ? "Unassigned" : root.chord;
+            hint: root.recording ? "Esc to cancel" : "Change shortcut";
+            quiet: true; enabled: root.editable;
+            border-width: root.recording ? 1px : 0px; border-color: Theme.accent;
+            clicked => {
+                self.focus();
+                Store.record-shortcut(root.recording ? -1 : root.row-index);
+            }
+            changed has-focus => {
+                if !self.has-focus && root.recording { Store.record-shortcut(-1); }
             }
         }
-        Rectangle { width: 1px; background: Theme.line; }
-        Rectangle {
-            width: 254px;
-            record := Action {
-                x: 12px; y: (parent.height - self.height) / 2; width: 230px; align-left: true;
-                label: root.button-label;
-                display-text: root.recording ? "Press a key" : root.chord == "" ? "Unassigned" : root.chord;
-                max-text-width: 178px;
-                accessible-description: self.display-text;
-                symbol: @image-url("../../../../assets/icons/keyboard.svg");
-                selected: root.recording; enabled: Store.connected && !Store.shortcuts-pending;
-                clicked => {
-                    self.focus(); Store.record-shortcut(root.recording ? -1 : root.row-index);
-                }
-                changed has-focus => {
-                    if !self.has-focus && root.recording { Store.record-shortcut(-1); }
-                }
-            }
-        }
-        Rectangle { width: 1px; background: Theme.line; }
-        Rectangle {
-            width: 52px;
-            Action {
-                x: 10px; y: (parent.height - self.height) / 2; width: 32px;
-                label: "Clear " + root.button-label;
-                symbol: @image-url("../../../../assets/icons/trash.svg");
-                quiet: true; icon-only: true; enabled: Store.connected && !Store.shortcuts-pending;
-                clicked => {
-                    Store.record-shortcut(-1); root.clear(); Store.save-shortcuts();
-                }
+        Action {
+            y: (parent.height - self.height) / 2; width: 32px;
+            label: "Clear " + root.button-label;
+            symbol: @image-url("../../../../assets/icons/x.svg");
+            quiet: true; icon-only: true;
+            enabled: root.editable && root.chord != "";
+            clicked => {
+                Store.record-shortcut(-1);
+                root.clear();
+                Store.save-shortcuts();
             }
         }
     }
-    Rectangle { x: 0px; y: 0px; width: root.width; height: 1px; background: Theme.line; }
+    if root.row-index != 0: Rectangle {
+        x: 16px; y: 0px; width: parent.width - 32px; height: 1px; background: Theme.line;
+    }
 }
 
 export component Keybinds inherits Rectangle {
@@ -65,7 +69,7 @@ export component Keybinds inherits Rectangle {
         VerticalLayout {
             padding: 24px; spacing: 12px; alignment: start;
             HorizontalLayout {
-                Text { text: "Keybinds"; color: Theme.ink; font-size: 15px; font-weight: 600; }
+                Text { text: "Keyboard shortcuts"; color: Theme.ink; font-size: 16px; font-weight: 600; vertical-alignment: center; }
                 Rectangle { horizontal-stretch: 1; }
                 help-button := Action {
                     icon-only: true; quiet: true; label: "Shortcut help";
@@ -89,32 +93,40 @@ export component Keybinds inherits Rectangle {
                 }
             }
             Text {
-                text: "ACTIONS · RECORDER"; accessible-label: "Recording shortcuts";
-                color: Theme.soft; font-size: 11px; font-weight: 600;
-                height: 36px; vertical-stretch: 0; vertical-alignment: center;
+                text: Store.capture-row >= 0 ? "Press a key combination, or press Esc to cancel."
+                    : "Select a shortcut to change it. Changes save automatically.";
+                color: Store.capture-row >= 0 ? Theme.accent : Theme.soft; font-size: 12px;
             }
             Rectangle {
                 vertical-stretch: 0; border-radius: Theme.group-radius; clip: true;
                 background: Theme.surface; border-width: 1px; border-color: Theme.line;
                 VerticalLayout {
                     padding: 1px; spacing: 0px;
-                    Rectangle {
-                        height: 40px; vertical-stretch: 0; background: #141414;
-                        border-top-left-radius: Theme.group-radius - 1px; border-top-right-radius: Theme.group-radius - 1px;
-                        HorizontalLayout {
-                            spacing: 0px;
-                            Rectangle { horizontal-stretch: 1; Text { x: 12px; width: parent.width - 24px; text: "Action"; color: Theme.soft; font-size: 11px; vertical-alignment: center; } }
-                            Rectangle { width: 1px; background: Theme.line; }
-                            Text { width: 254px; text: "Keyboard"; color: Theme.soft; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
-                            Rectangle { width: 1px; background: Theme.line; }
-                            Rectangle { width: 52px; }
-                        }
+                    BindingRow {
+                        row-index: 0; icon: @image-url("../../../../assets/icons/restore.svg");
+                        action-name: "Save a replay"; button-label: "Save a replay shortcut";
+                        chord: Store.shortcut-draft.replay; clear => { Store.shortcut-draft.replay = ""; }
                     }
-                    BindingRow { row-index: 0; action-name: "Save a replay"; button-label: "Save a replay shortcut"; chord: Store.shortcut-draft.replay; clear => { Store.shortcut-draft.replay = ""; } }
-                    if Store.has-preferences: BindingRow { row-index: 4; action-name: "Save a second replay length"; button-label: "Second replay shortcut"; chord: Store.shortcut-draft.alternate; clear => { Store.shortcut-draft.alternate = ""; } }
-                    BindingRow { row-index: 1; action-name: "Start or stop a session"; button-label: "Toggle session shortcut"; chord: Store.shortcut-draft.session; clear => { Store.shortcut-draft.session = ""; } }
-                    BindingRow { row-index: 2; action-name: "Add a bookmark"; button-label: "Add a bookmark shortcut"; chord: Store.shortcut-draft.bookmark; clear => { Store.shortcut-draft.bookmark = ""; } }
-                    if Store.has-screenshot-support: BindingRow { row-index: 3; action-name: "Take a screenshot"; button-label: "Take a screenshot shortcut"; chord: Store.shortcut-draft.screenshot; clear => { Store.shortcut-draft.screenshot = ""; } }
+                    if Store.has-preferences: BindingRow {
+                        row-index: 4; icon: @image-url("../../../../assets/icons/clock.svg");
+                        action-name: "Save a second replay length"; button-label: "Second replay shortcut";
+                        chord: Store.shortcut-draft.alternate; clear => { Store.shortcut-draft.alternate = ""; }
+                    }
+                    BindingRow {
+                        row-index: 1; icon: @image-url("../../../../assets/icons/movie.svg");
+                        action-name: "Start or stop a session"; button-label: "Toggle session shortcut";
+                        chord: Store.shortcut-draft.session; clear => { Store.shortcut-draft.session = ""; }
+                    }
+                    BindingRow {
+                        row-index: 2; icon: @image-url("../../../../assets/icons/bookmark.svg");
+                        action-name: "Add a bookmark"; button-label: "Add a bookmark shortcut";
+                        chord: Store.shortcut-draft.bookmark; clear => { Store.shortcut-draft.bookmark = ""; }
+                    }
+                    if Store.has-screenshot-support: BindingRow {
+                        row-index: 3; icon: @image-url("../../../../assets/icons/photo-video.svg");
+                        action-name: "Take a screenshot"; button-label: "Take a screenshot shortcut";
+                        chord: Store.shortcut-draft.screenshot; clear => { Store.shortcut-draft.screenshot = ""; }
+                    }
                 }
             }
         }
