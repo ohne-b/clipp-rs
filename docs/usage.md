@@ -102,12 +102,13 @@ Finish an active session before changing capture settings.
 
 ## Shortcuts
 
-Open **Keyboard shortcuts** in the left rail. Select an action’s keyboard
-button and press the combination you want. Use a letter, digit or F1–F24
-(except F12), optionally with Ctrl, Alt, Shift or Win. Esc cancels recording.
-Use the trash button to clear an assignment, or open **Shortcut help** and
-choose **Restore defaults**. Release the recorded key to apply a shortcut. It works while the dashboard is closed and
-stays assigned across updates.
+Open **Keyboard shortcuts** in the left rail. Select the current keys or
+**Set shortcut**, then press a letter, digit or F1–F24 (except F12). You can
+hold Ctrl, Alt, Shift or Win. Release the key to save, or press **Esc** to cancel.
+Use **×** beside a shortcut to clear it. To reset all shortcuts, open
+**Shortcut help** and choose **Restore defaults**. Shortcuts work with the
+dashboard closed and stay assigned across updates.
+
 Saving a replay and adding a bookmark can share a shortcut. Starting and
 stopping a session and taking a screenshot each need their own shortcut.
 
@@ -127,14 +128,15 @@ stopping a session and taking a screenshot each need their own shortcut.
 | Capture | Choose a desktop, recognized game, or window. Game capture follows the selected window across Alt+Tab. For an unlisted game, choose **Add custom game** and select its executable. |
 | Video & replay | Choose resolution, frame rate, bitrate, encoder, format, encoding priority and replay length. Choose a second duration and assign its key in **Shortcuts** to save either length from the same buffer. |
 | Audio | Choose an output and microphone, adjust levels or test the selected mic for five seconds. Choose **Specific applications** to include named executables and their child processes. Add an app from **Apps playing sound** or choose its executable. Each entry has its own gain. **Include game audio** follows the recognized game at its own level. |
-| Storage | See saved media usage and choose a local library folder. The recorder opens that folder on its next start. Existing clips stay in the previous library. |
+| Storage | **Current library** shows where clips are saved now. Use **Choose folder** or **Use default** to change the selected folder. The change takes effect when the recorder restarts. Existing clips stay where they are. |
 | General | Play a cue on session start and after a recording is saved, or turn Discord Rich Presence on or off. |
 
 Discord Rich Presence is on by default. To stop sharing your activity while keeping the recorder running, turn it off under [Settings > General](images/discord-presence.png). [What Discord receives](data-and-privacy.md#discord-rich-presence)
 
 **Push to talk** gates the recorded microphone while you hold the selected key.
-**Separate audio tracks** adds isolated system/application and microphone tracks
-to the MP4. The first track always plays the full mix. [Audio settings](images/recording-audio.png)
+Turn on **Separate system and microphone tracks** to save system or application
+audio and microphone audio on individual MP4 tracks. The first track always
+plays the full mix. [Audio settings](images/recording-audio.png)
 
 The storage limit defaults to **Unlimited**. With a limit set, new saves trigger
 permanent cleanup of the oldest recordings, starting in Trash. Favorites and
@@ -170,6 +172,7 @@ Use the gamepad beside Sort to select one or more games. The Library shows clips
 from any selected game. The chips stay in the top row. Use **+N** to reopen the
 picker when more games are selected than fit. Click a chip to remove that game.
 The filmstrip filters by clip type, and the search field finds clips by title.
+Press **Esc** in the search field to clear the text and keep your other filters.
 [Library with eight games selected](images/library.png)
 
 Hover over a video card to play a muted preview. Clips with an audio track show
