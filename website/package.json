@@ -5,11 +5,11 @@
   "engines": { "node": ">=24.0.0" },
   "packageManager": "npm@11.9.0",
   "scripts": {
-    "demo": "wasm-pack build demo --release --target web --out-dir ../public/demo --out-name dashboard --no-pack --locked",
+    "demo": "node scripts/demo.mjs",
     "dev": "npm run demo && node scripts/astro.mjs dev --ignore-lock",
     "build": "npm run demo && node scripts/astro.mjs build",
     "preview": "node scripts/astro.mjs preview --ignore-lock",
-    "check": "node scripts/astro.mjs check",
+    "check": "npm run demo && node scripts/astro.mjs check",
     "test": "node --test tests/*.test.ts"
   },
   "dependencies": {
