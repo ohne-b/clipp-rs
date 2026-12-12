@@ -6,6 +6,7 @@ export component ReplaySwitch inherits Action {
     in property <bool> show-label;
 
     label: "Replay";
+    prominent-label: true;
     display-text: root.show-label ? root.label : "";
     align-left: true;
     inset: 7px;
@@ -17,7 +18,7 @@ export component ReplaySwitch inherits Action {
     background: transparent;
 
     Rectangle {
-        x: root.show-label ? 54px : (parent.width - self.width) / 2;
+        x: root.show-label ? parent.width - self.width - root.inset : (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         width: 52px; height: 28px; border-radius: self.height / 2;
         background: root.checked ? (root.hovered ? #54e6a1 : Theme.accent)
