@@ -5,6 +5,7 @@ export component Action inherits Rectangle {
     in property <string> display-text: label;
     in property <length> max-text-width: 700px;
     in property <[string]> keycaps;
+    in property <bool> prominent-label: root.keycaps.length > 0;
     in property <string> suffix;
     in property <image> trailing-icon;
     in property <bool> show-trailing-icon: root.trailing-icon.width > 0;
@@ -71,8 +72,8 @@ export component Action inherits Rectangle {
             text: root.display-text;
             color: root.primary ? #101915 : Theme.ink;
             max-width: root.max-text-width; overflow: elide;
-            font-size: root.keycaps.length > 0 ? 13px : 12px;
-            font-weight: root.primary || root.keycaps.length > 0 ? 600 : 500;
+            font-size: root.prominent-label ? 13px : 12px;
+            font-weight: root.primary || root.prominent-label ? 600 : 500;
             vertical-alignment: center;
         }
         if root.suffix != "": Text {

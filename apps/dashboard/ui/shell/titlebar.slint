@@ -109,13 +109,14 @@ export component TitleBar inherits Rectangle {
         }
         Action {
             label: "Save clip"; display-text: root.compact ? "Clip" : "Clip " + root.replay-duration + "s"; quiet: true; inset: 7px;
-            keycaps: root.save-keycaps; hint: "Save clip" + (root.clip-shortcut-display != "" ? " · " + root.clip-shortcut-display : "");
+            keycaps: root.save-keycaps; prominent-label: true;
+            hint: "Save clip" + (root.clip-shortcut-display != "" ? " · " + root.clip-shortcut-display : "");
             enabled: Store.connected && root.can-save; clicked => { root.save-clip(); }
         }
         Action {
             label: root.session-active ? "Stop recording" : "Record session";
             display-text: root.compact ? (root.session-active ? "Stop" : "Record") : root.session-active ? "Stop recording" : "Long recording";
-            keycaps: root.session-keycaps; quiet: true; inset: 7px;
+            keycaps: root.session-keycaps; prominent-label: true; quiet: true; inset: 7px;
             hint: self.label + (root.session-shortcut-display != "" ? " · " + root.session-shortcut-display : "");
             enabled: Store.connected && (!Store.preset-off || root.session-active); selected: root.session-active; clicked => { root.toggle-session(); }
         }
