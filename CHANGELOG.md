@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [v0.1.0-alpha.2](https://github.com/ohne-b/clipp-rs/releases/tag/v0.1.0-alpha.2) 2026-12-12
+
 - feat: Discord Rich Presence now shows when you use clipp-rs and when capture is active, including replay buffering. Sharing is on by default. Turn it off under **Settings > General**. ([#34](https://github.com/ohne-b/clipp-rs/pull/34))
 - feat: Toggle Replay from the title bar or the recorder menu with the same compact switch. ([#31](https://github.com/ohne-b/clipp-rs/pull/31))
 - feat: Adjust recording audio levels with updated sliders and percentage readouts. ([#28](https://github.com/ohne-b/clipp-rs/pull/28))
