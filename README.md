@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-GPLv3-30A46C?style=flat-square" alt="License: GPLv3"></a>
-  <a href="https://github.com/ohne-b/clipp-rs/releases"><img src="https://img.shields.io/badge/Download-F97316?style=flat-square&amp;logo=github&amp;logoColor=white" alt="Download clipp-rs for Windows 11 x64"></a>
+  <a href="https://github.com/ohne-b/clipp-rs/releases"><img src="https://img.shields.io/badge/Download-30A46C?style=flat-square&amp;logo=github&amp;logoColor=white" alt="Download clipp-rs for Windows 11 x64"></a>
 </p>
 
 ![The clipp-rs library with Forza Horizon 2 clips and Veloren screenshots](.github/assets/library.png)
