@@ -17,20 +17,22 @@ export component ReplaySwitch inherits Action {
     background: transparent;
 
     Rectangle {
-        x: parent.width - self.width;
-        width: 64px; height: 34px; border-radius: 17px;
+        x: root.show-label ? 54px : (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 52px; height: 28px; border-radius: self.height / 2;
         background: root.checked ? (root.hovered ? #54e6a1 : Theme.accent)
             : root.hovered ? Theme.hover : Theme.field;
         border-width: 1px;
         border-color: root.focus-visible ? Theme.ink : transparent;
         animate background { duration: 130ms; easing: ease-out; }
         Rectangle {
-            x: root.checked ? 35px : 5px; y: 5px;
-            width: 24px; height: 24px; border-radius: 12px;
+            x: root.checked ? parent.width - self.width - 4px : 4px;
+            y: (parent.height - self.height) / 2;
+            width: 20px; height: self.width; border-radius: self.width / 2;
             background: root.checked ? Theme.canvas : Theme.raised;
             animate x { duration: 130ms; easing: ease-out; }
             Image {
-                width: 16px; height: 16px;
+                width: 14px; height: self.width;
                 source: root.checked ? @image-url("../../../../assets/icons/restore.svg")
                     : @image-url("../../../../assets/icons/power.svg");
                 colorize: root.checked ? Theme.accent : Theme.soft;
