@@ -6,11 +6,7 @@ import { repository } from '../lib/releases';
 
 const media = `Sample media
 
-Mountain pass
-2021 MCLAREN SABER | FORZA HORIZON 6 - (REALISTIC DRIVING) 4kGAMEPLAY.
-Unvoiced Driver • https://www.youtube.com/watch?v=b0kuuDL45So
-
-Tunnel run and LaFerrari
+Tunnel run, Behind the wheel and LaFerrari
 Forza Horizon 2 PC PORT LaFerrari 4k 60fps nocommentary
 Klen • https://www.youtube.com/watch?v=hNTi9YfHhn0
 

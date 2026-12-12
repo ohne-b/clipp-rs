@@ -5,11 +5,12 @@ import sound from '../../../assets/icons/volume.svg?url';
 import silent from '../../../assets/icons/volume-off.svg?url';
 import expand from '../../../assets/icons/fullscreen.svg?url';
 import shrink from '../../../assets/icons/exit-fullscreen.svg?url';
-const media = import.meta.env.BASE_URL + 'media/pass';
+const media = import.meta.env.BASE_URL + 'media/tunnel';
+const duration = 14;
 ---
 <div class="replay">
   <video muted playsinline loop preload="none" poster={media + '.webp'}
-    aria-label="A McLaren Sabre descending a snowy mountain pass in Forza Horizon 6">
+    aria-label="A LaFerrari racing between two tunnels in Forza Horizon 2">
     <source src={media + '-av1.mp4'} type='video/mp4; codecs="av01.0.12M.10, mp4a.40.2"' />
     <source src={media + '.mp4'} type="video/mp4" />
   </video>
@@ -18,8 +19,8 @@ const media = import.meta.env.BASE_URL + 'media/pass';
       <img src={play} width="22" height="22" alt="" />
       <img src={pause} width="22" height="22" alt="" hidden />
     </button>
-    <label class="time" for="seek"><span id="elapsed">0:00</span><span class="length"> / 0:30</span></label>
-    <input id="seek" type="range" min="0" max="30" value="0" step="0.1" aria-label="Seek through sample clip" />
+    <label class="time" for="seek"><span id="elapsed">0:00</span><span class="length"> / 0:{duration}</span></label>
+    <input id="seek" type="range" min="0" max={duration} value="0" step="0.1" aria-label="Seek through sample clip" />
     <button class="mute" type="button" aria-label="Unmute clip">
       <img src={silent} width="22" height="22" alt="" />
       <img src={sound} width="22" height="22" alt="" hidden />
@@ -36,6 +37,7 @@ const media = import.meta.env.BASE_URL + 'media/pass';
   const video = replay.querySelector('video')!;
   const transport = replay.querySelector<HTMLElement>('.transport')!;
   const seek = replay.querySelector('input')!;
+  const duration = Number(seek.max);
   const elapsed = replay.querySelector('#elapsed')!;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -66,11 +68,11 @@ const media = import.meta.env.BASE_URL + 'media/pass';
   function updateTime() {
     const time = video.currentTime;
     seek.valueAsNumber = time;
-    seek.style.setProperty('--played', (time / 30 * 100) + '%');
+    seek.style.setProperty('--played', (time / duration * 100) + '%');
     const label = '0:' + String(Math.floor(time)).padStart(2, '0');
     if (elapsed.textContent !== label) {
       elapsed.textContent = label;
-      seek.setAttribute('aria-valuetext', label + ' of 0:30');
+      seek.setAttribute('aria-valuetext', label + ' of 0:' + duration);
     }
   }
   let frame = 0;
@@ -99,7 +101,20 @@ const media = import.meta.env.BASE_URL + 'media/pass';
     height: 100%;
   }
   .replay { z-index: 0; }
-  video { object-fit: cover; object-position: 67% 91%; }
+  video { object-fit: cover; }
+  @media (aspect-ratio > 6/5) and (min-width: 761px), (min-aspect-ratio: 6/5) and (max-height: 560px) {
+    .replay:not(:fullscreen) video {
+      /* Leave room for both buttons while keeping the car in frame. */
+      --film-width: clamp(46vw, 100vw - 390px, 70vw);
+      left: auto;
+      width: var(--film-width);
+      max-height: calc(var(--film-width) * .78);
+      margin-block: auto;
+      mask-image: linear-gradient(90deg, transparent, black 32%),
+                  linear-gradient(transparent, black 17%, black 83%, transparent);
+      mask-composite: intersect;
+    }
+  }
   .replay::after {
     content: '';
     pointer-events: none;
@@ -162,7 +177,7 @@ const media = import.meta.env.BASE_URL + 'media/pass';
   .replay:fullscreen video { object-fit: contain; object-position: center; cursor: pointer; }
   .replay:fullscreen::after { background: linear-gradient(transparent 78%, #000b); }
   @media (max-aspect-ratio: 6/5), (max-width: 760px) and (min-height: 561px) {
-    .replay:not(:fullscreen) video { height: 50%; object-position: 90% bottom; }
+    .replay:not(:fullscreen) video { height: 50%; }
     .replay:not(:fullscreen)::after {
       background: linear-gradient(#050b12d9, transparent 17%, transparent 35%, var(--bg) 50%);
     }
@@ -171,7 +186,7 @@ const media = import.meta.env.BASE_URL + 'media/pass';
     .time { font-size: 13px; }
   }
   @media (max-width: 560px) and (max-height: 740px) and (orientation: portrait) {
-    .replay:not(:fullscreen) video { height: 43%; object-position: right bottom; }
+    .replay:not(:fullscreen) video { height: 43%; }
     .replay:not(:fullscreen)::after {
       background: linear-gradient(#050b12ed, transparent 19%, transparent 28%, var(--bg) 43%);
     }
