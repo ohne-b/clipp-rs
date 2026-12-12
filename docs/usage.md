@@ -138,9 +138,17 @@ right continues the clip from the preview position. Move off the card to stop
 the preview, or click the picture to open the regular player. [Preview of a clip without audio](images/library-preview.png)
 
 **Export** copies the selected video as an MP4 or screenshot as a PNG.
-If the name is taken, [the export dialog](images/export-conflict.png)
-offers a numbered copy. Choose **Yes** to save it, **No** to pick another
-name in the same folder, or **Cancel** to stop. Existing files stay untouched.
+The suggested name uses the local date and time shown in the Library
+and the title in lowercase with hyphens, for example
+`clipp-rs-2026-12-12-09-10-48-replay-clip.mp4` or
+`clipp-rs-2026-12-12-09-11-02-screenshot.png`. For imported videos,
+the date and time reflect when the video was added to the Library.
+
+You can edit the name before saving. If it's taken,
+[the export dialog](images/export-conflict.png) offers the first available
+numbered copy (`-1`, `-2`, and so on before the extension). Choose **Yes**
+to save it, **No** to pick another name in the same folder, or **Cancel**
+to stop. Existing files stay untouched.
 
 Videos imported with previous versions remain available under **All clips**.
 

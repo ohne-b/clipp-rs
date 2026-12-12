@@ -154,7 +154,7 @@ fn numbered_copy(path: &Path) -> Result<PathBuf> {
     let extension = path.extension().context("Missing export extension")?;
     for n in 1..=9999 {
         let mut name = stem.to_owned();
-        name.push(format!(" ({n})."));
+        name.push(format!("-{n}."));
         name.push(extension);
         let candidate = path.with_file_name(name);
         if !candidate.try_exists()? {
@@ -227,13 +227,13 @@ mod tests {
         for extension in ["mp4", "PNG"] {
             let file = |suffix: &str| folder.path().join(format!("Café.1{suffix}.{extension}"));
             std::fs::write(file(""), b"original")?;
-            std::fs::write(file(" (1)"), b"first copy")?;
-            std::fs::write(file(" (3)"), b"third copy")?;
+            std::fs::write(file("-1"), b"first copy")?;
+            std::fs::write(file("-3"), b"third copy")?;
             let next = numbered_copy(&file(""))?;
-            assert_eq!(next, file(" (2)"));
+            assert_eq!(next, file("-2"));
             assert!(!next.exists());
             assert_eq!(std::fs::read(file(""))?, b"original");
-            assert_eq!(std::fs::read(file(" (1)"))?, b"first copy");
+            assert_eq!(std::fs::read(file("-1"))?, b"first copy");
         }
         Ok(())
     }

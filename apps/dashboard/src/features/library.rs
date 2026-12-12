@@ -3,6 +3,7 @@ use crate::{
     platform::{client::Page, local_time},
 };
 use clipp_protocol::Clip;
+use heck::ToKebabCase;
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 use windows::Win32::Foundation::SYSTEMTIME;
 
@@ -160,14 +161,19 @@ fn recorded_at(time: &SYSTEMTIME) -> String {
     )
 }
 
-pub(crate) fn export_name(title: &str, screenshot: bool) -> String {
-    let clean: String = title
-        .chars()
-        .filter(|&ch| !ch.is_control() && !r#"<>:"/\|?*"#.contains(ch))
-        .take(80)
-        .collect();
+pub(crate) fn export_name(title: &str, created_ms: u64, screenshot: bool) -> String {
+    // Use the time shown in the Library, even when exporting days later.
+    let stamp = local_time(created_ms)
+        .map(|time| recorded_at(&time).replace([' ', ':'], "-"))
+        .unwrap_or_else(|| created_ms.to_string());
+    let slug: String = title.to_kebab_case().chars().take(80).collect();
+    let label = match slug.trim_end_matches('-') {
+        "" if screenshot => "screenshot",
+        "" => "clip",
+        label => label,
+    };
     let extension = if screenshot { "png" } else { "mp4" };
-    format!("clipp-rs - {}.{extension}", clean.trim_matches([' ', '.']))
+    format!("clipp-rs-{stamp}-{label}.{extension}")
 }
 
 pub(crate) fn timestamp(seconds: u64) -> SharedString {
@@ -198,13 +204,49 @@ mod tests {
     }
 
     #[test]
-    fn presents_safe_export_file_name_and_clip_duration() {
+    fn export_names_follow_library_time_and_use_kebab_case() {
+        let created_ms = 1_796_408_587_000;
+        let local = local_time(created_ms).unwrap();
+        let prefix = format!(
+            "clipp-rs-{}-{:02}-{:02}-{:02}",
+            date(&local),
+            local.wHour,
+            local.wMinute,
+            local.wSecond
+        );
+        assert_eq!(
+            export_name("Replay clip", created_ms, false),
+            format!("{prefix}-replay-clip.mp4")
+        );
+        assert_ne!(
+            export_name("Replay clip", created_ms, false),
+            export_name("Replay clip", created_ms + 1000, false)
+        );
+        assert_eq!(
+            export_name("Café: GamePlay / TEST_1", created_ms, false),
+            format!("{prefix}-café-game-play-test-1.mp4")
+        );
+        assert_eq!(
+            export_name("Screenshot", created_ms, true),
+            format!("{prefix}-screenshot.png")
+        );
+        assert_eq!(
+            export_name("?!...", created_ms, false),
+            format!("{prefix}-clip.mp4")
+        );
+        let long = format!("{} extra", "a".repeat(79));
+        assert_eq!(
+            export_name(&long, created_ms, false),
+            format!("{prefix}-{}.mp4", "a".repeat(79))
+        );
+    }
+
+    #[test]
+    fn presents_file_sizes_and_clip_duration() {
         assert_eq!(file_size(54_900_000), "54.9 MB");
         assert_eq!(file_size(3_200_000_000), "3.2 GB");
         assert_eq!(file_size(1_200_000_000_000), "1.2 TB");
         assert!(file_size(0).is_empty());
-        assert_eq!(export_name("Test: 1/2", false), "clipp-rs - Test 12.mp4");
-        assert_eq!(export_name("Screenshot", true), "clipp-rs - Screenshot.png");
         assert_eq!(timestamp(3661).as_str(), "1:01:01");
     }
 }

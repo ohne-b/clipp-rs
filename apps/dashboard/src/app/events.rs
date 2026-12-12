@@ -398,7 +398,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         let clip = app.borrow().selected.clone();
         if let Some(clip) = clip {
             let screenshot = clip.kind == "screenshot";
-            let name = export_name(&clip.title, screenshot);
+            let name = export_name(&clip.title, clip.created_ms, screenshot);
             match dialogs::export_destination(&ui, OsStr::new(&name), screenshot) {
                 Ok(Some(path)) => app
                     .borrow()

@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 anyhow.workspace = true
 clipp-protocol.workspace = true
+heck = "0.5"
 serde_json.workspace = true
 slint = { version = "=1.18.1", default-features = false, features = ["std", "backend-winit", "renderer-software", "accessibility", "compat-1-18", "raw-window-handle-06", "unstable-winit-030"] }
 

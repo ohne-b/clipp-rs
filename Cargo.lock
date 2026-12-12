@@ -769,6 +769,7 @@ dependencies = [
  "clipp-protocol",
  "cpal",
  "embed-resource",
+ "heck",
  "raw-window-handle",
  "serde_json",
  "slint",
