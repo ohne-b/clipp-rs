@@ -6,18 +6,16 @@ import { repository } from '../lib/releases';
 
 const media = `Sample media
 
-Riviera drive, Dirt roads and Lotus Esprit V8
-Forza Horizon 2 – La Pack de Voitures NAPA Chassis, Xbox FR
-In-game footage and stills were cropped, cut, retimed, sharpened and re-encoded.
-The promotional soundtrack was removed.
-https://www.youtube.com/watch?v=Hs_JQBvqfww
-https://commons.wikimedia.org/wiki/File:Forza_Horizon_2_–_La_Pack_de_Voitures_NAPA_Chassis.webm
-Creative Commons Attribution 3.0 • https://creativecommons.org/licenses/by/3.0/
+Mountain pass
+2021 MCLAREN SABER | FORZA HORIZON 6 - (REALISTIC DRIVING) 4kGAMEPLAY.
+Unvoiced Driver • https://www.youtube.com/watch?v=b0kuuDL45So
 
-Driving audio for Riviera drive and Dirt roads
-Forza Horizon 2 Xbox 360 PAL Gameplay, Microsoft Xbox 360
-In-game driving sounds were excerpted, crossfaded and level-adjusted.
-https://archive.org/details/forza-horizon-2-xbox-360-pal-gameplay-demostration-in-4-k-60-fps
+Tunnel run and LaFerrari
+Forza Horizon 2 PC PORT LaFerrari 4k 60fps nocommentary
+Klen • https://www.youtube.com/watch?v=hNTi9YfHhn0
+
+Both clips and their stills were excerpted, cropped, resized and re-encoded.
+Each clip retains its original game audio with level adjustments and short fades.
 Creative Commons Attribution 4.0 • https://creativecommons.org/licenses/by/4.0/
 
 At the summit and Night flight

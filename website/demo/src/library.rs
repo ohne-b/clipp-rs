@@ -2,7 +2,8 @@ use super::*;
 use slint::Image;
 use std::{cell::RefCell, rc::Rc};
 
-pub const RACING_GAME: &str = "Forza Horizon 2";
+pub const RACING_GAME: &str = "Forza Horizon 6";
+const HORIZON_2: &str = "Forza Horizon 2";
 
 pub fn racing_icon() -> Image {
     Image::load_from_data(include_bytes!("../icons/racing.svg"), Some("svg")).unwrap()
@@ -31,7 +32,7 @@ fn sample(id: &str, title: &str, game: &str, data: &[u8], duration: &str, bytes:
             duration: duration.into(),
             thumbnail,
             has_thumbnail: true,
-            favorite: id == "riviera",
+            favorite: id == "pass",
             file_size: if bytes >= 1_000_000 {
                 format!("{:.1} MB", bytes as f32 / 1e6)
             } else {
@@ -40,7 +41,7 @@ fn sample(id: &str, title: &str, game: &str, data: &[u8], duration: &str, bytes:
             .into(),
             ..Default::default()
         },
-        session: id == "offroad",
+        session: id == "laferrari",
         trashed: false,
         bytes,
     }
@@ -160,12 +161,12 @@ pub fn connect(ui: &Dashboard) {
         ui: ui.as_weak(),
         items: RefCell::new(vec![
             sample(
-                "riviera",
-                "Riviera drive",
+                "pass",
+                "Mountain pass",
                 RACING_GAME,
-                include_bytes!("../../public/media/riviera.webp"),
+                include_bytes!("../../public/media/pass.webp"),
                 "0:30",
-                include_bytes!("../../public/media/riviera.mp4").len(),
+                include_bytes!("../../public/media/pass.mp4").len(),
             ),
             sample(
                 "summit",
@@ -184,20 +185,20 @@ pub fn connect(ui: &Dashboard) {
                 include_bytes!("../../public/media/glider.webp").len(),
             ),
             sample(
-                "offroad",
-                "Dirt roads",
-                RACING_GAME,
-                include_bytes!("../../public/media/offroad.webp"),
+                "laferrari",
+                "Tunnel run",
+                HORIZON_2,
+                include_bytes!("../../public/media/laferrari.webp"),
                 "0:12",
-                include_bytes!("../../public/media/offroad.mp4").len(),
+                include_bytes!("../../public/media/laferrari.mp4").len(),
             ),
             sample(
-                "esprit",
-                "Lotus Esprit V8",
-                RACING_GAME,
-                include_bytes!("../../public/media/esprit.webp"),
+                "courtyard",
+                "LaFerrari",
+                HORIZON_2,
+                include_bytes!("../../public/media/courtyard.webp"),
                 "",
-                include_bytes!("../../public/media/esprit.webp").len(),
+                include_bytes!("../../public/media/courtyard.webp").len(),
             ),
         ]),
     });
@@ -222,7 +223,7 @@ pub fn connect(ui: &Dashboard) {
         }
         lib.render();
     });
-    store.set_game_options(strings(&[RACING_GAME, "Veloren"]));
+    store.set_game_options(strings(&[RACING_GAME, HORIZON_2, "Veloren"]));
     store.on_matching_games(|games, query| {
         let query = query.to_lowercase();
         games
