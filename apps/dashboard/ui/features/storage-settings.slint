@@ -23,7 +23,7 @@ export component StorageSettings inherits VerticalLayout {
         }
         Rectangle { height: 1px; background: Theme.line; }
         SettingRow {
-            label: "Library location"; control-width: folder-actions.preferred-width; last: true;
+            label: "Selected folder"; control-width: folder-actions.preferred-width; last: true;
             folder-actions := HorizontalLayout {
                 spacing: 8px;
                 Action {
@@ -35,8 +35,8 @@ export component StorageSettings inherits VerticalLayout {
         }
         VerticalLayout {
             padding-bottom: 16px; spacing: 6px;
-            if Store.storage-folder != "" && Store.storage-folder != Store.library-path: Text {
-                text: "After restart: " + Store.storage-folder;
+            Text {
+                text: Store.storage-folder == "" ? "Default library folder" : Store.storage-folder;
                 color: Theme.ink; font-size: 12px; wrap: char-wrap;
             }
             Text {
