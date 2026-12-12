@@ -46,7 +46,7 @@ pub(super) fn choices(output: bool) -> Vec<Choice> {
     ];
     if output {
         list.push(Choice {
-            id: "clipp:apps".into(),
+            id: clipp_protocol::APPLICATION_AUDIO.into(),
             label: "Specific applications".into(),
         });
     }
@@ -281,7 +281,7 @@ impl Audio {
             && settings.encoding.unwrap_or_default().suppress_mic_noise;
         let game = Arc::new(Mutex::new(initial_game));
         let tracked_game = game.clone();
-        let process_capture = settings.desktop_audio == "clipp:apps";
+        let process_capture = settings.desktop_audio == clipp_protocol::APPLICATION_AUDIO;
         let sources = [
             (
                 settings.desktop_audio.clone(),

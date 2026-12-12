@@ -68,6 +68,8 @@ export component Settings inherits Rectangle {
     private property <bool> presets: Store.settings-section == SettingsSection.presets;
     private property <bool> quality: Store.settings-section == SettingsSection.quality;
     private property <bool> audio: Store.settings-section == SettingsSection.audio;
+    private property <bool> app-audio: root.audio && Store.has-preferences && Store.app-audio-index >= 0
+        && Store.system-index == Store.app-audio-index;
     private property <bool> storage: Store.settings-section == SettingsSection.storage;
     private property <bool> alerts: Store.settings-section == SettingsSection.alerts;
     private property <bool> updates: Store.settings-section == SettingsSection.updates;
@@ -332,8 +334,8 @@ export component Settings inherits Rectangle {
                 SettingRow {label:"Separate system and microphone tracks";last:true;control-width:40px;
                     SettingSwitch {label:"Separate audio tracks";checked:Store.separate-tracks;clicked=>{Store.separate-tracks=!self.checked; Store.save-settings();}} }
             }
-            if root.audio && Store.has-preferences && Store.system-options[Store.system-index] == "Specific applications": GroupLabel {text:"RECORDED APPLICATIONS";}
-            if root.audio && Store.has-preferences && Store.system-options[Store.system-index] == "Specific applications": SettingsGroup {
+            if root.app-audio: GroupLabel { text: "RECORDED APPLICATIONS"; }
+            if root.app-audio: SettingsGroup {
                 SettingRow { label: "Include game audio"; control-width:40px;
                     SettingSwitch { label:"Include game audio"; checked:Store.include-game-audio; clicked=>{Store.include-game-audio=!self.checked; Store.save-settings();} }
                 }

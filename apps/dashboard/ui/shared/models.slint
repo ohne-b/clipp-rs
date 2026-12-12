@@ -161,6 +161,7 @@ export global Store {
     callback select-mode(int);
     in property <[string]> system-options: ["Off", "Default output"];
     in-out property <int> system-index: 0;
+    in property <int> app-audio-index: -1;
     in property <[string]> mic-options: ["Off", "Default microphone"];
     in-out property <int> mic-index: 0;
     in property <bool> has-recording-options;

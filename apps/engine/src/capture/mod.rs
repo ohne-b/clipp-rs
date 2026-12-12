@@ -215,7 +215,8 @@ impl Capture {
                                 .map_or(0, |p| p.alternate_seconds),
                         ),
                         disk_check: Instant::now(),
-                        audio_game_check: (settings.desktop_audio == "clipp:apps"
+                        audio_game_check: (settings.desktop_audio
+                            == clipp_protocol::APPLICATION_AUDIO
                             && settings
                                 .preferences
                                 .as_ref()
