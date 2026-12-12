@@ -2,6 +2,8 @@
 import Replay from '../components/Replay.astro';
 import RamComparison from '../components/RamComparison.astro';
 import Demo from '../components/Demo.astro';
+import ExternalArrow from '../components/ExternalArrow.astro';
+import BrandMark from '../../../assets/clipp.svg';
 import { repository, releases } from '../lib/releases';
 import logo from '../../../assets/clipp.svg?url';
 import download from '../../../assets/icons/download.svg?url';
@@ -39,17 +41,15 @@ const base = import.meta.env.BASE_URL;
       <header class="nav">
         <div class="wrap">
           <a class="skip-link" href="#main">Skip to content</a>
-          <a class="brand" href={base}><img src={logo} alt="" width="42" height="42" />clipp-rs</a>
+          <a class="brand" href={base}><BrandMark width="42" height="42" aria-hidden="true" />clipp-rs</a>
           <nav aria-label="Project">
-            <a href={repository + '/blob/main/docs/usage.md'}>Guide</a>
-            <a class="releases" href={releases}>Releases</a>
+            <a href={repository + '/blob/main/docs/usage.md'}>Guide <ExternalArrow /></a>
+            <a class="releases" href={releases}>Releases <ExternalArrow /></a>
             <a href={base + 'donate.html'}>Donate</a>
             <a class="source" href={repository} aria-label="GitHub">
               <img src={github} alt="" width="21" height="21" />
               <span>GitHub</span>
-              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-                <path d="M3.5 12.5 12.5 3.5M4 3.5h8.5V12" />
-              </svg>
+              <ExternalArrow />
             </a>
           </nav>
         </div>
