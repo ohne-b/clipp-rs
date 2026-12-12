@@ -90,7 +90,6 @@ h1 {
   letter-spacing: -.05em;
   word-spacing: .025em;
 }
-h1 span { color: var(--accent); }
 .hero__lead {
   margin-top: clamp(22px, 3.4svh, 40px);
   max-width: 24.5em;
