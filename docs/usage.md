@@ -6,7 +6,10 @@ Open **Settings → Capture** and choose a mode and target. In **Game** mode,
 **Automatically detect a game** can be saved before launch. With replay on,
 the recorder waits for a recognized game window and follows it through Alt+Tab.
 You can also select a specific running game. In **Video & replay**,
-set the replay duration, then click **Replay OFF** to start buffering. Settings apply as you change them.
+set the replay duration, then turn on the **Replay** switch in the title bar
+or the capture source menu. Both switches turn green when replay is enabled.
+In automatic game mode, [replay can be on while the recorder waits for a game](images/replay-enabled.png).
+Buffering begins once the recorder recognizes a game.
 Press **F8** or click **Clip 30s** to save. The button shows your chosen
 duration. If the buffer is still filling, you get the footage recorded so far.
 
