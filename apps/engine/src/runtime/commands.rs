@@ -56,6 +56,7 @@ impl Engine {
             game_presets: Some(std::mem::take(&mut settings.game_presets)),
             preferences: Some(settings.preferences.take().unwrap_or_default()),
             pid: std::process::id(),
+            discord_presence: Some(settings.discord_presence.take().unwrap_or(true)),
             settings,
             recording_options: Some(options),
             encoding: Some(encoding),
@@ -68,6 +69,10 @@ impl Engine {
         }
     }
     fn configure(&mut self, mut next: Settings) -> Result<()> {
+        next.discord_presence = next
+            .discord_presence
+            .or(self.settings.discord_presence)
+            .filter(|enabled| !enabled);
         next.encoding = next
             .encoding
             .or(self.settings.encoding)
@@ -122,6 +127,7 @@ impl Engine {
             )
         };
         let graph_changed = graph_options(&old_capture) != graph_options(&next_capture);
+        old_capture.discord_presence = next_capture.discord_presence;
         old_capture.preferences = next_capture.preferences.clone();
         let options_changed = !old_capture
             .recording_options

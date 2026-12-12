@@ -66,22 +66,30 @@ async fn connect(name: &str) -> Result<NamedPipeClient> {
     .context("Engine control pipe stayed busy")?
     .context("Connecting to engine control pipe")
 }
+pub fn verify_pipe_server(pipe: &NamedPipeClient, me: &str) -> Result<()> {
+    unsafe {
+        let mut pid = 0;
+        ensure!(
+            GetNamedPipeServerProcessId(pipe.as_raw_handle(), &mut pid) != 0,
+            "Cannot identify pipe server"
+        );
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        ensure!(!h.is_null(), "Cannot inspect pipe server");
+        let h = OwnedHandle::from_raw_handle(h);
+        ensure!(
+            sid(h.as_raw_handle())? == me,
+            "Unexpected pipe server identity"
+        );
+    }
+    Ok(())
+}
+
 pub fn request(cmd: &Command) -> Result<Value> {
     let rt = Builder::new_current_thread().enable_all().build()?;
     rt.block_on(async {
         let me = current_user_sid()?;
         let mut pipe = connect(&endpoint(&me)?).await?;
-        unsafe {
-            let mut pid = 0;
-            ensure!(
-                GetNamedPipeServerProcessId(pipe.as_raw_handle(), &mut pid) != 0,
-                "Cannot identify engine"
-            );
-            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-            ensure!(!h.is_null(), "Cannot inspect engine");
-            let h = OwnedHandle::from_raw_handle(h);
-            ensure!(sid(h.as_raw_handle())? == me, "Unexpected engine identity");
-        }
+        verify_pipe_server(&pipe, &me)?;
         timeout(deadline(cmd) + Duration::from_secs(1), async {
             write(&mut pipe, cmd).await?;
             match read::<Result<Value, String>>(&mut pipe).await? {

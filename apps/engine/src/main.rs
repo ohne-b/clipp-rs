@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 
 mod capture;
+mod discord;
 mod ipc;
 mod media_process;
 mod runtime;

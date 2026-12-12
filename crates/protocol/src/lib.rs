@@ -14,7 +14,7 @@ pub use model::{
     Choice, Clip, Command, GAME_PAGE_SIZE, GameSummary, Page, Sources, Status, UpdatePhase,
     UpdateStatus,
 };
-pub use pipe::{current_user_sid, request, scope, serve};
+pub use pipe::{current_user_sid, request, scope, serve, verify_pipe_server};
 pub use settings::{
     AUTO_GAME, ApplicationAudio, DEFAULT_SCREENSHOT_HOTKEY, Preferences, RecordingOptions, Settings,
 };

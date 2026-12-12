@@ -128,7 +128,9 @@ stopping a session and taking a screenshot each need their own shortcut.
 | Video & replay | Choose resolution, frame rate, bitrate, encoder, format, encoding priority and replay length. Choose a second duration and assign its key in **Shortcuts** to save either length from the same buffer. |
 | Audio | Choose an output and microphone, adjust levels or test the selected mic for five seconds. Choose **Specific applications** to include named executables and their child processes. Add an app from **Apps playing sound** or choose its executable. Each entry has its own gain. **Include game audio** follows the recognized game at its own level. |
 | Storage | See saved media usage and choose a local library folder. The recorder opens that folder on its next start. Existing clips stay in the previous library. |
-| Sound alerts | Play a cue on session start and after a recording is saved. |
+| General | Play a cue on session start and after a recording is saved, or turn Discord Rich Presence on or off. |
+
+Discord Rich Presence is on by default. To stop sharing your activity while keeping the recorder running, turn it off under [Settings > General](images/discord-presence.png). [What Discord receives](data-and-privacy.md#discord-rich-presence)
 
 **Push to talk** gates the recorded microphone while you hold the selected key.
 **Separate audio tracks** adds isolated system/application and microphone tracks

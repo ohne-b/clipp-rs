@@ -80,6 +80,8 @@ pub(crate) fn populate_shortcuts(ui: &Dashboard, settings: &Settings, shortcuts:
 
 pub(crate) fn populate(ui: &Dashboard, settings: &Settings, sources: &mut Sources) {
     let store = ui.global::<Store>();
+    store.set_has_discord_presence(settings.discord_presence.is_some());
+    store.set_discord_presence(settings.discord_presence.unwrap_or(true));
     store.set_has_preferences(settings.preferences.is_some());
     if let Some(p) = &settings.preferences {
         store.set_storage_folder(
@@ -251,6 +253,9 @@ pub(crate) fn active_sources(ui: &Dashboard, settings: &Settings, sources: &Sour
 pub(crate) fn read(ui: &Dashboard, mut settings: Settings, sources: &Sources) -> Settings {
     use slint::Model;
     let store = ui.global::<Store>();
+    if settings.discord_presence.is_some() {
+        settings.discord_presence = Some(store.get_discord_presence());
+    }
     if let Some(p) = &mut settings.preferences {
         let path = store.get_storage_folder();
         p.library_folder = (!path.is_empty()).then(|| std::path::PathBuf::from(path.as_str()));
@@ -316,7 +321,7 @@ pub(crate) fn apply_edit(current: &mut Settings, before: &Settings, after: Setti
         }
     }
     copy_changes!(current, before, after; target, width, height, fps, bitrate_kbps, replay_seconds,
-        encoder, desktop_audio, microphone, replay_enabled);
+        encoder, desktop_audio, microphone, replay_enabled, discord_presence);
     if let (Some(c), Some(b), Some(a)) = (&mut current.encoding, &before.encoding, after.encoding) {
         copy_changes!(c, b, a; format, performance, audio, suppress_mic_noise);
     }
@@ -496,6 +501,21 @@ mod tests {
         assert_eq!(encoding.format, VideoFormat::HevcHdr);
         assert_eq!(encoding.audio, AudioBitrate::Kbps320);
         assert!(encoding.suppress_mic_noise);
+    }
+
+    #[test]
+    fn disabling_discord_preserves_a_concurrent_replay_change() {
+        let before = Settings {
+            discord_presence: Some(true),
+            ..Default::default()
+        };
+        let mut current = before.clone();
+        current.replay_enabled = true;
+        let mut edit = before.clone();
+        edit.discord_presence = Some(false);
+        apply_edit(&mut current, &before, edit);
+        assert!(current.replay_enabled);
+        assert_eq!(current.discord_presence, Some(false));
     }
 
     #[test]
