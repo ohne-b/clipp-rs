@@ -8,3 +8,4 @@
 docs/** -linguist-detectable
 scripts/** -linguist-detectable
 packaging/** -linguist-detectable
+website/** -linguist-detectable
