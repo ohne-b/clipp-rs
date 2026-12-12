@@ -43,9 +43,34 @@ and stops the recorder.
 
 ## Sound and video
 
+In **Video & replay**, start with **Automatic**, **H.264**, **Quality** and
+**20 Mbps** for 1080p at 60 FPS. This is the new installation default.
+Upgrades keep your saved bitrate. At 20 Mbps, an hour of video takes about
+9 GB before audio. Choose **Performance** if the game or recording stutters.
+You can select up to **100 Mbps** for higher resolutions or fast motion.
+[Video settings](images/recording-video.png)
+
+| Video format | When to use it |
+| --- | --- |
+| H.264 | Sharing, editing and playback across a wide range of devices. |
+| HEVC or AV1 | More detail at a given file size when hardware supports it. Check that the player and editor can decode the format. |
+| HEVC or AV1 with 10-bit HDR | An HDR game on a display with Windows HDR enabled. Check a short recording on an HDR display before a long session. |
+
+**Automatic** tries hardware encoders first, then software for the same
+format. Software AV1 can use a lot of CPU. For example, an RTX 3070 can
+record HEVC in hardware but uses software for AV1 without another supported GPU.
+Windows playback may need the HEVC or AV1 video extension. HDR conversion
+requires a CPU with AVX and F16C and uses additional CPU time.
+
 Choose **System audio** for a playback device and **Microphone** for an input.
 With both enabled, the default MP4 audio track contains their stereo mix. Set both to **Off** for a
 silent recording. Use **Refresh sources** after plugging in a device.
+
+**AAC bitrate per track** defaults to **256 kbps** at 48 kHz. Choose **160 kbps**
+for smaller files or **320 kbps** for more audio detail. Each separate track
+uses the chosen rate. **Microphone noise suppression** runs locally and can
+reduce steady fan noise. It may leave some hiss or soften speech. Leave it
+off for music or an already processed microphone. It never filters game audio.
 
 Under **Audio mix**, adjust the system and microphone levels independently.
 At 100% a source keeps its original level. **Mono microphone** centers a
@@ -57,8 +82,7 @@ information sound when a session begins or a replay or session finishes saving.
 It works with the dashboard closed. Windows controls the sound and its volume.
 System audio recordings can include sounds played on the recorded output.
 
-**Automatic** tries the available hardware encoders before falling back to
-software. Resolution, frame rate and bitrate apply to saved replays and sessions.
+Resolution, frame rate and bitrate apply to saved replays and sessions.
 For a small recording, select **640 × 360**, **24 FPS** and **3 Mbps**.
 Finish an active session before changing capture settings.
 
@@ -87,7 +111,7 @@ stopping a session and taking a screenshot each need their own shortcut.
 | Page | Controls |
 | --- | --- |
 | Capture | Choose a desktop, recognized game, or window. Game capture follows the selected window across Alt+Tab. For an unlisted game, choose **Add custom game** and select its executable. |
-| Video & replay | Choose resolution, frame rate, bitrate, encoder and replay length. Choose a second duration and assign its key in **Shortcuts** to save either length from the same buffer. |
+| Video & replay | Choose resolution, frame rate, bitrate, encoder, format, encoding priority and replay length. Choose a second duration and assign its key in **Shortcuts** to save either length from the same buffer. |
 | Audio | Choose an output and microphone, adjust levels or test the selected mic for five seconds. Choose **Specific applications** to include named executables and their child processes. Add an app from **Apps playing sound** or choose its executable. Each entry has its own gain. **Include game audio** follows the recognized game at its own level. |
 | Storage | See saved media usage and choose a local library folder. The recorder opens that folder on its next start. Existing clips stay in the previous library. |
 | Sound alerts | Play a cue on session start and after a recording is saved. |

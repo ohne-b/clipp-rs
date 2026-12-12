@@ -17,6 +17,7 @@ use std::{
 };
 
 mod applications;
+mod denoise;
 pub(super) use applications::active_applications;
 
 const RATE: u32 = 48_000;
@@ -276,6 +277,8 @@ impl Audio {
         let error = failure.clone();
         let options = settings.recording_options.unwrap_or_default();
         let prefs = settings.preferences.clone().unwrap_or_default();
+        let denoise = !settings.microphone.is_empty()
+            && settings.encoding.unwrap_or_default().suppress_mic_noise;
         let game = Arc::new(Mutex::new(initial_game));
         let tracked_game = game.clone();
         let process_capture = settings.desktop_audio == "clipp:apps";
@@ -331,6 +334,7 @@ impl Audio {
                 None
             };
             let tracks = if prefs.separate_tracks { 3 } else { 1 };
+            let mut filter = denoise.then(denoise::MicFilter::new);
             let mut next = origin + Duration::from_millis(80);
             let mut sample_index = 0;
             let mut bytes = vec![0u8; BLOCK * 4 * tracks];
@@ -356,6 +360,10 @@ impl Audio {
                     input.queue.extend(input.receiver.try_iter());
                     while input.queue.len() > 128 {
                         input.queue.pop_front();
+                    }
+                    if !*output && let Some(filter) = &mut filter {
+                        filter.render(&mut input.queue, sample_index, &mut mic, *gain, *mono);
+                        continue;
                     }
                     mix_packets(
                         &mut input.queue,

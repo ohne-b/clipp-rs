@@ -71,6 +71,8 @@ pub struct Settings {
     pub microphone: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recording_options: Option<RecordingOptions>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub encoding: Option<crate::Encoding>,
     pub replay_enabled: bool,
     pub save_hotkey: String,
     pub session_hotkey: String,
@@ -87,12 +89,13 @@ impl Default for Settings {
             fps: 60,
             width: 1920,
             height: 1080,
-            bitrate_kbps: 12000,
+            bitrate_kbps: 20000,
             replay_seconds: 30,
             encoder: "auto".into(),
             desktop_audio: "default".into(),
             microphone: String::new(),
             recording_options: None,
+            encoding: None,
             replay_enabled: false,
             save_hotkey: "F8".into(),
             session_hotkey: "Alt+F7".into(),

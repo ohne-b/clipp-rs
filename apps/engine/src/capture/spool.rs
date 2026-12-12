@@ -28,8 +28,41 @@ pub(super) fn valid_id(s: &str) -> bool {
         && s.split('-')
             .all(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_hexdigit()))
 }
-pub(super) fn part(index: u32) -> String {
-    format!("p{index:09}.ts")
+const INIT: &str = "init.mp4";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Segments {
+    Transport,
+    Fragmented,
+}
+
+impl Segments {
+    pub fn for_codec(codec: &str) -> Self {
+        if codec == "h264" {
+            Self::Transport
+        } else {
+            Self::Fragmented
+        }
+    }
+
+    fn on_disk(dir: &Path) -> Self {
+        if dir.join(INIT).is_file() {
+            Self::Fragmented
+        } else {
+            Self::Transport
+        }
+    }
+
+    fn extension(self) -> &'static str {
+        match self {
+            Self::Transport => ".ts",
+            Self::Fragmented => ".m4s",
+        }
+    }
+
+    pub fn part(self, index: u32) -> String {
+        format!("p{index:09}{}", self.extension())
+    }
 }
 pub(super) fn managed_job(name: &str) -> bool {
     name.strip_prefix("Clip-")
@@ -37,12 +70,13 @@ pub(super) fn managed_job(name: &str) -> bool {
         .is_some_and(valid_id)
 }
 pub(super) fn range_on_disk(dir: &Path) -> Result<Option<(u32, u32)>> {
+    let segments = Segments::on_disk(dir);
     let mut bounds: Option<(u32, u32)> = None;
     for entry in fs::read_dir(dir)? {
         let name = entry?.file_name();
         let Some(n) = name
             .to_str()
-            .and_then(|s| s.strip_prefix('p')?.strip_suffix(".ts"))
+            .and_then(|s| s.strip_prefix('p')?.strip_suffix(segments.extension()))
             .filter(|s| s.len() == 9)
             .and_then(|s| s.parse::<u32>().ok())
         else {
@@ -102,6 +136,20 @@ fn read_intent(dir: &Path) -> Result<Intent> {
     );
     Ok(intent)
 }
+fn pin_file(run: &Path, job: &Path, name: &str) -> Result<()> {
+    let dest = job.join(name);
+    if !dest.is_file() {
+        let src = run.join(name);
+        if fs::hard_link(&src, &dest).is_err() {
+            // exFAT has no hard links. Publish the copy only when every packet is on disk.
+            let tmp = job.join("link.tmp");
+            fs::copy(src, &tmp)?;
+            fs::rename(tmp, dest)?;
+        }
+    }
+    Ok(())
+}
+
 impl Job {
     pub fn create(
         base: &Path,
@@ -175,18 +223,17 @@ impl Job {
             .intent
             .end
             .map_or(closed, |t| (t.ceil() as u32).min(closed));
+        if self.next >= limit {
+            return Ok(());
+        }
+        // Pin decoder configuration before any fragment, including on a
+        // nonzero replay cut. Recovery can then operate without the live run.
+        if run.join(INIT).is_file() {
+            pin_file(run, &self.dir, INIT)?;
+        }
+        let segments = Segments::on_disk(&self.dir);
         while self.next < limit {
-            let name = part(self.next);
-            let dest = self.dir.join(&name);
-            if !dest.is_file() {
-                let src = run.join(name);
-                if fs::hard_link(&src, &dest).is_err() {
-                    // exFAT has no hard links. Publish the copy only when every packet is on disk.
-                    let tmp = self.dir.join("link.tmp");
-                    fs::copy(src, tmp.as_path())?;
-                    fs::rename(tmp, dest)?;
-                }
-            }
+            pin_file(run, &self.dir, &segments.part(self.next))?;
             self.next += 1;
         }
         Ok(())
@@ -235,16 +282,23 @@ fn export_with_capacity(
     if final_path.is_file() {
         return Ok((final_path, kind.into()));
     }
-    // The transport streams retain a common capture clock. HLS preserves their A/V timestamps across cuts.
+    // Both segment formats retain one clock across cuts.
+    let segments = Segments::on_disk(job);
+    let fragmented = segments == Segments::Fragmented;
+    let version = if fragmented { 7 } else { 3 };
     let mut list = BufWriter::new(fs::File::create(job.join("inputs.m3u8"))?);
     writeln!(
         list,
-        "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:1\n#EXT-X-PLAYLIST-TYPE:VOD"
+        "#EXTM3U\n#EXT-X-VERSION:{version}\n#EXT-X-TARGETDURATION:1\n#EXT-X-PLAYLIST-TYPE:VOD"
     )?;
     let count = end.ceil() as u32;
     let mut bytes = 0u64;
+    if fragmented {
+        writeln!(list, "#EXT-X-MAP:URI=\"{INIT}\"")?;
+        bytes = fs::metadata(job.join(INIT))?.len();
+    }
     for i in spec.start..count {
-        let name = part(i);
+        let name = segments.part(i);
         bytes += fs::metadata(job.join(&name))?.len();
         writeln!(list, "#EXTINF:1.0,\n{name}")?;
     }
@@ -275,11 +329,12 @@ fn export_with_capacity(
         "0:a?",
         "-c",
         "copy",
-        "-bsf:a",
-        "aac_adtstoasc",
         "-t",
         &format!("{duration:.6}"),
     ]);
+    if !fragmented {
+        remux.args(["-bsf:a", "aac_adtstoasc"]);
+    }
     remux.args([
         "-metadata:s:a:0",
         "handler_name=Recording mix",
@@ -315,7 +370,11 @@ fn export_with_capacity(
         .context("Missing recorded duration")?
         .parse()?;
     ensure!(
-        info["streams"][0]["codec_name"] == "h264" && length > 0. && length + 1. >= duration,
+        matches!(
+            (segments, info["streams"][0]["codec_name"].as_str()),
+            (Segments::Transport, Some("h264")) | (Segments::Fragmented, Some("hevc" | "av1"))
+        ) && length > 0.
+            && length + 1. >= duration,
         "Incomplete encoded capture; saved segments are retained"
     );
     if kind == "session" {
@@ -368,18 +427,44 @@ mod tests {
     }
 
     #[test]
+    fn fragmented_replay_keeps_decoder_config_after_run_removal() -> Result<()> {
+        let parent = tempfile::tempdir()?;
+        let run = parent.path().join("input");
+        fs::create_dir(&run)?;
+        fs::write(run.join(INIT), b"decoder configuration")?;
+        fs::write(run.join(Segments::Fragmented.part(8)), b"fragment")?;
+        fs::write(run.join("p000000009.m4s.tmp"), b"in progress")?;
+        assert_eq!(range_on_disk(&run)?, Some((8, 9)));
+        let mut job = Job::create(parent.path(), "Clip", id(), 8, Some(8.5), None)?;
+        job.pin(&run, 9)?;
+        fs::remove_dir_all(&run)?;
+
+        let mut saved = Job::load(job.dir)?;
+        saved.pin(&run, 9)?;
+        assert!(saved.ready());
+        assert_eq!(fs::read(saved.dir.join(INIT))?, b"decoder configuration");
+        let _ = export_with_capacity(&saved.dir, parent.path(), parent.path(), 0).unwrap_err();
+        let list = fs::read_to_string(saved.dir.join("inputs.m3u8"))?;
+        assert!(list.contains("#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:1.0,\np000000008.m4s"));
+        Ok(())
+    }
+
+    #[test]
     fn out_of_space_preserves_linked_gops_and_restartable_intent() -> Result<()> {
         let parent = std::env::temp_dir().join(format!("clipp-space-{}", id()));
         fs::create_dir(&parent)?;
         let run = parent.join("input");
         fs::create_dir(&run)?;
-        fs::write(run.join(part(4)), b"encoded segment")?;
+        fs::write(run.join(Segments::Transport.part(4)), b"encoded segment")?;
         let mut job = Job::create(&parent, "Clip", id(), 4, Some(4.5), Some("Fixture".into()))?;
         job.pin(&run, 5)?;
         fs::remove_dir_all(run)?;
         let err = export_with_capacity(&job.dir, &parent, &parent, 1).unwrap_err();
         assert!(err.to_string().contains("Insufficient free space"));
-        assert_eq!(fs::read(job.dir.join(part(4)))?, b"encoded segment");
+        assert_eq!(
+            fs::read(job.dir.join(Segments::Transport.part(4)))?,
+            b"encoded segment"
+        );
         assert_eq!(Job::load(job.dir.clone())?.intent.end, Some(4.5));
         assert_eq!(
             Job::load(job.dir.clone())?.intent.game.as_deref(),
