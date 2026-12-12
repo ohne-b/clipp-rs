@@ -36,9 +36,11 @@ per-request deadlines bound pending work. A media job acknowledges admission
 to the queue. Its result appears in recorder status.
 [Wire format](../crates/protocol/src/pipe/frame.rs) · [Pipe security](../crates/protocol/src/pipe/security.rs) · [Engine dispatch](../apps/engine/src/ipc.rs)
 
-New engines advertise cursor, mixer and sound preferences in the optional
-top-level `recording_options` field of Status. A client can send the block
-inside `settings` with Configure. Omitting it preserves the saved preferences.
+The engine advertises cursor, mixer and sound preferences in the optional
+top-level `recording_options` field of Status. The separate `encoding` block
+contains the video format, performance preference, AAC rate and microphone
+filter. Configure accepts both inside `settings`. Omitting either preserves
+the corresponding saved preferences.
 This keeps the strict `status.settings` schema readable by older dashboards.
 
 ## Capture and replay
@@ -49,10 +51,15 @@ and selects by presentation time for each output frame. A still window repeats
 its last frame so the recording keeps time.
 
 The capture worker loads FFmpeg through a small C adapter. On the tested
-RTX 3070, D3D11 converts the capture texture to BT.709 NV12 on the GPU and
-feeds it to NVENC. WASAPI supplies microphone, output-device or process-tree
+RTX 3070, D3D11 converts SDR capture textures to BT.709 NV12 on the GPU and
+feeds them to NVENC. The [worker configuration](../apps/engine/src/capture/encoding.rs)
+selects a codec and input layout. [Encoder options](../apps/engine/src/capture/encoding.h)
+and [HDR conversion](../apps/engine/src/capture/hdr.h) stay inside the adapter.
+WASAPI supplies microphone, output-device or process-tree
 loopback audio. Selected executables have individual gains. The mixer aligns
 inputs to the recording clock, resamples to 48 kHz and fills gaps with silence.
+Optional [microphone filtering](../apps/engine/src/capture/audio/denoise.rs)
+runs before the mix and uses 10 ms of the existing delivery buffer.
 The default AAC track is the stereo mix. Separate-track mode also writes
 isolated system/application and microphone tracks. Windows job objects tie child media processes to the engine.
 On stop, the controller publishes a cutoff in an eight-byte mapping in the run
@@ -62,7 +69,8 @@ the remaining audio.
 
 Replay keeps encoded segments on disk. Each segment starts at a keyframe and
 normally spans one second. A save pins its time range before the rolling buffer
-can discard it. It can start one keyframe interval before the requested time.
+can discard it. HEVC and AV1 saves also pin the fMP4 initialization segment.
+A replay can start one keyframe interval before the requested time.
 Sessions pin the same stream until stopped. The exporter remuxes those segments
 to MP4 without re-encoding. An export intent and the completed segments survive
 a crash. On restart the engine can finish through the last complete segment.
