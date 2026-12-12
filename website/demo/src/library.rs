@@ -122,6 +122,8 @@ impl Library {
     fn close_player(&self) {
         let ui = self.ui.unwrap();
         stop();
+        ui.global::<Store>().set_preview_id(Default::default());
+        ui.global::<Store>().set_preview_frame(Image::default());
         ui.global::<Store>().set_player_fullscreen(false);
         ui.set_player_open(false);
         ui.set_playback_ready(false);
@@ -256,16 +258,26 @@ pub fn connect(ui: &Dashboard) {
             .set_selected_games(strings(&[&game]));
         lib.render();
     });
-    let weak = ui.as_weak();
+    let lib = library.clone();
     store.on_hover_clip(move |id, active| {
-        let ui = weak.unwrap();
+        let ui = lib.ui.unwrap();
         let store = ui.global::<Store>();
         if ui.get_player_open() || (!active && store.get_preview_id() != id) {
             return;
         }
         let current = if active { id } else { SharedString::default() };
         store.set_preview_id(current.clone());
-        store.set_preview_frame(Image::default());
+        // Keep the poster behind the browser video while it buffers.
+        let poster = lib
+            .items
+            .borrow()
+            .iter()
+            .find(|item| item.card.id == current)
+            .map(|item| item.card.thumbnail.clone())
+            .unwrap_or_default();
+        store.set_preview_frame(poster);
+        store.set_preview_progress(0.);
+        store.set_preview_muted(true);
         store.set_preview_has_audio(true);
         hover(&current);
     });
