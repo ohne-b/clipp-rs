@@ -8,6 +8,13 @@ use clipp_protocol::{Command, Sources, Status};
 use slint::ComponentHandle;
 
 impl App {
+    // Keep the latest queued choice visible across intermediate recorder replies.
+    // Capture readiness and clip saving still follow confirmed status only.
+    fn sync_replay_switch(&self, ui: &Dashboard) {
+        let selected = self.submitted_settings.as_ref().or(self.settings.as_ref());
+        ui.set_buffer_active(ui.get_connected() && selected.is_some_and(|s| s.replay_enabled));
+    }
+
     pub(super) fn toggle_buffer(&mut self, ui: &Dashboard) {
         if let Some(base) = self.submitted_settings.as_ref().or(self.settings.as_ref()) {
             let mut next = base.clone();
@@ -128,7 +135,6 @@ impl App {
         ui.set_connecting(false);
         ui.set_connected(true);
         ui.set_session_active(recording);
-        ui.set_buffer_active(replay);
         ui.set_can_save(active && (replay || recording));
         let title = if recording {
             "Recording session"
@@ -203,6 +209,7 @@ impl App {
         if let Some(q) = status.capture["effective_quality"].as_str() {
             store.set_recording_quality(q.into());
         }
+        self.sync_replay_switch(ui);
     }
 
     pub(super) fn refresh_sources(&mut self, ui: &Dashboard, force: bool) {
@@ -241,6 +248,7 @@ impl App {
         } else if self.send(ui, Job::Settings(Box::new((base.clone(), next.clone())))) {
             self.pending_settings += 1;
             self.submitted_settings = Some(next);
+            self.sync_replay_switch(ui);
             return;
         }
         settings::populate(ui, base, &mut self.sources);
@@ -250,6 +258,7 @@ impl App {
         self.pending_settings -= 1;
         if self.pending_settings == 0 {
             let submitted = self.submitted_settings.take();
+            self.sync_replay_switch(ui);
             if let Some(current) = &self.settings
                 && (result.is_err() || Some(current) != submitted.as_ref())
             {
