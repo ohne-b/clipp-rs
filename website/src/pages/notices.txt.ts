@@ -8,7 +8,7 @@ const media = `Sample media
 
 Riviera drive, Dirt roads and Lotus Esprit V8
 Forza Horizon 2 – La Pack de Voitures NAPA Chassis, Xbox FR
-In-game footage and stills were cropped, cut, retimed and re-encoded.
+In-game footage and stills were cropped, cut, retimed, sharpened and re-encoded.
 The promotional soundtrack was removed.
 https://www.youtube.com/watch?v=Hs_JQBvqfww
 https://commons.wikimedia.org/wiki/File:Forza_Horizon_2_–_La_Pack_de_Voitures_NAPA_Chassis.webm

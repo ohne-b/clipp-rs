@@ -8,9 +8,9 @@ import shrink from '../../../assets/icons/exit-fullscreen.svg?url';
 const media = import.meta.env.BASE_URL + 'media/riviera';
 ---
 <div class="replay">
-  <video class="focus-right" muted playsinline loop preload="none" poster={media + '.webp'}
+  <video data-focus="sunset" muted playsinline loop preload="none" poster={media + '.webp'}
     aria-label="A drive along the Riviera in Forza Horizon 2">
-    <source src={media + '-av1.mp4'} type='video/mp4; codecs="av01.0.05M.08, mp4a.40.2"' />
+    <source src={media + '-av1.mp4'} type='video/mp4; codecs="av01.0.08M.10, mp4a.40.2"' />
     <source src={media + '.mp4'} type="video/mp4" />
   </video>
   <div class="transport wrap" role="group" aria-label="Sample clip" hidden>
@@ -63,11 +63,18 @@ const media = import.meta.env.BASE_URL + 'media/riviera';
   video.addEventListener('click', () => { if (document.fullscreenElement === replay) toggle(); });
   video.addEventListener('volumechange', () => audible(!video.muted));
 
+  // Match changes in the crop to the camera cuts in the 24 fps Riviera clip.
+  function shotFocus(frame: number) {
+    if (frame < 69) return 'sunset';
+    if (frame < 138 || (frame >= 376 && frame < 404)) return 'left';
+    if (frame >= 223 && frame < 304) return 'right';
+    return 'center';
+  }
+
   function updateTime() {
     const time = video.currentTime;
-    // The opening and the Monte Carlo approach are framed to the right in this 24 fps edit.
-    const clipFrame = Math.floor(time * 24);
-    video.classList.toggle('focus-right', clipFrame < 81 || (clipFrame >= 337 && clipFrame < 418));
+    const focus = shotFocus(Math.floor(time * 24));
+    if (video.dataset.focus !== focus) video.dataset.focus = focus;
     seek.valueAsNumber = time;
     seek.style.setProperty('--played', (time / 30 * 100) + '%');
     const label = '0:' + String(Math.floor(time)).padStart(2, '0');
@@ -102,13 +109,20 @@ const media = import.meta.env.BASE_URL + 'media/riviera';
     height: 100%;
   }
   .replay { z-index: 0; }
-  video { object-fit: cover; object-position: 64% 45%; }
+  video { object-fit: cover; object-position: left center; }
+  video[data-focus="sunset"] { object-position: 27% center; }
+  video[data-focus="right"] { object-position: 95% center; }
+  /* Keep the wide footage closer to native size between the header and controls. */
+  @media (min-width: 761px) and (min-height: 561px) and (aspect-ratio > 6/5) {
+    .replay:not(:fullscreen) video { top: 6%; height: 88%; }
+  }
   .replay::after {
     content: '';
     pointer-events: none;
     background:
       linear-gradient(90deg, #050b12df, #050b12b8 32%, #050b1200 68%),
-      linear-gradient(180deg, #02090fe8, transparent 25%, transparent 64%, #03090ef2);
+      linear-gradient(180deg, var(--bg) 6%, #070e1599 14%, transparent 29%,
+        transparent 68%, #070e1544 80%, var(--bg) 94%);
   }
   .transport {
     display: flex;
@@ -162,11 +176,13 @@ const media = import.meta.env.BASE_URL + 'media/riviera';
   input::-moz-range-thumb { height: 12px; width: 12px; border: 0; border-radius: 50%; background: var(--accent); }
   input:hover::-webkit-slider-thumb { transform: scale(1.3); }
   .replay:fullscreen { background: #000; }
-  .replay:fullscreen video { object-fit: contain; cursor: pointer; }
+  .replay:fullscreen video { object-fit: contain; object-position: center; cursor: pointer; }
   .replay:fullscreen::after { background: linear-gradient(transparent 78%, #000b); }
   @media (max-aspect-ratio: 6/5), (max-width: 760px) and (min-height: 561px) {
-    .replay:not(:fullscreen) video { height: 55%; object-position: 55% center; }
-    .replay:not(:fullscreen) video.focus-right { object-position: 90% center; }
+    .replay:not(:fullscreen) video { height: 55%; object-position: 42% center; }
+    .replay:not(:fullscreen) video[data-focus="sunset"] { object-position: 64% center; }
+    .replay:not(:fullscreen) video[data-focus="left"] { object-position: 24% center; }
+    .replay:not(:fullscreen) video[data-focus="right"] { object-position: 95% center; }
     .replay:not(:fullscreen)::after {
       background: linear-gradient(#050b12d9, transparent 17%, transparent 31%, var(--bg) 55%);
     }
