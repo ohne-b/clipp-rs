@@ -11,6 +11,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "encoding.h"
 
 #pragma comment(lib, "dxguid.lib")
 
@@ -21,6 +22,8 @@
     if (r_ < 0)                                                                \
       return r_;                                                               \
   } while (0)
+#include "hdr.h"
+
 typedef struct {
   AVFilterGraph *graph;
   AVFilterContext *sink;
@@ -33,6 +36,7 @@ typedef struct {
   AVPacket *packet;
   AVFrame *audio_frame[3];
   int video_started;
+  Hdr hdr;
   AVBufferRef *readback_pool;
   ID3D11VideoProcessorEnumerator *enumerator;
   ID3D11VideoProcessor *processor;
@@ -89,6 +93,8 @@ static int stream_for(Writer *w, AVCodecContext *encoder, AVStream **stream) {
 }
 
 static void close_converter(Writer *w) {
+  avfilter_graph_free(&w->hdr.graph);
+  av_frame_free(&w->hdr.linear);
   av_buffer_unref(&w->readback_pool);
   if (w->processor)
     ID3D11VideoProcessor_Release(w->processor);
@@ -230,8 +236,13 @@ static int open_converter(Writer *w, const AVFrame *src, int fps,
   return result;
 }
 
-API int media_writer(AVFrame *sample, const char *name, int fps, int kbps,
-                     int audio, Writer **output) {
+typedef struct {
+  int fps, video_kbps, tracks, audio_kbps, performance, hdr;
+} WriterOptions;
+
+API int media_writer_v2(AVFrame *sample, const char *name,
+                        const WriterOptions *options, Writer **output) {
+  const int fps = options->fps, hdr = options->hdr;
   Writer *w = av_mallocz(sizeof(*w));
   if (!w || !(w->packet = av_packet_alloc()))
     return AVERROR(ENOMEM);
@@ -247,10 +258,12 @@ API int media_writer(AVFrame *sample, const char *name, int fps, int kbps,
   v->width = sample->width;
   v->height = sample->height;
   v->pix_fmt = sample->format;
+  if (hdr)
+    TRY(open_hdr(&w->hdr, v, !strncmp(name, "lib", 3)));
   // Give hardware encoders BT.709 NV12 for consistent Windows HD playback.
   if (sample->format == AV_PIX_FMT_D3D11) {
     int result = open_converter(w, sample, fps,
-                                !strcmp(name, "h264_amf") ? 0x1002 : 0x10de);
+                                strstr(name, "_amf") ? 0x1002 : 0x10de);
     if (result < 0) {
       av_log(NULL, AV_LOG_WARNING, "D3D11 BT.709 conversion unavailable: %s\n",
              av_err2str(result));
@@ -262,38 +275,28 @@ API int media_writer(AVFrame *sample, const char *name, int fps, int kbps,
       return result;
     }
   }
-  v->bit_rate = v->rc_max_rate = v->rc_buffer_size = kbps * 1000;
+  v->bit_rate = v->rc_max_rate = v->rc_buffer_size = options->video_kbps * 1000;
   v->gop_size = fps;
   v->max_b_frames = 0;
   v->flags |= AV_CODEC_FLAG_CLOSED_GOP;
-  v->color_trc = sample->color_trc;
-  v->color_primaries = AVCOL_PRI_BT709;
-  v->colorspace = AVCOL_SPC_BT709;
+  v->color_trc = hdr ? AVCOL_TRC_SMPTE2084 : sample->color_trc;
+  v->color_primaries = hdr ? AVCOL_PRI_BT2020 : AVCOL_PRI_BT709;
+  v->colorspace = hdr ? AVCOL_SPC_BT2020_NCL : AVCOL_SPC_BT709;
+  v->color_range = AVCOL_RANGE_MPEG;
+  // Carry HEVC/AV1 decoder configuration in the fMP4 initialization segment.
+  int fragmented = codec->id != AV_CODEC_ID_H264;
+  if (fragmented)
+    v->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
+  TRY(open_video(v, codec, options->performance));
   AVDictionary *opts = NULL;
-  if (!strcmp(name, "h264_nvenc")) {
-    av_dict_set(&opts, "preset", "p3", 0);
-    av_dict_set(&opts, "tune", "ll", 0);
-    av_dict_set(&opts, "zerolatency", "1", 0);
-    av_dict_set(&opts, "forced-idr", "1", 0);
-  } else if (!strcmp(name, "libx264")) {
-    av_dict_set(&opts, "preset", "ultrafast", 0);
-    av_dict_set(&opts, "tune", "zerolatency", 0);
-    v->thread_count = 4;
-  } else if (!strcmp(name, "h264_qsv")) {
-    av_dict_set(&opts, "preset", "veryfast", 0);
-    av_dict_set(&opts, "async_depth", "2", 0);
-  } else if (!strcmp(name, "h264_amf")) {
-    av_dict_set(&opts, "quality", "speed", 0);
-    av_dict_set(&opts, "usage", "lowlatency", 0);
-    av_dict_set(&opts, "forced_idr", "1", 0);
-  }
-  TRY(avcodec_open2(v, codec, &opts));
-  av_dict_free(&opts);
   TRY(stream_for(w, v, &w->vstream));
+  if (codec->id == AV_CODEC_ID_HEVC)
+    w->vstream->codecpar->codec_tag = MKTAG('h', 'v', 'c', '1');
   w->vstream->avg_frame_rate = v->framerate;
-  if (audio != 0 && audio != 1 && audio != 3) return AVERROR(EINVAL);
-  w->tracks = audio;
-  for (int t = 0; t < audio; ++t) {
+  if (options->tracks != 0 && options->tracks != 1 && options->tracks != 3)
+    return AVERROR(EINVAL);
+  w->tracks = options->tracks;
+  for (int t = 0; t < w->tracks; ++t) {
     const AVCodec *aac = avcodec_find_encoder_by_name("aac");
     if (!aac)
       return AVERROR_ENCODER_NOT_FOUND;
@@ -302,7 +305,9 @@ API int media_writer(AVFrame *sample, const char *name, int fps, int kbps,
       return AVERROR(ENOMEM);
     a->sample_rate = 48000;
     a->sample_fmt = AV_SAMPLE_FMT_FLTP;
-    a->bit_rate = 160000;
+    a->bit_rate = options->audio_kbps * 1000;
+    if (fragmented)
+      a->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
     av_channel_layout_default(&a->ch_layout, 2);
     a->time_base = (AVRational){1, 48000};
     TRY(avcodec_open2(a, aac, NULL));
@@ -321,7 +326,12 @@ API int media_writer(AVFrame *sample, const char *name, int fps, int kbps,
   av_dict_set(&opts, "hls_time", "1", 0);
   av_dict_set(&opts, "hls_list_size", "3", 0);
   av_dict_set(&opts, "hls_flags", "temp_file+independent_segments", 0);
-  av_dict_set(&opts, "hls_segment_filename", "p%09d.ts", 0);
+  if (fragmented) {
+    av_dict_set(&opts, "hls_segment_type", "fmp4", 0);
+    av_dict_set(&opts, "hls_fmp4_init_filename", "init.mp4", 0);
+  }
+  av_dict_set(&opts, "hls_segment_filename",
+              fragmented ? "p%09d.m4s" : "p%09d.ts", 0);
   TRY(avformat_write_header(w->out, &opts));
   av_dict_free(&opts);
   *output = w;
@@ -344,10 +354,16 @@ static int emit(Writer *w, AVCodecContext *encoder, AVStream *stream,
   }
 }
 API int media_video(Writer *w, AVFrame *sample, int64_t index) {
-  AVFrame *f = w->processor ? av_frame_alloc() : av_frame_clone(sample);
+  AVFrame *f = w->processor || w->hdr.graph ? av_frame_alloc() : av_frame_clone(sample);
   if (!f)
     return AVERROR(ENOMEM);
-  if (w->processor) {
+  if (w->hdr.graph) {
+    int result = convert_hdr(&w->hdr, sample, f, index);
+    if (result < 0) {
+      av_frame_free(&f);
+      return result;
+    }
+  } else if (w->processor) {
     int result = convert_nv12(w, sample, f);
     if (result >= 0 && w->readback_pool) {
       AVFrame *host = av_frame_alloc();

@@ -86,38 +86,14 @@ impl Encoder {
         name: &str,
         initial_game: Option<std::path::PathBuf>,
     ) -> Result<Self> {
-        let sound = !settings.desktop_audio.is_empty() || !settings.microphone.is_empty();
         let cutoff = StopClock::open(dir, true)?;
         let origin = Instant::now();
         let wall_us = SystemTime::now().duration_since(UNIX_EPOCH)?.as_micros();
+        let config = super::encoding::WorkerConfig::new(settings, source, name, wall_us);
         let mut cmd = media_command(&std::env::current_exe()?);
         cmd.current_dir(dir)
-            .args([
-                "--capture-worker",
-                &serde_json::to_string(&source)?,
-                name,
-                &settings.width.to_string(),
-                &settings.height.to_string(),
-                &settings.fps.to_string(),
-                &settings.bitrate_kbps.to_string(),
-                if !sound {
-                    "0"
-                } else if settings
-                    .preferences
-                    .as_ref()
-                    .is_some_and(|p| p.separate_tracks)
-                {
-                    "3"
-                } else {
-                    "1"
-                },
-                &wall_us.to_string(),
-                &settings
-                    .recording_options
-                    .unwrap_or_default()
-                    .capture_cursor
-                    .to_string(),
-            ])
+            .arg("--capture-worker")
+            .arg(serde_json::to_string(&config)?)
             .stdin(Stdio::piped())
             .stderr(Stdio::piped())
             .stdout(Stdio::null());
@@ -161,7 +137,7 @@ impl Encoder {
             audio: None,
             name: name.strip_suffix("-nv12").unwrap_or(name).into(),
         };
-        if sound {
+        if config.tracks > 0 {
             encoder.audio = Some(Audio::start(
                 encoder.child.stdin.take().unwrap(),
                 settings,

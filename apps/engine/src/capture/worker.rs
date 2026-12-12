@@ -18,7 +18,18 @@ type Handle = *mut c_void;
 type Source = unsafe extern "C" fn(*const c_char, *mut Handle) -> i32;
 type Next = unsafe extern "C" fn(Handle, *mut Handle, *mut i64) -> i32;
 type Release = unsafe extern "C" fn(Handle);
-type Writer = unsafe extern "C" fn(Handle, *const c_char, i32, i32, i32, *mut Handle) -> i32;
+// Keep in sync with WriterOptions in media.c. Use a new export name if the
+// layout changes so a stale local adapter fails at load time.
+#[repr(C)]
+struct WriterOptions {
+    fps: i32,
+    video_kbps: i32,
+    tracks: i32,
+    audio_kbps: i32,
+    performance: i32,
+    hdr: i32,
+}
+type Writer = unsafe extern "C" fn(Handle, *const c_char, *const WriterOptions, *mut Handle) -> i32;
 type Video = unsafe extern "C" fn(Handle, Handle, i64) -> i32;
 type Audio = unsafe extern "C" fn(Handle, *const i16, i64) -> i32;
 type Finish = unsafe extern "C" fn(Handle) -> i32;
@@ -65,7 +76,7 @@ impl Api {
                 source: function!("media_source", Source),
                 next: function!("media_next_timed", Next),
                 release: function!("media_release", Release),
-                writer: function!("media_writer", Writer),
+                writer: function!("media_writer_v2", Writer),
                 video: function!("media_video_written", Video),
                 audio: function!("media_audio_tracks", Audio),
                 finish: function!("media_finish", Finish),
@@ -190,58 +201,25 @@ fn forward_audio(
 }
 
 pub fn worker(args: &[OsString]) -> Result<()> {
-    ensure!(args.len() == 9, "Invalid capture worker arguments");
-    let a = args
-        .iter()
-        .map(|a| a.to_str().context("Invalid worker argument"))
-        .collect::<Result<Vec<_>>>()?;
-    let target: super::Selector = serde_json::from_str(a[0]).context("Invalid capture target")?;
-    target.check()?;
-    let (width, height, fps, bitrate) = (
-        a[2].parse::<u32>()?,
-        a[3].parse::<u32>()?,
-        a[4].parse::<i32>()?,
-        a[5].parse::<i32>()?,
-    );
-    ensure!(
-        width <= 3840
-            && height <= 2160
-            && width >= 128
-            && height >= 128
-            && width % 2 == 0
-            && height % 2 == 0
-            && (1..=120).contains(&fps)
-            && (500..=100000).contains(&bitrate),
-        "Invalid capture format"
-    );
-    let codec = match a[1] {
-        "nvenc" | "nvenc-nv12" => "h264_nvenc",
-        "amf" | "amf-nv12" => "h264_amf",
-        "qsv" => "h264_qsv",
-        "software" => "libx264",
-        _ => bail!("Unknown encoder"),
+    let [request] = args else {
+        bail!("Invalid capture worker arguments")
     };
-    let tracks = match a[6] {
-        "1" => 1usize,
-        "3" => 3,
-        "0" => 0,
-        _ => bail!("Invalid audio mode"),
-    };
-    let sound = tracks > 0;
-    let epoch = a[7].parse::<u128>()?;
-    let capture_cursor = a[8].parse::<bool>()?;
-    // A hard WGC interval at the output rate can miss the next display refresh.
-    let capture_fps = fps * 2;
-    // H.264 drops alpha. Retain the premultiplied RGB so translucent surfaces fade to black.
-    let graph = format!(
-        "gfxcapture={}:capture_cursor={capture_cursor}:max_framerate={capture_fps}:width={width}:height={height}:resize_mode=scale_aspect:premultiplied=1{}",
+    let config: super::encoding::WorkerConfig =
+        serde_json::from_str(request.to_str().context("Invalid worker request")?)?;
+    config.validate()?;
+    let graph = config.graph();
+    let super::encoding::WorkerConfig {
         target,
-        if matches!(a[1], "qsv" | "software" | "nvenc-nv12" | "amf-nv12") {
-            ",hwdownload,format=bgra,scale=threads=4:in_range=pc:out_range=tv:out_color_matrix=bt709,format=nv12"
-        } else {
-            ""
-        }
-    );
+        device,
+        fps,
+        bitrate,
+        tracks,
+        epoch,
+        encoding,
+        ..
+    } = config;
+    let codec = super::encoding::encoder(encoding.format, &device)?;
+    let sound = tracks > 0;
     let api = Api::open(&crate::media_process::media_dir()?.canonicalize()?)?;
     API.set(api)
         .map_err(|_| anyhow::anyhow!("Capture worker is already initialized"))?;
@@ -278,17 +256,16 @@ pub fn worker(args: &[OsString]) -> Result<()> {
     target.check()?;
     eprintln!("source_ready=1");
     let codec = CString::new(codec)?;
+    let options = WriterOptions {
+        fps,
+        video_kbps: bitrate,
+        tracks: tracks as i32,
+        audio_kbps: encoding.audio.kbps() as i32,
+        performance: encoding.performance.into(),
+        hdr: encoding.format.hdr().into(),
+    };
     let mut writer = ptr::null_mut();
-    api.check(unsafe {
-        (api.writer)(
-            current.frame.0,
-            codec.as_ptr(),
-            fps,
-            bitrate,
-            tracks as i32,
-            &mut writer,
-        )
-    })?;
+    api.check(unsafe { (api.writer)(current.frame.0, codec.as_ptr(), &options, &mut writer) })?;
     let start = Instant::now();
     let skip_frames = (start.duration_since(origin).as_secs_f64() * 48_000.0).round() as u64;
     let (audio_tx, audio_rx) = mpsc::sync_channel(8);
@@ -404,6 +381,9 @@ pub fn worker(args: &[OsString]) -> Result<()> {
         .map_err(|_| anyhow::anyhow!("Capture input stopped unexpectedly"))??;
     Ok(())
 }
+
+#[cfg(test)]
+mod hdr_test;
 
 #[cfg(test)]
 mod tests {
