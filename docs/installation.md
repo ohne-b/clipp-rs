@@ -9,7 +9,7 @@ Requires Windows 11 x64 and a local drive with room for your recordings.
 3. Keep **%LOCALAPPDATA%\Programs\clipp-rs**, or choose a parent folder with **Browse**. Setup adds **clipp-rs** to the path. You can also type the full path of a new or empty app folder.
 4. Click **Install** and open **clipp-rs** from the finish page or Start.
 
-Setup installs for your Windows account. The sign-in option starts the recorder in the notification area. The desktop and Start shortcuts open the dashboard.
+Setup installs for your Windows account without requesting administrator rights. If you choose **Run as administrator** on a standard UAC setup, the wizard restarts with normal permissions for that account. The sign-in option starts the recorder in the notification area. The desktop and Start shortcuts open the dashboard.
 
 If you pick **C:\Program Files**, Setup offers the per-user folder. You can accept it or go back and choose another private folder you own.
 

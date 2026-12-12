@@ -86,16 +86,10 @@ invalid:
 FunctionEnd
 !macroend
 
-!macro LoadHelper
-    InitPluginsDir
-    SetOutPath "$PLUGINSDIR"
-    File /oname=setup-helper.exe "${SETUP_HELPER}"
-    SetOutPath "$SYSDIR"
-!macroend
-
-!macro RunHelper Args
+!macro RunSetup Args
     ClearErrors
-    ExecWait '"$PLUGINSDIR\setup-helper.exe" $Quiet ${Args}' $Result
+    ClippSetup::Run "$Quiet" ${Args}
+    Pop $Result
     IfErrors 0 +2
     StrCpy $Result 1
 !macroend

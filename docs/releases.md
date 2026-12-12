@@ -2,11 +2,15 @@
 
 The download for Windows 11 x64 is one versioned setup EXE containing the dashboard, engine and media tools. The portable ZIP stays in `dist`. A GitHub release also carries four files for update verification.
 
+## Before the first release
+
+Configure the [repository and environment secrets](#signing-and-github-configuration) and verify the local signing identity before preparing a version. The first stable release can use **0.1.0**. Leave the changelog under **Unreleased** until preparation. The workflow previews the generated release notes in its run summary.
+
 ## Prepare a version
 
 1. Write concise, user-visible bullets under **Unreleased** in the [changelog](../CHANGELOG.md). Use a conventional prefix such as `feat:` or `fix:` and end each PR-backed item with its linked number in parentheses. Changes made during the initial repository bootstrap have no PR number. Leave the comparison and issue-report links to the release generator.
 2. Before preparing a stable release, collect the user-visible changes since the previous stable release under **Unreleased**, including changes already announced in an alpha, beta or RC. Preserve the relevant PR links and remove duplicate bullets. From canonical `main`, run **Actions → Prepare release → Run workflow** and enter a bare version. The workflow moves those bullets under a dated, linked version heading, synchronizes Cargo, its lockfile and the Windows version resources, and opens a draft pull request.
-3. Keep the release PR in draft until its notes are complete and Windows checks pass. An authorized merge uses the conventional title `chore(release): prepare VERSION (#NUMBER)`. **Validation** must pass on the resulting `main` commit before publication. It builds with `scripts/package-windows.ps1`, tests the workspace, verifies the portable payload, runs the setup's silent verification and isolated installation transactions, and uploads the tested installer with its build record. Use the manual Validation dispatch if automatic validation skipped a documentation-only revision.
+3. Review the draft and mark it ready to start PR checks. For full installer checks before merging, dispatch **Validation** on the release branch. An authorized merge uses the conventional title `chore(release): prepare VERSION (#NUMBER)`. **Validation** must pass on the resulting `main` commit before publication. It builds with `scripts/package-windows.ps1`, tests the workspace, verifies the portable payload, runs the setup's silent verification and isolated installation transactions, and uploads the tested installer with its build record. Use the manual Validation dispatch if automatic validation skipped a documentation-only revision.
 
 Valid versions are `MAJOR.MINOR.PATCH` with an optional `-alpha.N`, `-beta.N` or `-rc.N`. Each of the three components fits in 16 bits and `N` ranges from 0 to 19999. The fourth Windows version component is `N` for alpha, `20000 + N` for beta, `40000 + N` for RC and `65535` for stable. The initial release can use the existing workspace version when the changelog has no published entries. Subsequent versions must increase. Stable notes compare with the previous stable release. Prerelease notes compare with the previous release of either kind.
 

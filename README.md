@@ -11,7 +11,7 @@
   <a href="https://github.com/ohne-b/clipp-rs/releases"><img src="https://img.shields.io/badge/Download-F97316?style=flat-square&amp;logo=github&amp;logoColor=white" alt="Download clipp-rs for Windows 11 x64"></a>
 </p>
 
-![clipp-rs library with three recorded Freedoom levels](.github/assets/library.webp)
+![clipp-rs library with four sample clips](.github/assets/library.png)
 
 Press **F8** to save recent footage, **Alt+F7** to record a session or **F7**
 to take a screenshot. Browse by game and hover over clips to preview them.
@@ -35,6 +35,15 @@ capture off.
 
 See [Contributing](docs/CONTRIBUTING.md) for the Windows build and tests.
 [Report a bug](https://github.com/ohne-b/clipp-rs/issues) with your version and steps to reproduce it.
+
+<details>
+<summary>Support clipp-rs with Monero (XMR)</summary>
+
+![Donate with XMR on Monero](.github/assets/donate-xmr-monero.svg)
+
+`841qM7QZEutVqxLPwMf2iqPUoGxDVUWpKPQYETyqnRChTRfPFkkxL3vZCc38dvzZHZEkSUVV3hHfgAMtHcZcEKnPU4An1Eg`
+
+</details>
 
 ## License and credits
 
