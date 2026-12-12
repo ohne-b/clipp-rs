@@ -138,10 +138,11 @@ right continues the clip from the preview position. Move off the card to stop
 the preview, or click the picture to open the regular player. [Preview of a clip without audio](images/library-preview.png)
 
 **Export** copies the selected video as an MP4 or screenshot as a PNG.
-If the name is taken, choose **Yes** to save a numbered copy, **No** to
-choose another name in the same folder, or **Cancel** to stop. Existing
-files stay untouched. Videos imported with previous versions remain
-available under **All clips**.
+If the name is taken, [the export dialog](images/export-conflict.png)
+offers a numbered copy. Choose **Yes** to save it, **No** to pick another
+name in the same folder, or **Cancel** to stop. Existing files stay untouched.
+
+Videos imported with previous versions remain available under **All clips**.
 
 **Move to trash** keeps the video and its bookmarks. Open **Trash** to restore
 it or choose **Delete permanently** to remove the library copy.
