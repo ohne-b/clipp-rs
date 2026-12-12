@@ -6,23 +6,19 @@ import { repository } from '../lib/releases';
 
 const media = `Sample media
 
-The two Project CARS clips and their posters are edited excerpts of the
-following videos. Footage was trimmed, resequenced, slowed down, scaled
-and re-encoded. Sound was excerpted, faded and mixed at a lower volume.
-The Pagani still is a frame from the announcement trailer.
+Riviera drive, Dirt roads and Lotus Esprit V8
+Forza Horizon 2 – La Pack de Voitures NAPA Chassis, Xbox FR
+In-game footage and stills were cropped, cut, retimed and re-encoded.
+The promotional soundtrack was removed.
+https://www.youtube.com/watch?v=Hs_JQBvqfww
+https://commons.wikimedia.org/wiki/File:Forza_Horizon_2_–_La_Pack_de_Voitures_NAPA_Chassis.webm
 Creative Commons Attribution 3.0 • https://creativecommons.org/licenses/by/3.0/
 
-Sunset run
-Project CARS - The World Is Yours, Bandai Namco Entertainment America
-https://commons.wikimedia.org/wiki/File:Project_CARS_-_The_World_Is_Yours.webm
-
-Sunset run and Drift practice
-Project CARS - Stanceworks Track Expansion (DLC 8), BANDAI NAMCO Europe
-https://commons.wikimedia.org/wiki/File:Project_CARS_-_Stanceworks_Track_Expansion_(DLC_8).webm
-
-Pagani Huayra
-Project CARS - Game of the Year Edition - Announcement Trailer, BANDAI NAMCO Europe
-https://commons.wikimedia.org/wiki/File:Project_CARS_-_Game_of_the_Year_Edition_-_Announcement_Trailer.webm
+Driving audio for Riviera drive and Dirt roads
+Forza Horizon 2 Xbox 360 PAL Gameplay, Microsoft Xbox 360
+In-game driving sounds were excerpted, crossfaded and level-adjusted.
+https://archive.org/details/forza-horizon-2-xbox-360-pal-gameplay-demostration-in-4-k-60-fps
+Creative Commons Attribution 4.0 • https://creativecommons.org/licenses/by/4.0/
 
 At the summit and Night flight
 Veloren 0.17 screenshots by Antimundo, resized and converted to WebP

@@ -5,11 +5,11 @@ import sound from '../../../assets/icons/volume.svg?url';
 import silent from '../../../assets/icons/volume-off.svg?url';
 import expand from '../../../assets/icons/fullscreen.svg?url';
 import shrink from '../../../assets/icons/exit-fullscreen.svg?url';
-const media = import.meta.env.BASE_URL + 'media/circuit';
+const media = import.meta.env.BASE_URL + 'media/riviera';
 ---
 <div class="replay">
-  <video muted playsinline loop preload="none" poster={media + '.webp'}
-    aria-label="Racing highlights from Project CARS">
+  <video class="focus-right" muted playsinline loop preload="none" poster={media + '.webp'}
+    aria-label="A drive along the Riviera in Forza Horizon 2">
     <source src={media + '-av1.mp4'} type='video/mp4; codecs="av01.0.05M.08, mp4a.40.2"' />
     <source src={media + '.mp4'} type="video/mp4" />
   </video>
@@ -65,6 +65,9 @@ const media = import.meta.env.BASE_URL + 'media/circuit';
 
   function updateTime() {
     const time = video.currentTime;
+    // The opening and the Monte Carlo approach are framed to the right in this 24 fps edit.
+    const clipFrame = Math.floor(time * 24);
+    video.classList.toggle('focus-right', clipFrame < 81 || (clipFrame >= 337 && clipFrame < 418));
     seek.valueAsNumber = time;
     seek.style.setProperty('--played', (time / 30 * 100) + '%');
     const label = '0:' + String(Math.floor(time)).padStart(2, '0');
@@ -162,7 +165,8 @@ const media = import.meta.env.BASE_URL + 'media/circuit';
   .replay:fullscreen video { object-fit: contain; cursor: pointer; }
   .replay:fullscreen::after { background: linear-gradient(transparent 78%, #000b); }
   @media (max-aspect-ratio: 6/5), (max-width: 760px) and (min-height: 561px) {
-    .replay:not(:fullscreen) video { height: 55%; object-position: 65% center; }
+    .replay:not(:fullscreen) video { height: 55%; object-position: 55% center; }
+    .replay:not(:fullscreen) video.focus-right { object-position: 90% center; }
     .replay:not(:fullscreen)::after {
       background: linear-gradient(#050b12d9, transparent 17%, transparent 31%, var(--bg) 55%);
     }
