@@ -68,6 +68,15 @@ to MP4 without re-encoding. An export intent and the completed segments survive
 a crash. On restart the engine can finish through the last complete segment.
 [Spool](../apps/engine/src/capture/spool.rs) · [Recovery](../apps/engine/src/capture/recovery.rs)
 
+With Replay enabled and automatic game capture waiting, the engine scans
+for new windows every two seconds. [Epic recognition](../apps/engine/src/capture/games/epic.rs)
+checks for an `.egstore` directory and matches a complete Windows installation
+in `%LOCALAPPDATA%/com.epicgames.eglv2/installations.jsonl` to a game in
+`cache/prod/catalog-cache.json` by item ID and namespace. Older launchers
+use `.item` files under `%PROGRAMDATA%/Epic/EpicGamesLauncher/Data/Manifests`.
+Within the matching folder, the running executable must match the launch
+path or the game title. The latter handles games started by a launcher.
+
 The tray invalidates source-list entries when Windows destroys their windows.
 Before publishing the list or accepting a selection, the engine waits for earlier
 destruction events to arrive. Each new binding gets its own window property value.

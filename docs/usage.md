@@ -10,6 +10,13 @@ set the replay duration, then click **Replay OFF** to start buffering. Settings 
 Press **F8** or click **Clip 30s** to save. The button shows your chosen
 duration. If the buffer is still filling, you get the footage recorded so far.
 
+You can start ClippRS before the game. Both versions of the Epic Games
+Launcher are supported. If **Waiting for a game** stays visible, go to
+**Settings → Capture → Add custom game**, choose the executable that owns
+the game window (for example, `RocketLeague.exe`), and select **Save game**.
+The recorder checks open windows again. Look for **Replay buffer active**
+before saving a clip.
+
 Click the game or capture source in the title bar to open the recorder menu.
 It shows the current source, recording quality and audio devices. Use the
 microphone selector there to switch inputs, or open **Recorder settings** for
