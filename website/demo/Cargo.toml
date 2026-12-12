@@ -1,0 +1,27 @@
+[package]
+name = "clipp-preview"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-only"
+
+# Keep the browser target and its dependency graph separate from the desktop workspace.
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+i-slint-backend-winit = { version = "=1.18.1", default-features = false }
+slint = { version = "=1.18.1", default-features = false, features = ["std", "backend-winit", "renderer-femtovg", "compat-1-18"] }
+wasm-bindgen = "=0.2.130"
+
+[build-dependencies]
+slint-build = "=1.18.1"
+
+[profile.release]
+opt-level = "s"
+strip = "debuginfo"
+
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = false

@@ -11,7 +11,7 @@
   <a href="https://github.com/ohne-b/clipp-rs/releases"><img src="https://img.shields.io/badge/Download-F97316?style=flat-square&amp;logo=github&amp;logoColor=white" alt="Download clipp-rs for Windows 11 x64"></a>
 </p>
 
-![clipp-rs library with four sample clips](.github/assets/library.png)
+![The clipp-rs library with Forza Horizon 2 clips and Veloren screenshots](.github/assets/library.png)
 
 Press **F8** to save recent footage, **Alt+F7** to record a session or **F7**
 to take a screenshot. Browse by game and hover over clips to preview them.
@@ -26,10 +26,14 @@ and the [installation guide](docs/installation.md).
 
 ## RAM usage
 
-<img src=".github/assets/ram-comparison.png" width="720" alt="Idle private working set with three clips: 14.1 MiB with the dashboard open and 2.0 MiB after closing it.">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/ram-comparison-dark.png">
+  <img src=".github/assets/ram-comparison.png" width="800" alt="Approximate RAM in MB with the dashboard open and closed, respectively. clipp-rs 80 and 70, PalaClips 220 and 55, OBS Studio 280 and 280, Medal.tv 510 and 530, Outplayed 1200 and 620.">
+</picture>
 
-Median private working set on a private Windows desktop with three clips and
-capture off.
+Each bar shows median private RAM during a 1080p capture test, including helper
+processes. We minimized OBS to the tray for the second reading. Outplayed
+recorded continuously with Overwolf.
 
 ## Contributing
 
