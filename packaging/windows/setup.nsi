@@ -1,5 +1,6 @@
 ﻿Unicode true
 !include "${CONFIG}"
+!addplugindir /x86-unicode "${BUILD_DIR}"
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
 !include "Sections.nsh"
@@ -66,10 +67,10 @@ UninstPage custom un.Options un.OptionsLeave
 !else
 OutFile "${SETUP_OUT}"
 VIAddVersionKey /LANG=1033 "FileDescription" "clipp-rs Setup"
-!define MUI_WELCOMEPAGE_TEXT "Install clipp-rs ${VERSION} on this computer."
+!define MUI_WELCOMEPAGE_TEXT "Install clipp-rs ${VERSION} for your Windows account."
 !insertmacro MUI_PAGE_WELCOME
 !define MUI_COMPONENTSPAGE_SMALLDESC
-!define MUI_COMPONENTSPAGE_TEXT_TOP "Choose which components to install."
+!define MUI_COMPONENTSPAGE_TEXT_TOP "Choose whether to add a desktop shortcut or start clipp-rs at sign-in."
 !insertmacro MUI_PAGE_COMPONENTS
 !define MUI_PAGE_CUSTOMFUNCTION_PRE DirectoryPre
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE DirectoryLeave
@@ -88,6 +89,12 @@ VIAddVersionKey /LANG=1033 "FileDescription" "clipp-rs Setup"
     StrCpy $Quiet interactive
     IfSilent 0 +2
     StrCpy $Quiet silent
+    !insertmacro RunSetup 'personal'
+    ${If} $Result != -1
+        SetErrorLevel $Result
+        Quit
+    ${EndIf}
+    InitPluginsDir
     Call ${Prefix}ParseOptions
 !macroend
 
@@ -122,7 +129,6 @@ Function un.onInit
         ${EndIf}
     ${EndIf}
 loaded:
-    !insertmacro LoadHelper
     Return
 invalid:
     MessageBox MB_OK|MB_ICONSTOP "Run Uninstall from the registered clipp-rs installation." /SD IDOK
@@ -136,7 +142,7 @@ Function un.Options
         StrCmp $0 "" 0 +2
         Abort
     ${EndIf}
-    !insertmacro MUI_HEADER_TEXT "Remove clipp-rs" "Choose what to keep on this computer."
+    !insertmacro MUI_HEADER_TEXT "Remove clipp-rs" "Choose what to keep for your Windows account."
     nsDialogs::Create 1018
     Pop $0
     ${NSD_CreateLabel} 0 4u 100% 26u "The application will be removed from your Windows account."
@@ -154,7 +160,7 @@ FunctionEnd
 
 Section "Uninstall"
 retry:
-    !insertmacro RunHelper 'uninstall "$Previous" $EraseArg'
+    !insertmacro RunSetup 'uninstall "$Previous" $EraseArg'
     StrCmp $Result 32 0 finish
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Choose Quit clipp-rs from the notification area and wait for your recordings to finish saving, then click Retry." /SD IDCANCEL IDRETRY retry
 finish:
@@ -194,11 +200,11 @@ Section "clipp-rs (required)" SecApp
     File /oname=desktop.msi "${DESKTOP_MSI}"
     SetOutPath "$SYSDIR"
     ${If} $Mode == verify
-        !insertmacro RunHelper 'verify "$PLUGINSDIR\desktop.msi" ${MSI_HASH}'
+        !insertmacro RunSetup 'verify "$PLUGINSDIR\desktop.msi" ${MSI_HASH}'
     ${Else}
         Call ReadChoices
 retry:
-        !insertmacro RunHelper 'install "$PLUGINSDIR\desktop.msi" ${MSI_HASH} "$INSTDIR" $DesktopArg $StartupArg $Mode "$Previous"'
+        !insertmacro RunSetup 'install "$PLUGINSDIR\desktop.msi" ${MSI_HASH} "$INSTDIR" $DesktopArg $StartupArg $Mode "$Previous"'
         StrCmp $Result 32 0 finish
         MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Choose Quit clipp-rs from the notification area and wait for your recordings to finish saving, then click Retry." /SD IDCANCEL IDRETRY retry
     ${EndIf}
@@ -242,7 +248,7 @@ Function DirectoryLeave
         StrCpy $INSTDIR "$LOCALAPPDATA\Programs\${SLUG}"
         ${NSD_SetText} $mui.DirectoryPage.Directory $INSTDIR
     ${EndIf}
-    !insertmacro RunHelper 'check "$INSTDIR" "$Previous"'
+    !insertmacro RunSetup 'check "$INSTDIR" "$Previous"'
     ${If} $Result == 740
         StrCpy $0 $Previous
         StrCmp $0 "" 0 +2
@@ -250,6 +256,7 @@ Function DirectoryLeave
         MessageBox MB_YESNO|MB_ICONINFORMATION "Windows protects Program Files. clipp-rs installs for your account.$\r$\n$\r$\nUse this folder instead?$\r$\n$0" IDNO stay
         StrCpy $INSTDIR $0
         ${NSD_SetText} $mui.DirectoryPage.Directory $INSTDIR
+        !insertmacro RunSetup 'check "$INSTDIR" "$Previous"'
     ${EndIf}
     ${If} $Result != 0
 stay:
@@ -263,7 +270,6 @@ Function .onInit
         StrCmp $EraseArg "" 0 invalid
         StrCmp $DesktopArg "" 0 invalid
         StrCmp $StartupArg "" 0 invalid
-        !insertmacro LoadHelper
         SetSilent silent
         StrCpy $Quiet silent
         Return
@@ -292,7 +298,6 @@ Function .onInit
         Quit
     ${EndIf}
     StrCmp $EraseArg "" 0 invalid
-    !insertmacro LoadHelper
     ${IfNot} ${IsNativeAMD64}
     ${OrIfNot} ${AtLeastWin11}
         MessageBox MB_OK|MB_ICONSTOP "This version requires x64 Windows 11." /SD IDOK
