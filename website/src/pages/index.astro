@@ -57,10 +57,7 @@ const base = import.meta.env.BASE_URL;
         <div class="wrap">
           <div class="hero-text">
             <h1 id="headline">Record your<br /> gameplay<span>.</span></h1>
-            <p class="hero__lead">
-              Press <kbd>F8</kbd> to save the last 30 seconds.<br />
-              Record a full session with <kbd>Alt</kbd> + <kbd>F7</kbd>.
-            </p>
+            <p class="hero__lead">Press <kbd>F8</kbd> to save the last 30 seconds.</p>
             <div class="btn-row">
               <a class="btn" data-download href={releases} target="_blank" rel="noopener noreferrer">
                 <img src={download} width="21" height="21" alt="" />
@@ -68,10 +65,6 @@ const base = import.meta.env.BASE_URL;
               </a>
               <Demo />
             </div>
-            <p class="requirements">
-              Windows 11 x64 <span>·</span> Free and open source <span>·</span>
-              <a href={base + 'notices.txt'}>Credits</a>
-            </p>
           </div>
         </div>
         <Replay />
