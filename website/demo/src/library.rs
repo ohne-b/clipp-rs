@@ -31,7 +31,7 @@ fn sample(id: &str, title: &str, game: &str, data: &[u8], duration: &str, bytes:
             duration: duration.into(),
             thumbnail,
             has_thumbnail: true,
-            favorite: id == "tunnel",
+            favorite: id == "riviera",
             file_size: if bytes >= 1_000_000 {
                 format!("{:.1} MB", bytes as f32 / 1e6)
             } else {
@@ -160,12 +160,12 @@ pub fn connect(ui: &Dashboard) {
         ui: ui.as_weak(),
         items: RefCell::new(vec![
             sample(
-                "tunnel",
-                "Tunnel run",
+                "riviera",
+                "Riviera drive",
                 RACING_GAME,
-                include_bytes!("../../public/media/tunnel.webp"),
-                "0:14",
-                include_bytes!("../../public/media/tunnel.mp4").len(),
+                include_bytes!("../../public/media/riviera.webp"),
+                "0:45",
+                include_bytes!("../../public/media/riviera.mp4").len(),
             ),
             sample(
                 "summit",

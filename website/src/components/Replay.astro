@@ -5,12 +5,12 @@ import sound from '../../../assets/icons/volume.svg?url';
 import silent from '../../../assets/icons/volume-off.svg?url';
 import expand from '../../../assets/icons/fullscreen.svg?url';
 import shrink from '../../../assets/icons/exit-fullscreen.svg?url';
-const media = import.meta.env.BASE_URL + 'media/tunnel';
-const duration = 14;
+const media = import.meta.env.BASE_URL + 'media/riviera';
+const duration = 45;
 ---
 <div class="replay">
   <video muted playsinline loop preload="none" poster={media + '.webp'}
-    aria-label="A LaFerrari racing between two tunnels in Forza Horizon 2">
+    aria-label="A drive through the hills and a race against jets on the coast in Forza Horizon 2">
     <source src={media + '-av1.mp4'} type='video/mp4; codecs="av01.0.12M.10, mp4a.40.2"' />
     <source src={media + '.mp4'} type="video/mp4" />
   </video>

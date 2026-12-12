@@ -6,12 +6,16 @@ import { repository } from '../lib/releases';
 
 const media = `Sample media
 
-Tunnel run, Behind the wheel and LaFerrari
+Riviera drive, Behind the wheel and LaFerrari
 Forza Horizon 2 PC PORT LaFerrari 4k 60fps nocommentary
 Klen • https://www.youtube.com/watch?v=hNTi9YfHhn0
 
-Both clips and their stills were excerpted, cropped, resized and re-encoded.
-Each clip retains its original game audio with level adjustments and short fades.
+Riviera drive
+Forza Horizon 2 PC | RX 6600 | Ryzen 5600 | 1080p 1440p 4K
+Mateus PC • https://www.youtube.com/watch?v=NfYc92hasLY
+
+The footage was excerpted, edited, cropped, resized and re-encoded.
+Each shot retains its original game audio with level adjustments and short fades.
 Creative Commons Attribution 4.0 • https://creativecommons.org/licenses/by/4.0/
 
 At the summit and Night flight
