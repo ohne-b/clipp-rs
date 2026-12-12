@@ -29,8 +29,9 @@ data folder in place.
 
 By default, the recorder tells the local Discord desktop app when you are
 using clipp-rs and when capture is active (including the replay buffer).
-Discord may show this activity with the clipp-rs logo and a Download link
-to GitHub Releases. No game names, window titles, files or footage are sent.
+Discord may show this activity with the clipp-rs logo and a **Free Download** button
+that opens the [official website](https://ohne-b.github.io/clipp-rs/).
+No game names, window titles, files or footage are sent.
 Closing the dashboard leaves the recorder running. Turn off **Settings >
 General > Discord Rich Presence** to clear the activity, or quit from the tray.
 
