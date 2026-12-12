@@ -1,4 +1,4 @@
-use slint::{ComponentHandle, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString};
+use slint::{ComponentHandle, Model, ModelRc, SharedString};
 use wasm_bindgen::prelude::*;
 
 mod library;
@@ -11,6 +11,7 @@ extern "C" {
     fn play(id: &str);
     fn stop();
     fn hover(id: &str);
+    fn layout(id: &str, rect: &[f32], favorite: bool);
     fn toggle();
     fn mute();
     fn seek(ratio: f32);
@@ -79,6 +80,15 @@ impl Preview {
             store.set_player_fullscreen(!store.get_player_fullscreen());
         });
         settings::connect(&ui);
+        ui.global::<BrowserPreview>().on_layout(
+            |id, x, y, w, h, top, bottom, inset, size, radius, favorite| {
+                layout(
+                    &id,
+                    &[x, y, w, h, top, bottom, inset, size, radius],
+                    favorite,
+                );
+            },
+        );
         library::connect(&ui);
         ui.show()?;
         slint::run_event_loop()?;
@@ -127,13 +137,9 @@ impl Preview {
         ui.set_time_label(format!("{} / {}", clock(time), clock(duration)).into());
     }
 
-    pub fn frame(&self, pixels: &[u8], progress: f32, muted: bool) {
+    pub fn preview_progress(&self, progress: f32, muted: bool) {
         let store = self.0.global::<Store>();
-        if pixels.len() == 320 * 180 * 4 {
-            let buffer = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(pixels, 320, 180);
-            store.set_preview_frame(slint::Image::from_rgba8(buffer));
-            store.set_preview_progress(progress);
-            store.set_preview_muted(muted);
-        }
+        store.set_preview_progress(progress);
+        store.set_preview_muted(muted);
     }
 }

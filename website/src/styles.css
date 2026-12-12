@@ -63,8 +63,15 @@ body:has(.stage)::before, #ram-stop {
 }
 .nav .wrap { justify-content: space-between; }
 .brand { min-height: 44px; gap: 11px; font-size: 24px; font-weight: 750; letter-spacing: -.045em; }
-.brand img { transition: transform .4s; }
-.brand:hover img { transform: rotate(12deg); }
+@media (prefers-reduced-motion: no-preference) {
+  /* The logo's viewBox is centered at (0, 0). The play path is outside the gear. */
+  .brand svg > g {
+    transform-origin: 0 0;
+    animation: spin-gear 5s linear infinite paused;
+  }
+  .brand:is(:hover, :focus-visible) svg > g { animation-play-state: running; }
+  @keyframes spin-gear { to { transform: rotate(1turn); } }
+}
 nav { gap: clamp(24px, 2.7vw, 52px); }
 nav a {
   position: relative;
@@ -85,8 +92,8 @@ nav a::after {
 }
 nav a:hover::after { transform: scaleX(1); }
 .source img { filter: brightness(0) invert(1); }
-.source svg { transition: transform .22s; }
-.source:hover svg { transform: translate(2px, -2px); }
+nav a svg { transition: transform .22s; }
+nav a:hover svg { transform: translate(2px, -2px); }
 
 .hero {
   position: relative;
@@ -167,12 +174,13 @@ kbd {
 }
 @media (max-width: 700px) {
   :root { --gutter: 24px; }
+  nav { gap: 16px; }
+  nav a { gap: 5px; }
 }
 @media (max-width: 560px) {
   .brand { gap: 7px; font-size: 20px; }
-  .brand img { width: 34px; height: 34px; }
+  .brand svg { width: 34px; height: 34px; }
   .nav { top: max(14px, env(safe-area-inset-top)); }
-  nav { gap: 16px; }
   nav a { font-size: 14px; }
   .source { width: 44px; margin-left: -10px; justify-content: end; }
   .source span, .source svg, nav .releases { display: none; }
@@ -197,7 +205,7 @@ kbd {
   :root { --gutter: 5vw; }
   .nav { top: 10px; }
   .brand { font-size: 18px; }
-  .brand img { width: 32px; height: 32px; }
+  .brand svg { width: 32px; height: 32px; }
   .hero { min-height: 100dvh; padding: 60px 0; }
   .hero-text { text-align: left; margin: 0; }
   h1 { font-size: clamp(34px, 5vw, 54px); }

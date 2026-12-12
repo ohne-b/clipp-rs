@@ -1,5 +1,6 @@
 ---
 import { repository } from '../lib/releases';
+import logo from '../../../assets/clipp.svg?url';
 ---
 <!doctype html>
 <html lang="en">
@@ -8,11 +9,12 @@ import { repository } from '../lib/releases';
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
     <title>ClippRS dashboard demo</title>
+    <link rel="icon" href={logo} type="image/svg+xml" />
   </head>
   <body>
     <div id="desktop">
       <canvas id="canvas" aria-label="ClippRS sample library"></canvas>
-      <video playsinline muted hidden></video>
+      <div id="surface"><video playsinline muted hidden></video></div>
     </div>
     <div id="status" role="status">
       <span>Opening the sample library…</span>
@@ -36,7 +38,9 @@ import { repository } from '../lib/releases';
     transform-origin: top left;
     outline: none;
   }
-  video { position: absolute; pointer-events: none; object-fit: contain; }
+  #surface { position: absolute; inset: 0; pointer-events: none; }
+  video { position: absolute; object-fit: contain; }
+  video[loop] { object-fit: cover; border-radius: 9px 9px 0 0; }
   #status { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; background: #171718; }
   #status[hidden] { display: none; }
   #status span { max-width: 90vw; text-align: center; }

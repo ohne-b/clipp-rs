@@ -1,0 +1,18 @@
+    in property <length> clip-top;
+    in property <length> clip-bottom;
+    private property <{id: string, x: length, y: length, w: length, h: length, top: length, bottom: length}> surface: {
+        id: root.hovered-clip,
+        x: root.absolute-position.x + root.border-width,
+        y: root.absolute-position.y + root.border-width,
+        w: root.width - 2 * root.border-width,
+        h: sound.y + sound.height + root.control-inset,
+        top: root.clip-top,
+        bottom: root.clip-bottom
+    };
+    changed surface => {
+        if self.surface.id != "" {
+            BrowserPreview.layout(self.surface.id, self.surface.x, self.surface.y,
+                self.surface.w, self.surface.h, self.surface.top, self.surface.bottom,
+                root.control-inset, sound.width, Theme.radius, Store.page != 2);
+        }
+    }
