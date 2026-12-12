@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [v0.1.0-alpha.1](https://github.com/ohne-b/clipp-rs/releases/tag/v0.1.0-alpha.1) 2026-12-12
+
 - feat: Press **F8** to save recent footage, **Alt+F7** to record a session or **F7** to take a screenshot. During a session, **F8** also adds a bookmark.
 - feat: Capture a desktop, window or game. Set replay lengths, recording modes and storage limits, with separate presets for each game. ([#9](https://github.com/ohne-b/clipp-rs/pull/9))
 - feat: Choose H.264, HEVC or AV1 recording, including 10-bit HDR with HEVC or AV1. Tune audio quality and filter microphone noise offline. ([#24](https://github.com/ohne-b/clipp-rs/pull/24))
