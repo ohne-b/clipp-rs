@@ -101,7 +101,9 @@ const duration = 45;
     height: 100%;
   }
   .replay { z-index: 0; }
-  video { object-fit: cover; }
+  video { object-fit: cover; transition: opacity .4s ease; }
+  .replay:not(:fullscreen) video { opacity: .9; }
+  :global(.comparing) .replay:not(:fullscreen) video { opacity: .16; }
   @media (aspect-ratio > 6/5) and (min-width: 761px), (min-aspect-ratio: 6/5) and (max-height: 560px) {
     .replay:not(:fullscreen) video {
       /* Leave room for both buttons while keeping the car in frame. */

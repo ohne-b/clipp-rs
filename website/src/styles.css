@@ -36,6 +36,21 @@ a, button, input { touch-action: manipulation; }
 .skip-link:focus { transform: none; }
 .wrap { width: calc(100% - var(--gutter) * 2); margin: 0 auto; }
 
+/* Two scroll stops share one player so playback never restarts. */
+html:has(#ram-stop:not([hidden])) {
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+}
+body:has(.stage)::before, #ram-stop {
+  content: '';
+  display: block;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  pointer-events: none;
+}
+#ram-stop { height: 64px; scroll-snap-align: end; }
+.stage { position: sticky; top: 0; }
+
 .nav {
   position: absolute;
   top: max(3.6svh, 22px);
@@ -76,7 +91,7 @@ nav a:hover::after { transform: scaleX(1); }
 .hero {
   position: relative;
   isolation: isolate;
-  min-height: max(100svh, 570px);
+  min-height: max(100dvh, 568px);
   display: grid;
   align-items: center;
   padding: 104px 0 116px;
@@ -145,6 +160,11 @@ kbd {
   .hero__lead { margin: 20px auto 0; max-width: 24em; font-size: 17px; }
   .btn-row { margin-top: 24px; justify-content: center; }
 }
+@media (min-width: 761px) and (max-width: 1000px) and (aspect-ratio > 6/5) and (min-height: 561px) {
+  :root { --gutter: 5vw; }
+  h1 { font-size: 6.3vw; }
+  .btn-row { flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 24px; }
+}
 @media (max-width: 700px) {
   :root { --gutter: 24px; }
 }
@@ -178,10 +198,20 @@ kbd {
   .nav { top: 10px; }
   .brand { font-size: 18px; }
   .brand img { width: 32px; height: 32px; }
-  .hero { min-height: max(100svh, 370px); padding: 60px 0; }
+  .hero { min-height: 100dvh; padding: 60px 0; }
   .hero-text { text-align: left; margin: 0; }
   h1 { font-size: clamp(34px, 5vw, 54px); }
   .hero__lead { font-size: 15px; line-height: 1.5; margin: 12px 0; max-width: 25em; }
   .btn-row { margin: 0; flex-direction: row; justify-content: start; gap: 20px; }
   .btn { min-height: 44px; font-size: 14px; padding: 0 16px; width: auto; }
+}
+@media (max-height: 560px) and (min-aspect-ratio: 6/5) and (max-width: 810px) {
+  .btn-row { flex-direction: column; align-items: flex-start; gap: 0; }
+  .hero__lead { font-size: 14px; margin: 8px 0; }
+  .hero { padding-block: 54px 70px; }
+}
+@media (max-height: 359px) and (min-aspect-ratio: 6/5) {
+  h1 { font-size: 30px; }
+  .hero { padding-block: 50px 66px; }
+  .hero__lead { margin: 6px 0; }
 }
