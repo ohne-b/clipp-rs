@@ -404,7 +404,10 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
                     .borrow()
                     .request(&ui, Command::Export { id: clip.id, path }),
                 Ok(None) => {}
-                Err(error) => message(&ui, format!("Could not open the export dialog. {error}")),
+                Err(error) => message(
+                    &ui,
+                    format!("Could not choose an export destination. {error}"),
+                ),
             }
         }
     });

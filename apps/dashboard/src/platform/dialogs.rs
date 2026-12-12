@@ -1,21 +1,22 @@
 use super::{hwnd, wide};
 use crate::Dashboard;
-use anyhow::Result;
+use anyhow::{Context, Result};
 use std::{
     ffi::{OsStr, OsString},
     os::windows::ffi::OsStringExt,
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 use windows::Win32::{
-    Foundation::ERROR_CANCELLED,
+    Foundation::{ERROR_CANCELLED, HWND},
     System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree},
     UI::{
         Shell::{
-            FOS_FORCEFILESYSTEM, FOS_NOCHANGEDIR, FOS_PATHMUSTEXIST, FileSaveDialog, IFileDialog,
-            SIGDN_FILESYSPATH,
+            Common::COMDLG_FILTERSPEC, FOS_FORCEFILESYSTEM, FOS_NOCHANGEDIR, FOS_PATHMUSTEXIST,
+            FOS_STRICTFILETYPES, FileSaveDialog, IFileDialog, IShellItem, SIGDN_FILESYSPATH,
         },
         WindowsAndMessaging::{
-            IDOK, IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_OKCANCEL, MB_YESNO, MessageBoxW,
+            IDNO, IDOK, IDYES, MB_DEFBUTTON2, MB_ICONINFORMATION, MB_ICONWARNING, MB_OKCANCEL,
+            MB_YESNO, MB_YESNOCANCEL, MessageBoxW,
         },
     },
 };
@@ -26,9 +27,7 @@ pub fn game_executable(ui: &Dashboard) -> Result<Option<PathBuf>> {
 }
 
 pub fn pick_path(ui: &Dashboard, folder: bool) -> Result<Option<PathBuf>> {
-    use windows::Win32::UI::Shell::{
-        Common::COMDLG_FILTERSPEC, FOS_FILEMUSTEXIST, FOS_PICKFOLDERS, FileOpenDialog,
-    };
+    use windows::Win32::UI::Shell::{FOS_FILEMUSTEXIST, FOS_PICKFOLDERS, FileOpenDialog};
     unsafe {
         let dialog: IFileDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
         dialog.SetTitle(if folder {
@@ -52,16 +51,31 @@ pub fn pick_path(ui: &Dashboard, folder: bool) -> Result<Option<PathBuf>> {
                 pszSpec: w!("*.exe"),
             }])?;
         }
-        if let Err(error) = dialog.Show(Some(hwnd(ui)?)) {
+        choose_file(&dialog, hwnd(ui)?)?
+            .as_ref()
+            .map(shell_path)
+            .transpose()
+    }
+}
+
+fn choose_file(dialog: &IFileDialog, owner: HWND) -> Result<Option<IShellItem>> {
+    unsafe {
+        if let Err(error) = dialog.Show(Some(owner)) {
             if error.code() == ERROR_CANCELLED.to_hresult() {
                 return Ok(None);
             }
             return Err(error.into());
         }
-        let selected = dialog.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?;
+        Ok(Some(dialog.GetResult()?))
+    }
+}
+
+fn shell_path(item: &IShellItem) -> Result<PathBuf> {
+    unsafe {
+        let selected = item.GetDisplayName(SIGDN_FILESYSPATH)?;
         let path = PathBuf::from(OsString::from_wide(selected.as_wide()));
         CoTaskMemFree(Some(selected.0.cast()));
-        Ok(Some(path))
+        Ok(path)
     }
 }
 
@@ -70,29 +84,84 @@ pub fn export_destination(
     export_name: &OsStr,
     screenshot: bool,
 ) -> Result<Option<PathBuf>> {
-    unsafe {
-        let dialog: IFileDialog = CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER)?;
-        dialog.SetOptions(FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR | FOS_PATHMUSTEXIST)?;
-        let name = wide(export_name);
-        dialog.SetFileName(PCWSTR(name.as_ptr()))?;
-        if screenshot {
-            dialog.SetTitle(w!("Export screenshot"))?;
-            dialog.SetDefaultExtension(w!("png"))?;
-        } else {
-            dialog.SetTitle(w!("Export clip"))?;
-        }
-        if let Err(error) = dialog.Show(Some(hwnd(ui)?)) {
-            if error.code() == ERROR_CANCELLED.to_hresult() {
-                return Ok(None);
+    let owner = hwnd(ui)?;
+    let (title, label, pattern, extension) = if screenshot {
+        (
+            w!("Export screenshot"),
+            w!("PNG image"),
+            w!("*.png"),
+            w!("png"),
+        )
+    } else {
+        (w!("Export clip"), w!("MP4 video"), w!("*.mp4"), w!("mp4"))
+    };
+    let mut folder: Option<IShellItem> = None;
+    let mut name = wide(export_name);
+    loop {
+        let dialog: IFileDialog = unsafe {
+            let dialog: IFileDialog =
+                CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER)?;
+            // Exports are new files. Windows' Replace prompt would promise an
+            // overwrite that the engine deliberately refuses.
+            dialog.SetOptions(
+                FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR | FOS_PATHMUSTEXIST | FOS_STRICTFILETYPES,
+            )?;
+            dialog.SetFileTypes(&[COMDLG_FILTERSPEC {
+                pszName: label,
+                pszSpec: pattern,
+            }])?;
+            dialog.SetDefaultExtension(extension)?;
+            dialog.SetTitle(title)?;
+            if let Some(folder) = &folder {
+                dialog.SetFolder(folder)?;
             }
-            return Err(error.into());
+            dialog.SetFileName(PCWSTR(name.as_ptr()))?;
+            dialog
+        };
+        let Some(item) = choose_file(&dialog, owner)? else {
+            return Ok(None);
+        };
+        let path = shell_path(&item)?;
+        if !path.try_exists()? {
+            return Ok(Some(path));
         }
-        let selected = dialog.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?;
-        let path = PathBuf::from(OsString::from_wide(selected.as_wide()));
-        CoTaskMemFree(Some(selected.0.cast()));
-        anyhow::ensure!(!path.exists(), "Choose a new destination file");
-        Ok(Some(path))
+        let copy = numbered_copy(&path)?;
+        let filename = copy.file_name().context("Missing export filename")?;
+        let prompt = wide(OsStr::new(&format!(
+            "A file with that name already exists.\n\nSave a copy as ?{}??\n\nChoose No to enter a different name.",
+            filename.to_string_lossy()
+        )));
+        match unsafe {
+            MessageBoxW(
+                Some(owner),
+                PCWSTR(prompt.as_ptr()),
+                title,
+                MB_YESNOCANCEL | MB_ICONINFORMATION,
+            )
+        } {
+            IDYES => return Ok(Some(copy)),
+            IDNO => {
+                folder = Some(unsafe { item.GetParent()? });
+                name = wide(filename);
+            }
+            _ => return Ok(None),
+        }
     }
+}
+
+fn numbered_copy(path: &Path) -> Result<PathBuf> {
+    let stem = path.file_stem().context("Missing export filename")?;
+    let extension = path.extension().context("Missing export extension")?;
+    for n in 1..=9999 {
+        let mut name = stem.to_owned();
+        name.push(format!(" ({n})."));
+        name.push(extension);
+        let candidate = path.with_file_name(name);
+        if !candidate.try_exists()? {
+            return Ok(candidate);
+        }
+    }
+    anyhow::bail!("Choose a different name or folder for this export.")
 }
 
 pub fn confirm_delete(ui: &Dashboard, title: &str, screenshot: bool) -> Result<bool> {
