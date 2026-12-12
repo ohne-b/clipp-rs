@@ -269,6 +269,7 @@ pub(crate) fn run() -> Result<()> {
         tray,
         last: storage_notice.unwrap_or(last),
     };
+    let presence = crate::discord::Presence::start();
     ipc::serve(reader, engine.media.revision.clone(), events)?;
     loop {
         engine.collect();
@@ -276,6 +277,12 @@ pub(crate) fn run() -> Result<()> {
             engine.note(format!("Game capture error: {e:#}"));
         }
         let state = engine.capture.status();
+        if let Some(presence) = &presence {
+            presence.update(
+                engine.settings.discord_presence.unwrap_or(true),
+                state["active"] == true,
+            );
+        }
         engine
             .tray
             .set_capture_state(state["active"] == true, state["recording"] == true);
@@ -357,6 +364,9 @@ pub(crate) fn run() -> Result<()> {
                 }
             }
         }
+    }
+    if let Some(presence) = presence {
+        presence.shutdown();
     }
     let stopped = engine.capture.stop();
     engine.collect();

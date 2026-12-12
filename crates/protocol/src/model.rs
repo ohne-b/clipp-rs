@@ -74,6 +74,8 @@ pub struct Status {
     pub update: UpdateStatus,
     #[serde(default)]
     pub screenshot_hotkey: Option<String>,
+    #[serde(default)]
+    pub discord_presence: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

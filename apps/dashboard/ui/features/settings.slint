@@ -103,7 +103,7 @@ export component Settings inherits Rectangle {
                 clicked => { root.visit-settings(SettingsSection.storage); }
             }
             Action {
-                label: "Sound alerts"; height: 38px; horizontal-stretch: 1; align-left: true;
+                label: "General"; height: 38px; horizontal-stretch: 1; align-left: true;
                 quiet: true; selected: root.alerts; symbol: @image-url("../../../../assets/icons/player-record.svg");
                 clicked => { root.visit-settings(SettingsSection.alerts); }
             }
@@ -319,6 +319,20 @@ export component Settings inherits Rectangle {
                     label: "Sound on session start and recording save"; last: true; control-width: 40px;
                     SettingSwitch { label: "Sound on session start and recording save"; checked: Store.recording-sounds; clicked => { Store.recording-sounds = !self.checked; Store.save-settings(); } }
                 }
+            }
+            if root.alerts && Store.has-discord-presence: GroupLabel { text: "DISCORD"; }
+            if root.alerts && Store.has-discord-presence: SettingsGroup {
+                SettingRow {
+                    label: "Discord Rich Presence"; last: true; control-width: 40px;
+                    SettingSwitch {
+                        label: "Discord Rich Presence"; checked: Store.discord-presence;
+                        clicked => { Store.discord-presence = !self.checked; Store.save-settings(); }
+                    }
+                }
+            }
+            if root.alerts && Store.has-discord-presence: Text {
+                text: "Show when you use clipp-rs or record on your Discord profile, even when the dashboard is closed.";
+                color: Theme.soft; font-size: 12px; wrap: word-wrap;
             }
             if root.about: GroupLabel { text: "ABOUT"; }
             if root.about: SettingsGroup {

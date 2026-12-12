@@ -25,6 +25,15 @@ copy the backup to the same location. Open the dashboard and check your clips
 before discarding the old folder. Replacing the portable executables leaves the
 data folder in place.
 
+## Discord Rich Presence
+
+By default, the recorder tells the local Discord desktop app when you are
+using clipp-rs and when capture is active (including the replay buffer).
+Discord may show this activity with the clipp-rs logo and a Download link
+to GitHub Releases. No game names, window titles, files or footage are sent.
+Closing the dashboard leaves the recorder running. Turn off **Settings >
+General > Discord Rich Presence** to clear the activity, or quit from the tray.
+
 ## Network and input
 
 Recording, playback, import and export work offline. The installed dashboard
