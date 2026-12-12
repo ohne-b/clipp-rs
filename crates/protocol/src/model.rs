@@ -64,6 +64,8 @@ pub struct Status {
     pub settings: Settings,
     #[serde(default)]
     pub recording_options: Option<crate::RecordingOptions>,
+    #[serde(default)]
+    pub encoding: Option<crate::Encoding>,
     pub capture: Value,
     pub last_event: String,
     pub library_revision: u64,

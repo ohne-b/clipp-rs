@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- feat: Choose Quality or Performance for H.264, HEVC and AV1 recording. HEVC and AV1 also support 10-bit HDR. New installations start at 20 Mbps for 1080p60.
+- feat: Choose 160, 256 or 320 kbps per AAC track and optionally suppress microphone noise offline.
 - feat: Recorder settings, shortcuts and game presets save as you edit them.
 - fix: Library stars update immediately, and opening a Library view keeps the window layout steady.
 - fix: Task Manager identifies the dashboard and recorder as **clipp-dashboard** and **clipp-engine**.

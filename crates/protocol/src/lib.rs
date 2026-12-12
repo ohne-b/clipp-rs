@@ -5,6 +5,8 @@ mod model;
 mod presets;
 pub use presets::{GameMode, GamePreset, executable_key, normalized_path};
 mod pipe;
+mod quality;
+pub use quality::{AudioBitrate, Encoding, VideoFormat};
 mod settings;
 
 pub use installation::{installation_in_progress, installed_directory};

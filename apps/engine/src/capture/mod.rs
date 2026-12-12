@@ -1,4 +1,5 @@
 mod audio;
+mod encoding;
 pub(crate) mod games;
 mod offers;
 mod process;
@@ -19,7 +20,7 @@ use clipp_protocol::{Settings, Sources};
 use games::tracking::{Detector, Timeline};
 use process::Encoder;
 use serde_json::{Value, json};
-use spool::{Job, part};
+use spool::{Job, Segments};
 use std::{
     fs,
     path::PathBuf,
@@ -38,6 +39,7 @@ struct Run {
     id: String,
     dir: PathBuf,
     encoder: Encoder,
+    segments: Segments,
     first: u32,
     closed: u32,
     retain: u32,
@@ -54,7 +56,7 @@ impl Run {
             self.last_frame = frame;
             self.last_frame_at = Instant::now();
         }
-        while self.dir.join(part(self.closed)).is_file() {
+        while self.dir.join(self.segments.part(self.closed)).is_file() {
             self.closed += 1;
         }
     }
@@ -173,7 +175,10 @@ impl Capture {
             "Missing media tools. Run scripts/fetch-media.ps1"
         );
         let selected = [settings.encoder.as_str()];
+        let format = settings.encoding.unwrap_or_default().format;
         let candidates: &[&str] = match settings.encoder.as_str() {
+            "auto" if format.hdr() => &["nvenc", "amf", "qsv", "software"],
+            _ if format.hdr() => &selected,
             "auto" => &["nvenc", "nvenc-nv12", "amf", "amf-nv12", "qsv", "software"],
             "nvenc" => &["nvenc", "nvenc-nv12"],
             "amf" => &["amf", "amf-nv12"],
@@ -199,6 +204,7 @@ impl Capture {
                         id,
                         dir,
                         encoder,
+                        segments: Segments::for_codec(format.codec()),
                         first: 0,
                         closed: 0,
                         retain: settings.replay_seconds.max(
@@ -436,7 +442,7 @@ impl Capture {
         // Keep one extra GOP for the independently decodable beginning of the oldest replay.
         let first = run.closed.saturating_sub(run.retain + 1);
         while run.first < first {
-            fs::remove_file(run.dir.join(part(run.first)))?;
+            fs::remove_file(run.dir.join(run.segments.part(run.first)))?;
             run.first += 1;
         }
         Ok(())

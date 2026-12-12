@@ -19,6 +19,7 @@ impl Engine {
         let mut settings = self.settings.clone();
         // The v1 dashboard rejects unknown fields inside settings but accepts new status fields.
         let options = settings.recording_options.take().unwrap_or_default();
+        let encoding = settings.encoding.take().unwrap_or_default();
         let screenshot_hotkey = settings.screenshot_hotkey.take();
         let mut capture = self
             .capture
@@ -57,6 +58,7 @@ impl Engine {
             pid: std::process::id(),
             settings,
             recording_options: Some(options),
+            encoding: Some(encoding),
             capture,
             jobs: self.media.pending_jobs(),
             library_revision: self.media.revision(),
@@ -66,6 +68,10 @@ impl Engine {
         }
     }
     fn configure(&mut self, mut next: Settings) -> Result<()> {
+        next.encoding = next
+            .encoding
+            .or(self.settings.encoding)
+            .filter(|e| *e != Default::default());
         next.preferences = next
             .preferences
             .or_else(|| self.settings.preferences.clone())

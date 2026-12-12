@@ -234,6 +234,14 @@ export component Settings inherits Rectangle {
                 SettingRow { label: "Resolution"; SettingChoice { model: Store.size-options; current-index <=> Store.size-index; accessible-label: "Resolution"; } }
                 SettingRow { label: "Frame rate"; SettingChoice { model: Store.fps-options; current-index <=> Store.fps-index; accessible-label: "Frame rate"; } }
                 SettingRow { label: "Encoder"; SettingChoice { model: ["Automatic", "Software", "NVIDIA NVENC", "Intel Quick Sync", "AMD AMF"]; current-index <=> Store.encoder-index; accessible-label: "Encoder"; } }
+                if Store.has-encoding: SettingRow {
+                    label: "Video format";
+                    SettingChoice { model: Store.format-options; current-index <=> Store.format-index; accessible-label: "Video format"; }
+                }
+                if Store.has-encoding: SettingRow {
+                    label: "Encoding priority";
+                    SettingChoice { model: ["Quality", "Performance"]; current-index <=> Store.profile-index; accessible-label: "Encoding priority"; }
+                }
                 SettingRow { label: "Video bitrate"; SettingChoice { model: Store.quality-options; current-index <=> Store.quality-index; accessible-label: "Video bitrate"; } }
                 SettingRow { label: "Replay buffer"; last: !Store.has-recording-options; SettingChoice { model: Store.buffer-options; current-index <=> Store.buffer-index; accessible-label: "Replay buffer"; } }
                 if Store.has-recording-options: SettingRow {
@@ -241,10 +249,24 @@ export component Settings inherits Rectangle {
                     SettingSwitch { label: "Record mouse cursor"; checked: Store.capture-cursor; clicked => { Store.capture-cursor = !self.checked; Store.save-settings(); } }
                 }
             }
+            if root.quality && Store.has-encoding && Store.format-index > 0: Text {
+                text: Store.format-index >= 3
+                    ? "Use HDR with an HDR source and Windows HDR enabled. Playback requires a compatible decoder and display."
+                    : "Playback requires a compatible Windows decoder. Choose H.264 for wider compatibility.";
+                color: Theme.soft; font-size: 12px; wrap: word-wrap;
+            }
             if root.audio && Store.has-recording-options: GroupLabel { text: "AUDIO MIX"; }
             if root.audio && Store.has-recording-options: SettingsGroup {
+                if Store.has-encoding: SettingRow {
+                    label: "AAC bitrate per track";
+                    SettingChoice { model: Store.audio-rate-options; current-index <=> Store.audio-rate-index; accessible-label: "AAC bitrate per track"; }
+                }
                 SettingRow { label: "System audio level"; RecordingLevel { label: "System audio level"; value <=> Store.system-volume; } }
                 SettingRow { label: "Microphone level"; RecordingLevel { label: "Microphone level"; value <=> Store.mic-volume; } }
+                if Store.has-encoding: SettingRow {
+                    label: "Microphone noise suppression"; control-width: 40px;
+                    SettingSwitch { label: "Microphone noise suppression"; checked: Store.suppress-mic-noise; clicked => { Store.suppress-mic-noise = !self.checked; Store.save-settings(); } }
+                }
                 SettingRow {
                     label: "Mono microphone"; last: true; control-width: 40px;
                     SettingSwitch { label: "Mono microphone"; checked: Store.mono-mic; clicked => { Store.mono-mic = !self.checked; Store.save-settings(); } }

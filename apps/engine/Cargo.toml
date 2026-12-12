@@ -49,6 +49,7 @@ windows-sys = { workspace = true, features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 wasapi = "0.28"
+nnnoiseless = { version = "0.5.2", default-features = false }
 
 [build-dependencies]
 embed-resource.workspace = true
