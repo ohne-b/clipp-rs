@@ -119,7 +119,7 @@ fn command(activity: Activity, nonce: u64) -> Value {
         json!({
             "details": details,
             "assets": {"large_image":"clipp_rs", "large_text":"clipp-rs"},
-            "buttons": [{"label":"Download","url":"https://github.com/ohne-b/clipp-rs/releases"}]
+            "buttons": [{"label":"Free Download","url":"https://ohne-b.github.io/clipp-rs/"}]
         })
     });
     json!({"cmd":"SET_ACTIVITY", "args":{"pid":std::process::id(),"activity":activity}, "nonce":nonce.to_string()})
@@ -208,7 +208,7 @@ mod tests {
                 assert_eq!(info["assets"]["large_image"], "clipp_rs");
                 assert_eq!(
                     info["buttons"],
-                    json!([{"label":"Download","url":"https://github.com/ohne-b/clipp-rs/releases"}])
+                    json!([{"label":"Free Download","url":"https://ohne-b.github.io/clipp-rs/"}])
                 );
                 send(&mut discord, 3, &json!({"ping":1})).await.unwrap();
                 assert_eq!(receive(&mut discord).await.unwrap(), (4, json!({"ping":1})));
