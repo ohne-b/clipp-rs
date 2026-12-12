@@ -3,10 +3,11 @@ param(
     [switch]$Offline,
     [ValidatePattern('^qa-[a-z0-9]{6,32}$')][string]$QaNamespace,
     [string]$QaVersion,
-    [string]$ArtifactDirectory = (Join-Path $PSScriptRoot '../dist')
+    [string]$ArtifactDirectory
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+if (!$ArtifactDirectory) { $ArtifactDirectory = Join-Path $root 'dist' }
 $artifacts = (Get-Item -LiteralPath $ArtifactDirectory).FullName
 $payload = Join-Path $artifacts 'clipp-rs'
 $windows = Join-Path $root 'packaging/windows'
@@ -68,7 +69,6 @@ try {
     Expand-SetupTool 'https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip' '6ac824e1642d6f7277d0ed7ea09411a508f6116ba6fae0aa5f2c7daa2ff43d31' $wix $cache -Offline:$Offline
     $compiler = Join-Path $nsis 'nsis-3.13/makensis.exe'
     $built = Join-Path $stage 'clipp-rs-installer.exe'
-    $helper = Join-Path $stage 'setup-helper.exe'
     $msi = Join-Path $stage 'desktop.msi'
     $config = Join-Path $stage 'config.nsh'
     $identity = Join-Path $stage 'setup-identity.h'
@@ -77,12 +77,12 @@ try {
         ('#define SETUP_VERSION L"' + $version + '"'),
         ('#define SETUP_QA ' + [int][bool]$QaNamespace)
     ))
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $windows 'build-helper.ps1') -Stage $stage | Out-Host
-    if ($LASTEXITCODE) { throw 'Setup helper compilation failed.' }
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $windows 'build-plugin.ps1') -Stage $stage | Out-Host
+    if ($LASTEXITCODE) { throw 'Setup plugin compilation failed.' }
 
     $defines = [ordered]@{
         SETUP_OUT=$built; VERSION=$version; PACKAGE_VERSION=$numericVersion
-        BUILD_DIR=$stage; SETUP_HELPER=$helper; DESKTOP_MSI=$msi
+        BUILD_DIR=$stage; DESKTOP_MSI=$msi
         APP_ICON=(Join-Path $root 'assets/clipp.ico'); SIDEBAR=(Join-Path $windows 'art/sidebar.bmp')
         HEADER_IMAGE=(Join-Path $windows 'art/header.bmp')
     }

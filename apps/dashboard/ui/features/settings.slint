@@ -1,4 +1,5 @@
-import { ProgressIndicator, ScrollView, Slider } from "std-widgets.slint";
+import { ProgressIndicator, ScrollView } from "std-widgets.slint";
+import { RecordingLevel } from "recording-level.slint";
 import { Theme } from "../shared/tokens.slint";
 import { Action } from "../shared/controls.slint";
 import { DropDown } from "../shared/dropdown.slint";
@@ -33,21 +34,6 @@ component GroupLabel inherits Text {
 component SettingChoice inherits DropDown {
     enabled: Store.connected;
     selected => { Store.save-settings(); }
-}
-
-component RecordingLevel inherits HorizontalLayout {
-    in-out property <float> value <=> slider.value;
-    in property <string> label;
-    spacing: 10px;
-    slider := Slider {
-        released => { Store.save-settings(); }
-        minimum: 0; maximum: 100; step: 1;
-        horizontal-stretch: 1; accessible-label: root.label;
-    }
-    Text {
-        width: 40px; text: round(root.value) + "%"; color: Theme.ink;
-        horizontal-alignment: right; vertical-alignment: center; font-size: 12px;
-    }
 }
 
 component SettingSwitch inherits Action {

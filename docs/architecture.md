@@ -132,7 +132,8 @@ releases it when playback closes. [Window frame](../apps/dashboard/src/platform/
 
 ## Installation and updates
 
-The NSIS wizard includes a per-user Windows Installer package. The MSI owns the
+The NSIS wizard runs as the current user. Its native plugin validates the destination
+and calls Windows Installer directly with the embedded per-user package. The MSI owns the
 program files and uninstall registration. Clips, settings and unfinished saves
 live outside the install folder. Setup waits for the recorder to release its
 library lock before replacing or removing the application.

@@ -80,9 +80,13 @@ reduce steady fan noise. It may leave some hiss or soften speech. Leave it
 off for music or an already processed microphone. It never filters game audio.
 
 Under **Audio mix**, adjust the system and microphone levels independently.
-At 100% a source keeps its original level. **Mono microphone** centers a
-stereo input by averaging its two channels. **Record mouse cursor** controls
-whether the pointer appears over the selected display or window. Audio levels apply when you release the slider.
+Drag a slider to preview its percentage and release to apply it. Use the
+arrow keys for one percentage point at a time, **Home** for 0% or **End**
+for 100%. At 100% a source keeps its original level.
+
+**Mono microphone** centers a stereo input by averaging its two channels.
+**Record mouse cursor** controls whether the pointer appears over the selected
+display or window.
 
 Enable **Sound on session start and recording save** to hear the Windows
 information sound when a session begins or a replay or session finishes saving.
