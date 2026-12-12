@@ -389,6 +389,13 @@ fn populate_sources(ui: &Dashboard, sources: &mut Sources, target: &str, desktop
     let (index, options) =
         source_options(&mut sources.desktop_audio, desktop, "Current system audio");
     ui.set_system_options(options);
+    ui.global::<Store>().set_app_audio_index(
+        sources
+            .desktop_audio
+            .iter()
+            .position(|choice| choice.id == clipp_protocol::APPLICATION_AUDIO)
+            .map_or(-1, |i| i as i32),
+    );
     ui.set_system_index(index);
     let (index, options) = source_options(&mut sources.microphones, mic, "Current microphone");
     ui.set_mic_options(options);

@@ -1,0 +1,29 @@
+import { Store } from "models.slint";
+import { Theme } from "tokens.slint";
+
+export component StorageUsage inherits VerticalLayout {
+    in property <bool> compact;
+    private property <brush> indicator: Store.storage-warning == "" ? Theme.accent : Theme.live;
+    spacing: root.compact ? 6px : 8px;
+    if Store.storage-fraction >= 0: Rectangle {
+        height: root.compact ? 4px : 6px; border-radius: self.height / 2;
+        background: Theme.hover;
+        accessible-role: progress-indicator; accessible-label: "Library storage";
+        accessible-description: Store.storage-usage;
+        accessible-value: Store.storage-fraction * 100; accessible-value-maximum: 100;
+        Rectangle {
+            x: 0px; height: parent.height;
+            width: Store.storage-fraction > 0 ? clamp(parent.width * Store.storage-fraction, 2px, parent.width) : 0px;
+            border-radius: parent.border-radius; background: root.indicator;
+        }
+    }
+    HorizontalLayout {
+        spacing: 4px;
+        Text { text: Store.storage-used; color: Theme.ink; font-size: root.compact ? 11px : 12px; }
+        Rectangle { horizontal-stretch: 1; }
+        Text {
+            text: Store.storage-free; font-size: root.compact ? 11px : 12px;
+            color: Store.storage-warning == "" ? Theme.soft : Theme.live;
+        }
+    }
+}

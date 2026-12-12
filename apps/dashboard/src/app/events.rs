@@ -18,27 +18,40 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         let store = ui.global::<crate::Store>();
         let mut apps: Vec<_> = store.get_audio_apps().iter().collect();
         let path = p.to_string_lossy();
-        if apps.len() < 8 && !apps.iter().any(|a| a.path.eq_ignore_ascii_case(&path)) {
-            apps.push(crate::AudioApp {
-                path: path.as_ref().into(),
-                name: p
-                    .file_stem()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .as_ref()
-                    .into(),
-                volume: 100.0,
-            });
-            store.set_audio_apps(ModelRc::new(VecModel::from(apps)));
+        if apps.iter().any(|a| a.path.eq_ignore_ascii_case(&path)) {
+            message(ui, "This application is already in the audio mix.");
+            return;
         }
+        if apps.len() >= 8 {
+            message(ui, "Remove an application before adding another.");
+            return;
+        }
+        apps.push(crate::AudioApp {
+            path: path.as_ref().into(),
+            name: p
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .as_ref()
+                .into(),
+            volume: 100.0,
+        });
+        store.set_audio_apps(ModelRc::new(VecModel::from(apps)));
+        store.invoke_save_settings();
     }
     let weak = ui.as_weak();
     let state = Rc::downgrade(app);
     ui.global::<crate::Store>().on_add_playing_app(move |i| {
-        if let (Some(ui), Some(app)) = (weak.upgrade(), state.upgrade())
-            && let Some(choice) = app.borrow().sources.audio_applications.get(i as usize)
-        {
-            add_app(&ui, std::path::Path::new(&choice.id));
+        if let (Some(ui), Some(app)) = (weak.upgrade(), state.upgrade()) {
+            let path = app
+                .borrow()
+                .sources
+                .audio_applications
+                .get(i as usize)
+                .map(|choice| std::path::PathBuf::from(&choice.id));
+            if let Some(path) = path {
+                add_app(&ui, &path);
+            }
         }
     });
     let weak = ui.as_weak();
@@ -52,9 +65,14 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     ui.global::<crate::Store>().on_choose_folder(move || {
         if let Some(ui) = weak.upgrade() {
             match dialogs::pick_path(&ui, true) {
-                Ok(Some(p)) => ui
-                    .global::<crate::Store>()
-                    .set_storage_folder(p.to_string_lossy().as_ref().into()),
+                Ok(Some(p)) => {
+                    let store = ui.global::<crate::Store>();
+                    let folder = p.to_string_lossy();
+                    if folder != store.get_storage_folder().as_str() {
+                        store.set_storage_folder(folder.as_ref().into());
+                        store.invoke_save_settings();
+                    }
+                }
                 Err(e) => message(&ui, e.to_string()),
                 _ => {}
             }

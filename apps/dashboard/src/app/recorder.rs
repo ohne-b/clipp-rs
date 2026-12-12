@@ -48,33 +48,7 @@ impl App {
         let active = status.capture["active"].as_bool().unwrap_or(false);
         let game = status.capture["game"].as_str().unwrap_or_default();
         let store = ui.global::<crate::Store>();
-        store.set_library_path(
-            status.capture["library_folder"]
-                .as_str()
-                .unwrap_or_default()
-                .into(),
-        );
-        let used = status.capture["library_bytes"].as_u64();
-        let free = status.capture["available_bytes"].as_u64();
-        let size_label = |bytes: Option<u64>, suffix: &str| match bytes {
-            None => String::new(),
-            Some(0) => format!("0 B {suffix}"),
-            Some(n) => format!("{} {suffix}", crate::features::library::file_size(n)),
-        };
-        store.set_storage_used(size_label(used, "used").into());
-        store.set_storage_free(size_label(free, "free").into());
-        store.set_storage_fraction(used.zip(free).map_or(-1.0, |(used, free)| {
-            (used as f64 / (used as f64 + free as f64).max(1.0)) as f32
-        }));
-        let warning = if status.capture["storage_disconnected"].as_bool() == Some(true) {
-            "Recording folder disconnected. Reconnect it or choose another folder."
-        } else if free.is_some_and(|n| n < 512 << 20) {
-            "Recording drive is low on space."
-        } else {
-            ""
-        };
-        let warn_now = !warning.is_empty() && store.get_storage_warning() != warning;
-        store.set_storage_warning(warning.into());
+        let new_storage_warning = update_storage(&store, &status);
         store.set_game_filter_limit(
             status.capture["max_filter_games"]
                 .as_u64()
@@ -164,7 +138,7 @@ impl App {
         if status.last_event != self.last_event && needs_notice(&status.last_event) {
             message(ui, status.last_event.as_str());
         }
-        if warn_now {
+        if let Some(warning) = new_storage_warning {
             message(ui, warning);
         }
         self.last_event = status.last_event;
@@ -277,6 +251,47 @@ impl App {
     }
 }
 
+fn storage_size(bytes: Option<u64>, suffix: &str) -> String {
+    match bytes {
+        None => String::new(),
+        Some(0) => format!("0 B {suffix}"),
+        Some(n) => format!("{} {suffix}", crate::features::library::file_size(n)),
+    }
+}
+
+// Show how much of the space available to the library is occupied by saved media.
+// A missing disk reading or a zero total cannot be represented as a percentage.
+fn storage_fraction(used: Option<u64>, free: Option<u64>) -> Option<f32> {
+    let used = used? as f64;
+    let total = used + free? as f64;
+    (total > 0.0).then(|| (used / total) as f32)
+}
+
+fn update_storage(store: &crate::Store<'_>, status: &Status) -> Option<&'static str> {
+    let capture = &status.capture;
+    store.set_library_path(
+        capture["library_folder"]
+            .as_str()
+            .unwrap_or_default()
+            .into(),
+    );
+    let used = capture["library_bytes"].as_u64();
+    let free = capture["available_bytes"].as_u64();
+    store.set_storage_used(storage_size(used, "used").into());
+    store.set_storage_free(storage_size(free, "free").into());
+    store.set_storage_fraction(storage_fraction(used, free).unwrap_or(-1.0));
+    let warning = if capture["storage_disconnected"] == true {
+        "Recording folder disconnected. Reconnect it or choose another folder."
+    } else if free.is_some_and(|n| n < 512 << 20) {
+        "Recording drive is low on space."
+    } else {
+        ""
+    };
+    let changed = store.get_storage_warning() != warning;
+    store.set_storage_warning(warning.into());
+    (changed && !warning.is_empty()).then_some(warning)
+}
+
 fn needs_notice(event: &str) -> bool {
     if event.starts_with("Saved ") {
         return event.contains("Storage limit");
@@ -300,4 +315,26 @@ fn needs_notice(event: &str) -> bool {
             | "Import complete"
             | "Already in the library"
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{storage_fraction, storage_size};
+
+    #[test]
+    fn storage_readings_distinguish_missing_from_zero() {
+        assert_eq!(storage_size(None, "used"), "");
+        assert_eq!(storage_size(Some(0), "free"), "0 B free");
+        assert_eq!(storage_fraction(None, Some(40)), None);
+        assert_eq!(storage_fraction(Some(10), None), None);
+        assert_eq!(storage_fraction(Some(0), Some(0)), None);
+    }
+
+    #[test]
+    fn storage_meter_spans_empty_to_full_without_integer_overflow() {
+        assert_eq!(storage_fraction(Some(0), Some(10)), Some(0.0));
+        assert_eq!(storage_fraction(Some(2), Some(6)), Some(0.25));
+        assert_eq!(storage_fraction(Some(u64::MAX), Some(u64::MAX)), Some(0.5));
+        assert_eq!(storage_fraction(Some(10), Some(0)), Some(1.0));
+    }
 }

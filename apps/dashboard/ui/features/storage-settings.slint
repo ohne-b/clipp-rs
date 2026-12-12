@@ -1,0 +1,63 @@
+import { Action } from "../shared/controls.slint";
+import { GroupLabel, SettingChoice, SettingRow, SettingsGroup } from "../shared/settings-controls.slint";
+import { Store } from "../shared/models.slint";
+import { StorageUsage } from "../shared/storage-usage.slint";
+import { Theme } from "../shared/tokens.slint";
+
+export component StorageSettings inherits VerticalLayout {
+    spacing: 12px; alignment: start;
+    GroupLabel { text: "RECORDING LIBRARY"; }
+    SettingsGroup {
+        VerticalLayout {
+            padding-top: 16px; padding-bottom: 16px; spacing: 12px;
+            Text {
+                text: "Current library"; color: Theme.ink; font-size: 13px; font-weight: 600;
+            }
+            if Store.library-path != "": Text {
+                text: Store.library-path; color: Theme.soft; font-size: 12px; wrap: char-wrap;
+            }
+            if Store.storage-usage != "": StorageUsage {}
+            if Store.storage-warning != "": Text {
+                text: Store.storage-warning; color: Theme.live; font-size: 12px; wrap: word-wrap;
+            }
+        }
+        Rectangle { height: 1px; background: Theme.line; }
+        SettingRow {
+            label: "Selected folder"; control-width: folder-actions.preferred-width; last: true;
+            folder-actions := HorizontalLayout {
+                spacing: 8px;
+                Action {
+                    label: "Use default"; quiet: true; enabled: Store.storage-folder != "";
+                    clicked => { Store.storage-folder = ""; Store.save-settings(); }
+                }
+                Action { label: "Choose folder"; clicked => { Store.choose-folder(); } }
+            }
+        }
+        VerticalLayout {
+            padding-bottom: 16px; spacing: 6px;
+            Text {
+                text: Store.storage-folder == "" ? "Default library folder" : Store.storage-folder;
+                color: Theme.ink; font-size: 12px; wrap: char-wrap;
+            }
+            Text {
+                text: "Folder changes take effect when the recorder restarts. Existing clips stay where they are.";
+                color: Theme.soft; font-size: 12px; wrap: word-wrap;
+            }
+        }
+    }
+    GroupLabel { text: "STORAGE LIMIT"; }
+    SettingsGroup {
+        SettingRow {
+            label: "Recording storage limit"; last: true;
+            SettingChoice {
+                accessible-label: "Recording storage limit";
+                model: ["Unlimited", "5 GiB", "10 GiB", "25 GiB", "50 GiB", "100 GiB", "250 GiB", "500 GiB"];
+                current-index <=> Store.budget-index;
+            }
+        }
+    }
+    if Store.budget-index > 0: Text {
+        text: "After each save, the recorder permanently deletes the oldest recordings as needed. Favorites, imports and the latest save are protected.";
+        color: Theme.soft; font-size: 12px; wrap: word-wrap;
+    }
+}

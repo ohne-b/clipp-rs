@@ -127,14 +127,15 @@ stopping a session and taking a screenshot each need their own shortcut.
 | Capture | Choose a desktop, recognized game, or window. Game capture follows the selected window across Alt+Tab. For an unlisted game, choose **Add custom game** and select its executable. |
 | Video & replay | Choose resolution, frame rate, bitrate, encoder, format, encoding priority and replay length. Choose a second duration and assign its key in **Shortcuts** to save either length from the same buffer. |
 | Audio | Choose an output and microphone, adjust levels or test the selected mic for five seconds. Choose **Specific applications** to include named executables and their child processes. Add an app from **Apps playing sound** or choose its executable. Each entry has its own gain. **Include game audio** follows the recognized game at its own level. |
-| Storage | See saved media usage and choose a local library folder. The recorder opens that folder on its next start. Existing clips stay in the previous library. |
+| Storage | **Current library** shows where clips are saved now. Use **Choose folder** or **Use default** to change the selected folder. The change takes effect when the recorder restarts. Existing clips stay where they are. |
 | General | Play a cue on session start and after a recording is saved, or turn Discord Rich Presence on or off. |
 
 Discord Rich Presence is on by default. To stop sharing your activity while keeping the recorder running, turn it off under [Settings > General](images/discord-presence.png). [What Discord receives](data-and-privacy.md#discord-rich-presence)
 
 **Push to talk** gates the recorded microphone while you hold the selected key.
-**Separate audio tracks** adds isolated system/application and microphone tracks
-to the MP4. The first track always plays the full mix. [Audio settings](images/recording-audio.png)
+Turn on **Separate system and microphone tracks** to save system or application
+audio and microphone audio on individual MP4 tracks. The first track always
+plays the full mix. [Audio settings](images/recording-audio.png)
 
 The storage limit defaults to **Unlimited**. With a limit set, new saves trigger
 permanent cleanup of the oldest recordings, starting in Trash. Favorites and
@@ -160,7 +161,7 @@ the executable that displays the game, and confirm its name. You can also use
 **Add a game** in the recorder menu. Registering the same executable again
 updates its name for future recordings.
 
-Click the game icon beside a clip’s title to see that game’s clips. **Library → Games** groups clips by game with a cover and clip count. Hover over a recording or tab to its star to add it to **Favorites**. A filled star marks a favorite. Select **Largest first** to find large files, or **Sessions → No bookmarks** to find unmarked recordings. **Filter by game** works across
+Click the game icon beside a clip’s title to see that game’s clips. **Library → Games** groups clips by game with a cover and clip count. Hover over a recording or tab to its star to add it to [**Favorites**](images/library-favorites.png). A filled star marks a favorite. Select **Largest first** to find large files, or **Sessions → No bookmarks** to find unmarked recordings. **Filter by game** works across
 the media views and combines with search and clip type. Sessions keep the first
 recognized game. A replay uses the game shown for the longest time in the
 saved interval, including time spent outside games. Clear the game filter to
@@ -170,6 +171,7 @@ Use the gamepad beside Sort to select one or more games. The Library shows clips
 from any selected game. The chips stay in the top row. Use **+N** to reopen the
 picker when more games are selected than fit. Click a chip to remove that game.
 The filmstrip filters by clip type, and the search field finds clips by title.
+Press **Esc** in the search field to clear the text and keep your other filters.
 [Library with eight games selected](images/library.png)
 
 Hover over a video card to play a muted preview. Clips with an audio track show
