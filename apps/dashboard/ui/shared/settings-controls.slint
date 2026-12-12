@@ -44,7 +44,7 @@ export component SettingSwitch inherits Action {
     Rectangle {
         y: (parent.height - self.height) / 2; width: 34px; height: 20px; border-radius: 10px;
         border-width: 1px; border-color: root.focus-visible ? Theme.ink : transparent;
-        background: root.checked ? Theme.accent : root.hovered ? Theme.focus-fill : Theme.line;
+        background: root.checked ? Theme.accent : root.hovered ? #393939 : Theme.line;
         animate background { duration: 120ms; easing: ease-out; }
         Rectangle {
             x: root.checked ? 17px : 3px; y: 3px; width: 14px; height: 14px; border-radius: 7px;

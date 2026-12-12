@@ -35,8 +35,9 @@ export component Action inherits Rectangle {
     vertical-stretch: 0;
     border-radius: Theme.radius;
     background: !root.enabled ? transparent : root.focus-visible ? (root.primary ? Theme.ink : Theme.focus-fill)
-        : root.primary ? (mouse.has-hover ? #54e6a1 : Theme.accent)
-        : mouse.has-hover ? Theme.hover : root.selected || !root.quiet ? Theme.raised : transparent;
+        : root.primary ? (mouse.has-hover ? Theme.accent-hover : Theme.accent)
+        : root.selected || !root.quiet ? (mouse.has-hover ? Theme.raised-hover : Theme.raised)
+        : mouse.has-hover ? Theme.hover : transparent;
     opacity: root.enabled ? 1 : root.keycaps.length > 0 ? 0.7 : 0.46;
     accessible-role: button;
     accessible-label: root.label;

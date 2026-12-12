@@ -7,7 +7,7 @@ export component StorageUsage inherits VerticalLayout {
     spacing: root.compact ? 6px : 8px;
     if Store.storage-fraction >= 0: Rectangle {
         height: root.compact ? 4px : 6px; border-radius: self.height / 2;
-        background: Theme.hover;
+        background: Theme.track;
         accessible-role: progress-indicator; accessible-label: "Library storage";
         accessible-description: Store.storage-usage;
         accessible-value: Store.storage-fraction * 100; accessible-value-maximum: 100;
