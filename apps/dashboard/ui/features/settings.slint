@@ -1,5 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { RecordingLevel } from "recording-level.slint";
+import { StorageUsage } from "../shared/storage-usage.slint";
 import { Theme } from "../shared/tokens.slint";
 import { Action } from "../shared/controls.slint";
 import { DropDown } from "../shared/dropdown.slint";
@@ -67,6 +68,7 @@ export component Settings inherits Rectangle {
     private property <bool> presets: Store.settings-section == SettingsSection.presets;
     private property <bool> quality: Store.settings-section == SettingsSection.quality;
     private property <bool> audio: Store.settings-section == SettingsSection.audio;
+    private property <bool> storage: Store.settings-section == SettingsSection.storage;
     private property <bool> alerts: Store.settings-section == SettingsSection.alerts;
     private property <bool> updates: Store.settings-section == SettingsSection.updates;
     private property <bool> downloading: Store.update.action == UpdateAction.cancel;
@@ -264,23 +266,59 @@ export component Settings inherits Rectangle {
                 SettingRow { label: "Shortcut"; Action { label: "Edit second replay shortcut"; display-text: Store.saved-shortcuts.alternate == "" ? "Set shortcut" : Store.saved-shortcuts.alternate; symbol: @image-url("../../../../assets/icons/keyboard.svg"); clicked => { root.visit-settings(SettingsSection.shortcuts); } } }
                 SettingRow { label: "Save the last"; last:true; SettingChoice { model:["15 seconds","30 seconds","60 seconds","2 minutes","3 minutes","5 minutes"]; current-index <=> Store.alternate-index; } }
             }
-            if Store.settings-section == SettingsSection.storage: GroupLabel { text:"RECORDING LIBRARY"; }
-            if Store.settings-section == SettingsSection.storage: SettingsGroup {
-                SettingRow { label:"Saved media"; Text { text:Store.storage-usage;color:Theme.ink;vertical-alignment:center; } }
-                SettingRow { label:"Library location"; HorizontalLayout {spacing:6px; Action {label:"Choose folder"; clicked=>{Store.choose-folder(); Store.save-settings();}} Action {label:"Use default";quiet:true;clicked=>{Store.storage-folder=""; Store.save-settings();}} } }
+            if root.storage: GroupLabel { text: "RECORDING LIBRARY"; }
+            if root.storage: SettingsGroup {
                 VerticalLayout {
-                    padding-top: 9px; padding-bottom: 10px; spacing: 4px;
-                    Text { text: Store.storage-folder == "" ? "Default library" : Store.storage-folder; color: Theme.ink; font-size: 12px; wrap: word-wrap; }
-                    Text { text: "The new location opens after the recorder restarts. Existing clips stay in their current folder."; color: Theme.soft; font-size: 12px; wrap: word-wrap; }
+                    padding-top: 16px; padding-bottom: 16px; spacing: 12px;
+                    Text {
+                        text: "Current library"; color: Theme.ink; font-size: 13px; font-weight: 600;
+                    }
+                    if Store.library-path != "": Text {
+                        text: Store.library-path; color: Theme.soft; font-size: 12px; wrap: char-wrap;
+                    }
+                    if Store.storage-usage != "": StorageUsage {}
+                    if Store.storage-warning != "": Text {
+                        text: Store.storage-warning; color: Theme.live; font-size: 12px; wrap: word-wrap;
+                    }
                 }
-                SettingRow {label:"Recording storage limit";last:true; SettingChoice {model:["Unlimited","5 GiB","10 GiB","25 GiB","50 GiB","100 GiB","250 GiB","500 GiB"];current-index <=> Store.budget-index;} }
+                Rectangle { height: 1px; background: Theme.line; }
+                SettingRow {
+                    label: "Library location"; control-width: folder-actions.preferred-width; last: true;
+                    folder-actions := HorizontalLayout {
+                        spacing: 8px;
+                        Action {
+                            label: "Use default"; quiet: true; enabled: Store.storage-folder != "";
+                            clicked => { Store.storage-folder = ""; Store.save-settings(); }
+                        }
+                        Action { label: "Choose folder"; clicked => { Store.choose-folder(); } }
+                    }
+                }
+                VerticalLayout {
+                    padding-bottom: 16px; spacing: 6px;
+                    if Store.storage-folder != "" && Store.storage-folder != Store.library-path: Text {
+                        text: "After restart: " + Store.storage-folder;
+                        color: Theme.ink; font-size: 12px; wrap: char-wrap;
+                    }
+                    Text {
+                        text: "Folder changes take effect when the recorder restarts. Existing clips stay where they are.";
+                        color: Theme.soft; font-size: 12px; wrap: word-wrap;
+                    }
+                }
             }
-            if Store.settings-section == SettingsSection.storage && Store.storage-warning != "": Text {
-                text: Store.storage-warning; color: Theme.live; font-size:12px; wrap: word-wrap;
+            if root.storage: GroupLabel { text: "STORAGE LIMIT"; }
+            if root.storage: SettingsGroup {
+                SettingRow {
+                    label: "Recording storage limit"; last: true;
+                    SettingChoice {
+                        accessible-label: "Recording storage limit";
+                        model: ["Unlimited", "5 GiB", "10 GiB", "25 GiB", "50 GiB", "100 GiB", "250 GiB", "500 GiB"];
+                        current-index <=> Store.budget-index;
+                    }
+                }
             }
-            if Store.settings-section == SettingsSection.storage && Store.budget-index > 0: Text {
-                text:"After a save, the recorder permanently removes the oldest recordings to meet this limit. Favorites, imports and the new save are protected.";
-                color:Theme.ink;font-size:12px;wrap:word-wrap;
+            if root.storage && Store.budget-index > 0: Text {
+                text: "After each save, the recorder permanently deletes the oldest recordings as needed. Favorites, imports and the latest save are protected.";
+                color: Theme.soft; font-size: 12px; wrap: word-wrap;
             }
             if root.audio && Store.has-preferences: GroupLabel {text:"MICROPHONE AND TRACKS";}
             if root.audio && Store.has-preferences: SettingsGroup {

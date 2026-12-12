@@ -54,9 +54,14 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     ui.global::<crate::Store>().on_choose_folder(move || {
         if let Some(ui) = weak.upgrade() {
             match dialogs::pick_path(&ui, true) {
-                Ok(Some(p)) => ui
-                    .global::<crate::Store>()
-                    .set_storage_folder(p.to_string_lossy().as_ref().into()),
+                Ok(Some(p)) => {
+                    let store = ui.global::<crate::Store>();
+                    let folder = p.to_string_lossy();
+                    if folder != store.get_storage_folder().as_str() {
+                        store.set_storage_folder(folder.as_ref().into());
+                        store.invoke_save_settings();
+                    }
+                }
                 Err(e) => message(&ui, e.to_string()),
                 _ => {}
             }
