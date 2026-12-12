@@ -348,7 +348,7 @@ export component Library inherits Rectangle {
                 selected => { root.browse-current(); }
             }
             clip-search := SearchField {
-                width: clamp(toolbar.width * 0.19, 144px, 184px); show-icon: true;
+                width: clamp(toolbar.width * 0.19, 160px, 184px); show-icon: true;
                 value <=> Store.search;
                 hint: Store.page == 5 ? "Search games" : Store.page == 4 ? "Search screenshots"
                     : Store.page == 1 ? "Search sessions" : Store.page == 6 ? "Search favorites"
