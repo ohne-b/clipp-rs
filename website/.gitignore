@@ -1,0 +1,8 @@
+node_modules/
+.astro/
+dist/
+.env
+.env.*
+.taste-skill/
+demo/target/
+public/demo/
