@@ -1,4 +1,4 @@
-import { ProgressIndicator, ScrollView } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 import { RecordingLevel } from "recording-level.slint";
 import { Theme } from "../shared/tokens.slint";
 import { Action } from "../shared/controls.slint";
@@ -69,6 +69,7 @@ export component Settings inherits Rectangle {
     private property <bool> audio: Store.settings-section == SettingsSection.audio;
     private property <bool> alerts: Store.settings-section == SettingsSection.alerts;
     private property <bool> updates: Store.settings-section == SettingsSection.updates;
+    private property <bool> downloading: Store.update.action == UpdateAction.cancel;
     private property <bool> about: Store.settings-section == SettingsSection.about;
     private property <bool> update-enabled: Store.connected && Store.update.enabled && !Store.update-pending;
 
@@ -418,19 +419,45 @@ export component Settings inherits Rectangle {
                     if Store.update-error != "": Text {
                         text: Store.update-error; color: Theme.live; font-size: 12px; wrap: word-wrap;
                     }
-                    if Store.connected && Store.update.action == UpdateAction.cancel: VerticalLayout {
-                        max-width: 384px; spacing: 6px;
-                        ProgressIndicator { height: 6px; progress: Store.update.progress; indeterminate: Store.update.progress < 0; }
-                        Text { text: Store.update.progress-text; color: Theme.soft; font-size: 11px; }
-                    }
                     if Store.connected && Store.update.action != UpdateAction.none: HorizontalLayout {
-                        spacing: 12px;
-                        Action {
-                            label: Store.update.action-label; primary: Store.update.action != UpdateAction.cancel;
-                            enabled: root.update-enabled;
-                            clicked => { root.update-action(Store.update.action); }
+                        spacing: 8px;
+                        if Store.update.action == UpdateAction.download || root.downloading: Rectangle {
+                            width: action.preferred-width; height: action.height; horizontal-stretch: 0;
+                            action := Action {
+                                visible: !root.downloading; width: parent.width; primary: true;
+                                label: root.downloading ? "Download" : Store.update.action-label;
+                                symbol: @image-url("../../../../assets/icons/download.svg");
+                                enabled: root.update-enabled && !root.downloading;
+                                clicked => { root.update-action(UpdateAction.download); }
+                            }
+                            if root.downloading: Action {
+                                width: parent.width; label: Store.update.action-label; display-text: "Cancel";
+                                enabled: root.update-enabled;
+                                clicked => { root.update-action(UpdateAction.cancel); }
+                            }
                         }
-                        Rectangle { horizontal-stretch: 1; }
+                        if Store.update.action == UpdateAction.install: Action {
+                            label: Store.update.action-label; primary: true; enabled: root.update-enabled;
+                            clicked => { root.update-action(UpdateAction.install); }
+                        }
+                        if root.downloading && Store.update.progress >= 0: Rectangle {
+                            y: (parent.height - self.height) / 2; height: 6px; border-radius: 3px;
+                            horizontal-stretch: 1; vertical-stretch: 0; min-width: 0px; background: Theme.line;
+                            accessible-role: progress-indicator;
+                            accessible-label: "Update download";
+                            accessible-value: clamp(Store.update.progress, 0, 1) * 100;
+                            accessible-value-maximum: 100;
+                            Rectangle {
+                                x: 0px; width: parent.width * clamp(Store.update.progress, 0, 1);
+                                height: parent.height; border-radius: parent.border-radius;
+                                background: Theme.accent;
+                            }
+                        }
+                        if !root.downloading || Store.update.progress < 0: Rectangle { horizontal-stretch: 1; }
+                        if root.downloading: Text {
+                            text: Store.update.progress-text; color: Theme.soft; font-size: 11px;
+                            horizontal-stretch: 0; min-width: self.preferred-width; vertical-alignment: center;
+                        }
                     }
                 }
             }
