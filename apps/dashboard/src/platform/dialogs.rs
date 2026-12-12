@@ -128,7 +128,7 @@ pub fn export_destination(
         let copy = numbered_copy(&path)?;
         let filename = copy.file_name().context("Missing export filename")?;
         let prompt = wide(OsStr::new(&format!(
-            "A file with that name already exists.\n\nSave a copy as ?{}??\n\nChoose No to enter a different name.",
+            "A file with that name already exists.\n\nSave a copy as \"{}\"?\n\nChoose No to enter a different name.",
             filename.to_string_lossy()
         )));
         match unsafe {
@@ -215,4 +215,26 @@ fn confirm(ui: &Dashboard, title: PCWSTR, text: PCWSTR) -> Result<bool> {
         )
     };
     Ok(selected == IDOK)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn suggests_the_first_available_copy_without_writing_anything() -> Result<()> {
+        let folder = tempfile::tempdir()?;
+        for extension in ["mp4", "PNG"] {
+            let file = |suffix: &str| folder.path().join(format!("Café.1{suffix}.{extension}"));
+            std::fs::write(file(""), b"original")?;
+            std::fs::write(file(" (1)"), b"first copy")?;
+            std::fs::write(file(" (3)"), b"third copy")?;
+            let next = numbered_copy(&file(""))?;
+            assert_eq!(next, file(" (2)"));
+            assert!(!next.exists());
+            assert_eq!(std::fs::read(file(""))?, b"original");
+            assert_eq!(std::fs::read(file(" (1)"))?, b"first copy");
+        }
+        Ok(())
+    }
 }
