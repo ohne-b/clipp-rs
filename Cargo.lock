@@ -769,10 +769,12 @@ dependencies = [
  "clipp-protocol",
  "cpal",
  "embed-resource",
+ "heck",
  "raw-window-handle",
  "serde_json",
  "slint",
  "slint-build",
+ "tempfile",
  "windows 0.62.2",
  "windows-core 0.62.2",
 ]

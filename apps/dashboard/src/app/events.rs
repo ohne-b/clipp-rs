@@ -398,13 +398,16 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         let clip = app.borrow().selected.clone();
         if let Some(clip) = clip {
             let screenshot = clip.kind == "screenshot";
-            let name = export_name(&clip.title, screenshot);
+            let name = export_name(&clip.title, clip.created_ms, screenshot);
             match dialogs::export_destination(&ui, OsStr::new(&name), screenshot) {
                 Ok(Some(path)) => app
                     .borrow()
                     .request(&ui, Command::Export { id: clip.id, path }),
                 Ok(None) => {}
-                Err(error) => message(&ui, format!("Could not open the export dialog. {error}")),
+                Err(error) => message(
+                    &ui,
+                    format!("Could not choose an export destination. {error}"),
+                ),
             }
         }
     });
