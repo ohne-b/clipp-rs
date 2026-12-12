@@ -166,7 +166,7 @@ pub fn connect(ui: &Dashboard) {
                 "Riviera drive",
                 RACING_GAME,
                 include_bytes!("../../public/media/riviera.webp"),
-                "0:45",
+                "0:35",
                 include_bytes!("../../public/media/riviera.mp4").len(),
             ),
             sample(
