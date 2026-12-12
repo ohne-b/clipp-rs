@@ -1,3 +1,4 @@
+mod epic;
 mod icon;
 mod registration;
 mod steam;
@@ -267,13 +268,7 @@ fn installed_title(exe: &Path) -> Option<String> {
             return steam::game(apps, folder, exe, layout, &exe_name);
         }
         if folder.join(".egstore").is_dir()
-            && let Some(data) = std::env::var_os("PROGRAMDATA")
-            && let Some(name) = epic_title(
-                &PathBuf::from(data).join("Epic/EpicGamesLauncher/Data/Manifests"),
-                folder,
-                exe,
-                &exe_name,
-            )
+            && let Some(name) = epic::game(folder, exe, &exe_name)
         {
             return Some(name);
         }
@@ -300,42 +295,6 @@ fn installed_title(exe: &Path) -> Option<String> {
         }]
             .into(),
     )
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "PascalCase")]
-struct EpicGame {
-    display_name: String,
-    install_location: PathBuf,
-    launch_executable: PathBuf,
-    #[serde(default)]
-    app_categories: Vec<String>,
-}
-
-fn epic_title(manifests: &Path, install: &Path, exe: &Path, exe_name: &str) -> Option<String> {
-    for entry in fs::read_dir(manifests).ok()?.take(512).flatten() {
-        let path = entry.path();
-        if path
-            .extension()
-            .is_none_or(|ext| !ext.eq_ignore_ascii_case("item"))
-        {
-            continue;
-        }
-        if let Some(bytes) = read_small(&path, 128 * 1024)
-            && let Ok(game) = serde_json::from_slice::<EpicGame>(&bytes)
-            && game
-                .app_categories
-                .iter()
-                .any(|c| c.eq_ignore_ascii_case("games"))
-            && same_path(install, &game.install_location)
-            && game.launch_executable.is_relative()
-            && (same_path(&install.join(game.launch_executable), exe)
-                || title_key(&game.display_name) == exe_name)
-        {
-            return Some(game.display_name);
-        }
-    }
-    None
 }
 
 #[derive(Deserialize)]
@@ -401,33 +360,9 @@ mod tests {
     }
 
     #[test]
-    fn launcher_metadata_recognizes_the_named_game_only_in_its_install() {
+    fn gog_metadata_recognizes_the_named_game_only_in_its_install() {
         let temp = tempfile::tempdir().unwrap();
-        let install = temp.path().join("rocketleague");
-        let binary = install.join("Binaries/Win64/RocketLeague.exe");
-        let manifest = serde_json::json!({
-            "DisplayName": "Rocket League®", "AppCategories": ["games"],
-            "InstallLocation": install, "LaunchExecutable": "Binaries/Win64/Launcher.exe"
-        });
-        fs::write(temp.path().join("game.item"), manifest.to_string()).unwrap();
-        assert_eq!(
-            epic_title(temp.path(), &install, &binary, "rocketleague").as_deref(),
-            Some("Rocket League®")
-        );
-        assert_eq!(
-            epic_title(temp.path(), temp.path(), &binary, "rocketleague"),
-            None
-        );
-        assert_eq!(
-            epic_title(
-                temp.path(),
-                &install,
-                &binary.with_file_name("Chat.exe"),
-                "chat"
-            ),
-            None
-        );
-
+        let install = temp.path().join("sky-pilot");
         fs::create_dir_all(&install).unwrap();
         fs::write(
             install.join("goggame-1.info"),
