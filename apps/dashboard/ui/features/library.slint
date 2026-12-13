@@ -86,7 +86,8 @@ component ClipMenu inherits Action {
     label: "More actions"; icon-only: true; quiet: true;
     symbol: @image-url("../../../../assets/icons/dots.svg");
     opacity: root.reveal || self.hovered || self.focus-visible || menu.is-open ? 1 : 0;
-    selected: menu.is-open;
+    background: transparent;
+    icon-ink: menu.is-open || self.focus-visible ? Theme.accent : self.hovered ? Theme.ink : Theme.soft;
     clicked => { menu.show(); }
     menu := PopupWindow {
         width: 140px; height: 76px;
