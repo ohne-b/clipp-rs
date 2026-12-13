@@ -1,4 +1,4 @@
-use super::{icon_path, recognize};
+use super::{GameKey, icon_path, identify};
 use crate::capture::Selector;
 use std::{
     collections::{BTreeMap, VecDeque},
@@ -10,6 +10,7 @@ use std::{
 #[derive(Clone)]
 pub(in crate::capture) struct Game {
     pub name: String,
+    pub key: GameKey,
     pub icon: Option<PathBuf>,
 }
 
@@ -122,13 +123,17 @@ impl Detector {
             if let Ok(job) = thread::Builder::new()
                 .name("game metadata".into())
                 .spawn(move || {
-                    let name = recognize(&root, &path).or_else(|| {
+                    let (name, store) = identify(&root, &path).or_else(|| {
                         let name = custom?;
                         let _ = super::icon::cache(&root, &name, &path);
-                        Some(name)
+                        Some((name, None))
                     })?;
                     let icon = icon_path(&root, &name);
                     Some(Game {
+                        key: GameKey {
+                            store,
+                            executable: path.file_name()?.to_string_lossy().to_ascii_lowercase(),
+                        },
                         name,
                         icon: icon.is_file().then_some(icon),
                     })
@@ -138,6 +143,16 @@ impl Detector {
             }
         }
         Some(exe.clone())
+    }
+
+    // Use the active capture sample. A status request can also show the last game
+    // behind the dashboard, which is not necessarily being captured anymore.
+    pub fn current_key(&self, selector: Selector) -> Option<&GameKey> {
+        let (target, _, path) = self.sample.as_ref()?;
+        if *target != selector {
+            return None;
+        }
+        self.game(path.as_deref()).map(|game| &game.key)
     }
 
     pub fn status_game(&mut self, selector: Option<Selector>) -> Option<(PathBuf, Game)> {
@@ -254,6 +269,10 @@ mod tests {
             Instant::now(),
             Some(Game {
                 name: "Pilot".into(),
+                key: GameKey {
+                    store: None,
+                    executable: "pilot.exe".into(),
+                },
                 icon: None,
             }),
         ));

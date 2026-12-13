@@ -1,6 +1,10 @@
+mod catalog;
+
+use crate::capture::games::GameKey;
 use anyhow::{Result, bail, ensure};
+use catalog::{Cache, Catalog, Game};
 use serde_json::{Value, json};
-use std::{thread, time::Duration};
+use std::{path::Path, thread, time::Duration};
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
     net::windows::named_pipe::{ClientOptions, NamedPipeClient},
@@ -11,19 +15,35 @@ use windows_sys::Win32::Storage::FileSystem::SECURITY_IDENTIFICATION;
 
 const APP_ID: &str = "1581331849207353538";
 const IO_LIMIT: Duration = Duration::from_secs(2);
-type Activity = Option<&'static str>;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct CaptureState {
+    active: bool,
+    recording: bool,
+    game: Option<GameKey>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Activity {
+    active: bool,
+    recording: bool,
+    game: Option<Game>,
+}
+
+type State = Option<CaptureState>;
 
 pub(crate) struct Presence {
-    state: watch::Sender<Activity>,
+    state: watch::Sender<State>,
     done: std::sync::mpsc::Receiver<()>,
 }
 
 impl Presence {
-    pub fn start() -> Option<Self> {
+    pub fn start(root: &Path) -> Option<Self> {
         // Disposable libraries must never publish to the user's Discord account.
         if clipp_protocol::scope().ok()?.as_str() != "app" {
             return None;
         }
+        let root = root.to_owned();
         let (state, changes) = watch::channel(None);
         let (finished, done) = std::sync::mpsc::channel::<()>();
         thread::Builder::new()
@@ -33,7 +53,7 @@ impl Presence {
                     .enable_all()
                     .build()
                 {
-                    rt.block_on(run(changes));
+                    rt.block_on(run(changes, &root));
                 }
                 let _ = finished.send(());
             })
@@ -47,24 +67,35 @@ impl Presence {
         let _ = self.done.recv_timeout(Duration::from_millis(150));
     }
 
-    pub fn update(&self, enabled: bool, active: bool) {
-        let next = activity(enabled, active);
+    pub fn update(
+        &self,
+        settings: &clipp_protocol::Settings,
+        active: bool,
+        recording: bool,
+        game: Option<&GameKey>,
+    ) {
+        let next = capture_state(settings, active, recording, game);
         self.state.send_if_modified(|old| {
-            let changed = *old != next;
+            if *old == next {
+                return false;
+            }
             *old = next;
-            changed
+            true
         });
     }
 }
 
-async fn run(mut changes: watch::Receiver<Activity>) {
+async fn run(mut changes: watch::Receiver<State>, root: &Path) {
+    let mut cache = Cache::new(root);
     let mut delay = 1;
     while changes.wait_for(Option::is_some).await.is_ok() {
-        if let Ok(pipe) = connect()
-            && session(pipe, &mut changes, &mut delay).await.is_ok()
-        {
-            delay = 1;
-            continue;
+        if let Ok(pipe) = connect() {
+            let result = session(pipe, &mut changes, &mut delay, &mut cache).await;
+            cache.cancel();
+            if result.is_ok() {
+                delay = 1;
+                continue;
+            }
         }
         tokio::select! {
             _ = sleep(Duration::from_secs(delay)) => delay = (delay * 2).min(60),
@@ -73,12 +104,37 @@ async fn run(mut changes: watch::Receiver<Activity>) {
     }
 }
 
-fn activity(enabled: bool, active: bool) -> Activity {
-    enabled.then_some(if active {
-        "Recording with clipp-rs"
-    } else {
-        "Using clipp-rs"
-    })
+fn capture_state(
+    settings: &clipp_protocol::Settings,
+    active: bool,
+    recording: bool,
+    game: Option<&GameKey>,
+) -> State {
+    settings
+        .discord_presence
+        .unwrap_or(true)
+        .then(|| CaptureState {
+            active,
+            recording,
+            game: game
+                .filter(|_| active && settings.discord_game.unwrap_or(true))
+                .cloned(),
+        })
+}
+
+impl CaptureState {
+    fn resolve(&self, catalog: &Catalog) -> Activity {
+        let game = self
+            .game
+            .as_ref()
+            .and_then(|key| catalog.lookup(key))
+            .cloned();
+        Activity {
+            active: self.active,
+            recording: self.recording && game.is_some(),
+            game,
+        }
+    }
 }
 
 fn connect() -> Result<NamedPipeClient> {
@@ -114,21 +170,38 @@ async fn receive(input: &mut (impl AsyncRead + Unpin)) -> Result<(u32, Value)> {
     Ok((op, serde_json::from_slice(&bytes)?))
 }
 
-fn command(activity: Activity, nonce: u64) -> Value {
-    let activity = activity.map(|details| {
-        json!({
-            "details": details,
+fn command(activity: Option<&Activity>, nonce: u64) -> Value {
+    let activity = activity.map(|state| {
+        let mut payload = json!({
+            "details": if state.active { "Recording with clipp-rs" } else { "Using clipp-rs" },
             "assets": {"large_image":"clipp_rs", "large_text":"clipp-rs"},
             "buttons": [{"label":"Free Download","url":"https://ohne-b.github.io/clipp-rs/"}]
-        })
+        });
+        if let Some(game) = &state.game {
+            let verb = if state.recording {
+                "Recording"
+            } else {
+                "Clipping"
+            };
+            payload["name"] = format!("{} with clipp-rs", game.name).into();
+            payload["details"] = format!("{verb} {}", game.name).into();
+            if let Some(url) = &game.image {
+                payload["assets"] = json!({
+                    "large_image":url, "large_text":game.name,
+                    "small_image":"clipp_rs", "small_text":"clipp-rs"
+                });
+            }
+        }
+        payload
     });
     json!({"cmd":"SET_ACTIVITY", "args":{"pid":std::process::id(),"activity":activity}, "nonce":nonce.to_string()})
 }
 
 async fn session(
     pipe: impl AsyncRead + AsyncWrite + Unpin,
-    changes: &mut watch::Receiver<Activity>,
+    changes: &mut watch::Receiver<State>,
     delay: &mut u64,
+    cache: &mut Cache,
 ) -> Result<()> {
     let (mut input, mut out) = tokio::io::split(pipe);
     send(&mut out, 0, &json!({"v":1,"client_id":APP_ID})).await?;
@@ -138,23 +211,54 @@ async fn session(
         "Discord handshake failed"
     );
     let mut nonce = 0;
-    let mut sent = None;
+    let mut sent: Option<Activity> = None;
+    let mut rejected_image = None;
+    let mut rejected_name = None;
     let mut due = Instant::now();
     loop {
         // Keep partial frames across changes to the recorder state.
         let frame = receive(&mut input);
         tokio::pin!(frame);
         loop {
-            let next = *changes.borrow_and_update();
-            if next.is_none() {
+            let Some(state) = changes.borrow_and_update().clone() else {
                 send(&mut out, 1, &command(None, nonce + 1)).await?;
                 return Ok(());
+            };
+            if state.game.is_none() {
+                cache.cancel();
+            }
+            let mut next = state.resolve(&cache.catalog);
+            // If Discord rejects external artwork, retry with our registered asset.
+            if let Some(game) = &mut next.game {
+                if rejected_name.as_ref() == Some(&game.name) {
+                    next.game = None;
+                    next.recording = false;
+                } else if rejected_image.as_ref() == Some(&game.name) {
+                    game.image = None;
+                }
+            }
+            if next.game.is_none() && sent.as_ref().is_some_and(|s| s.game.is_some()) {
+                due = Instant::now();
             }
             tokio::select! {
+                _ = cache.refresh(), if state.game.is_some() => {}
                 result = &mut frame => {
                     let (op, body) = result?;
                     match op {
-                        1 if body["evt"] == "ERROR" => bail!("Activity rejected"),
+                        1 if body["evt"] == "ERROR" => {
+                            if body["nonce"].as_str().is_some_and(|n| n.parse::<u64>().ok() != Some(nonce)) {
+                                break;
+                            }
+                            let Some(game) = sent.as_ref().and_then(|s| s.game.as_ref()) else {
+                                bail!("Activity rejected");
+                            };
+                            if game.image.is_some() {
+                                rejected_image = Some(game.name.clone());
+                            } else {
+                                rejected_name = Some(game.name.clone());
+                            }
+                            due = Instant::now();
+                        }
                         1 if body["cmd"] == "SET_ACTIVITY" => *delay = 1,
                         1 | 4 => (),
                         3 => send(&mut out, 4, &body).await?,
@@ -162,10 +266,10 @@ async fn session(
                     }
                     break;
                 }
-                _ = sleep_until(due), if sent != next => {
+                _ = sleep_until(due), if sent.as_ref() != Some(&next) => {
                     nonce += 1;
-                    send(&mut out, 1, &command(next, nonce)).await?;
-                    sent = next;
+                    send(&mut out, 1, &command(Some(&next), nonce)).await?;
+                    sent = Some(next);
                     due = Instant::now() + Duration::from_secs(5);
                 }
                 result = changes.changed() => { result?; }
@@ -177,13 +281,113 @@ async fn session(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use clipp_protocol::Settings;
+
+    fn game_key() -> GameKey {
+        GameKey {
+            store: None,
+            executable: "pilot.exe".into(),
+        }
+    }
+
+    #[test]
+    fn both_switches_default_on_but_only_active_capture_can_identify_a_game() {
+        let mut settings: Settings = serde_json::from_str("{}").unwrap();
+        let key = game_key();
+        let state =
+            |settings: &Settings, active| capture_state(settings, active, false, Some(&key));
+        assert_eq!(state(&settings, true).unwrap().game.as_ref(), Some(&key));
+        assert!(state(&settings, false).unwrap().game.is_none());
+        settings.discord_game = Some(false);
+        assert!(state(&settings, true).unwrap().game.is_none());
+        settings.discord_presence = Some(false);
+        settings.discord_game = Some(true);
+        assert!(state(&settings, true).is_none());
+    }
+
+    #[tokio::test]
+    async fn game_artwork_rejection_and_switches_update_the_same_connection() {
+        let root = tempfile::tempdir().unwrap();
+        let mut cache = Cache::new(root.path());
+        std::fs::write(
+            root.path().join("discord-games-v1.json"),
+            br#"[{
+            "id":"123","name":"Sky Pilot","icon_hash":"0123456789abcdef0123456789abcdef",
+            "executables":[{"os":"win32","name":"Pilot.exe"}]
+        }]"#,
+        )
+        .unwrap();
+        cache.refresh().await;
+        let mut settings = Settings::default();
+        let key = game_key();
+        let state = capture_state(&settings, true, false, Some(&key)).unwrap();
+        let mut recording = state.clone();
+        recording.recording = true;
+        let payload = command(Some(&recording.resolve(&cache.catalog)), 1);
+        assert_eq!(
+            payload["args"]["activity"]["details"],
+            "Recording Sky Pilot"
+        );
+        let (sender, mut changes) = watch::channel(Some(state));
+        let (client, mut discord) = tokio::io::duplex(4096);
+        let mut delay = 1;
+        let peer = async {
+            let (_, hello) = receive(&mut discord).await.unwrap();
+            assert_eq!(hello["client_id"], APP_ID);
+            send(&mut discord, 1, &json!({"evt":"READY"}))
+                .await
+                .unwrap();
+            let (_, body) = receive(&mut discord).await.unwrap();
+            let info = &body["args"]["activity"];
+            assert_eq!(info["name"], "Sky Pilot with clipp-rs");
+            assert_eq!(info["details"], "Clipping Sky Pilot");
+            assert_eq!(
+                info["assets"]["large_image"],
+                "https://cdn.discordapp.com/app-icons/123/0123456789abcdef0123456789abcdef.png?size=512"
+            );
+            assert_eq!(info["assets"]["small_image"], "clipp_rs");
+            assert!(!body.to_string().contains("pilot.exe"));
+            send(
+                &mut discord,
+                1,
+                &json!({"evt":"ERROR","nonce":body["nonce"]}),
+            )
+            .await
+            .unwrap();
+            let (_, retry) = receive(&mut discord).await.unwrap();
+            assert_eq!(retry["args"]["activity"]["name"], "Sky Pilot with clipp-rs");
+            assert_eq!(
+                retry["args"]["activity"]["assets"]["large_image"],
+                "clipp_rs"
+            );
+            settings.discord_game = Some(false);
+            sender.send_replace(capture_state(&settings, true, false, Some(&key)));
+            let (_, generic) = receive(&mut discord).await.unwrap();
+            assert_eq!(
+                generic["args"]["activity"]["details"],
+                "Recording with clipp-rs"
+            );
+            assert!(!generic.to_string().contains("Sky Pilot"));
+            settings.discord_presence = Some(false);
+            sender.send_replace(capture_state(&settings, true, false, Some(&key)));
+            let (_, clear) = receive(&mut discord).await.unwrap();
+            assert_eq!(clear["args"].get("activity"), Some(&Value::Null));
+        };
+        let (result, ()) = timeout(IO_LIMIT, async {
+            tokio::join!(session(client, &mut changes, &mut delay, &mut cache), peer)
+        })
+        .await
+        .unwrap();
+        result.unwrap();
+    }
 
     #[tokio::test]
     async fn handshake_activity_ping_disconnect_and_clear() {
-        let (state, mut changes) = watch::channel(activity(true, false));
+        let mut cache = Cache::new(Path::new("."));
+        let (state, mut changes) = watch::channel(None);
         let mut delay = 1;
         for active in [false, true] {
-            state.send_replace(activity(true, active));
+            state.send_replace(capture_state(&Default::default(), active, false, None));
             let (client, mut discord) = tokio::io::duplex(4096);
             let peer = async {
                 assert_eq!(
@@ -213,14 +417,14 @@ mod tests {
                 send(&mut discord, 3, &json!({"ping":1})).await.unwrap();
                 assert_eq!(receive(&mut discord).await.unwrap(), (4, json!({"ping":1})));
                 if active {
-                    state.send_replace(activity(false, true));
+                    state.send_replace(None);
                     let (_, clear) = receive(&mut discord).await.unwrap();
                     assert_eq!(clear["args"].get("activity"), Some(&Value::Null));
                 }
                 drop(discord);
             };
             let (result, ()) = timeout(IO_LIMIT, async {
-                tokio::join!(session(client, &mut changes, &mut delay), peer)
+                tokio::join!(session(client, &mut changes, &mut delay, &mut cache), peer)
             })
             .await
             .unwrap();

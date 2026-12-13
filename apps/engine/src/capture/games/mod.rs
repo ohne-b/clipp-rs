@@ -164,13 +164,29 @@ pub(crate) fn valid_name(name: &str) -> bool {
         && !name.chars().any(char::is_control)
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum StoreId {
+    Steam(u32),
+    Epic(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GameKey {
+    pub store: Option<StoreId>,
+    pub executable: String,
+}
+
 pub(crate) fn recognize(root: &Path, exe: &Path) -> Option<String> {
+    identify(root, exe).map(|(name, _)| name)
+}
+
+fn identify(root: &Path, exe: &Path) -> Option<(String, Option<StoreId>)> {
     if !local_drive(exe) {
         return None;
     }
     let custom = read_small(&root.join("custom-games.json"), 64 * 1024)
         .and_then(|bytes| serde_json::from_slice::<HashMap<String, String>>(&bytes).ok());
-    let name = custom
+    let (name, store) = custom
         .and_then(|games| {
             let key = path_key(exe);
             let canonical = fs::canonicalize(exe).ok().map(|p| path_key(&p));
@@ -182,13 +198,14 @@ pub(crate) fn recognize(root: &Path, exe: &Path) -> Option<String> {
                 })
                 .map(|(_, name)| name)
         })
+        .map(|name| (name, None))
         .or_else(|| installed_title(exe))?;
     let name = name.trim();
     if !valid_name(name) {
         return None;
     }
     let _ = icon::cache(root, name, exe);
-    Some(name.into())
+    Some((name.into(), store))
 }
 
 pub(super) fn same_path(a: &Path, b: &Path) -> bool {
@@ -205,7 +222,7 @@ fn title_key(title: &str) -> String {
         .collect()
 }
 
-fn installed_title(exe: &Path) -> Option<String> {
+fn installed_title(exe: &Path) -> Option<(String, Option<StoreId>)> {
     let dir = exe.parent()?;
     let stem = exe.file_stem()?.to_str()?;
     let lower = stem.to_ascii_lowercase();
@@ -265,15 +282,16 @@ fn installed_title(exe: &Path) -> Option<String> {
                 .file_name()
                 .is_some_and(|s| s.eq_ignore_ascii_case("steamapps"))
         {
-            return steam::game(apps, folder, exe, layout, &exe_name);
+            return steam::game(apps, folder, exe, layout, &exe_name)
+                .map(|(name, id)| (name, Some(StoreId::Steam(id))));
         }
         if folder.join(".egstore").is_dir()
-            && let Some(name) = epic::game(folder, exe, &exe_name)
+            && let Some((name, id)) = epic::game(folder, exe, &exe_name)
         {
-            return Some(name);
+            return Some((name, id.map(|id| StoreId::Epic(id.to_ascii_lowercase()))));
         }
         if let Some(name) = gog_title(folder, exe, &exe_name) {
-            return Some(name);
+            return Some((name, None));
         }
     }
     if !layout {
@@ -285,16 +303,17 @@ fn installed_title(exe: &Path) -> Option<String> {
         && let Some(title) = info.lines().nth(1)
         && valid_name(title.trim())
     {
-        return Some(title.trim().into());
+        return Some((title.trim().into(), None));
     }
-    Some(
+    Some((
         stem[..if unreal {
             stem.len() - "-Win64-Shipping".len()
         } else {
             stem.len()
         }]
             .into(),
-    )
+        None,
+    ))
 }
 
 #[derive(Deserialize)]
@@ -370,8 +389,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            installed_title(&install.join("SkyPilot.exe")).as_deref(),
-            Some("Sky Pilot")
+            installed_title(&install.join("SkyPilot.exe")),
+            Some(("Sky Pilot".into(), None))
         );
         assert_eq!(installed_title(&install.join("Game.exe")), None);
         assert_eq!(
