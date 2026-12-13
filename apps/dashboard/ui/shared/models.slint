@@ -83,6 +83,9 @@ export global Store {
     callback add-custom-game;
     callback open-game(string);
     callback favorite-clip(string,bool);
+    in-out property <[string]> selected-ids;
+    callback toggle-selection(string);
+    callback trash-selection;
     in property <string> library-path;
     pure callback matching-games([string],string) -> [int];
     pure callback game-art(string,string) -> image;
@@ -117,6 +120,8 @@ export global Store {
     in-out property <[string]> selected-games;
     in property <int> game-filter-limit: 1;
     pure callback game-is-selected([string], string) -> bool;
+    in property <bool> supports-selection;
+    pure callback clip-is-selected([string], string) -> bool;
     callback toggle-game-filter(string);
     in-out property <bool> library-collapsed;
     in property <[ClipGroup]> clip-groups;

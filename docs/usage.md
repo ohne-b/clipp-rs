@@ -197,6 +197,10 @@ to stop. Existing files stay untouched.
 
 Videos imported with previous versions remain available under **All clips**.
 
+To select several items on the current page, hover over a thumbnail and click
+the square in its top-left corner. Click other cards to add or remove them,
+then choose **Move to trash** or **Cancel**.
+
 **Move to trash** keeps the video and its bookmarks. Open **Trash** to restore
 it or choose **Delete permanently** to remove the library copy.
 

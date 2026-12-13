@@ -34,7 +34,7 @@ export component Dashboard inherits Window {
     in-out property <bool> recorder-menu-open;
     changed video-overlay => { if root.playback-ready { root.refresh-player(); } }
     callback refresh-player;
-    changed page => { root.recorder-menu-open = false; }
+    changed page => { root.recorder-menu-open = false; Store.selected-ids = []; }
     changed immersive => { root.recorder-menu-open = false; }
     private property <VideoOverlay> fullscreen-overlay;
     out property <VideoOverlay> video-overlay: root.immersive ? root.fullscreen-overlay : {

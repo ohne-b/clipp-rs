@@ -86,18 +86,20 @@ component Tile inherits Rectangle {
     private property <bool> pointer-focus;
     private property <bool> focus-visible: focus.has-focus && !root.pointer-focus;
     callback opened(string, bool);
-    function activate() { if Store.page == 5 { Store.open-game(root.card.game); } else { root.opened(root.card.id, false); } }
+    private property <bool> selecting: Store.selected-ids.length > 0;
+    private property <bool> checked: root.selecting && Store.clip-is-selected(Store.selected-ids, root.card.id);
+    function activate() { if root.selecting { Store.toggle-selection(root.card.id); } else if Store.page == 5 { Store.open-game(root.card.game); } else { root.opened(root.card.id, false); } }
     border-radius: Theme.group-radius;
     border-width: 1px;
-    border-color: Theme.line;
-    background: root.focus-visible ? Theme.focus-fill : mouse.has-hover ? Theme.hover : Theme.surface;
+    border-color: root.checked ? Theme.accent : Theme.line;
+    background: root.checked ? Theme.focus-fill : root.focus-visible ? Theme.focus-fill : mouse.has-hover ? Theme.hover : Theme.surface;
     clip: true;
     accessible-role: button;
     accessible-label: card.title + (card.game == "" ? "" : " · " + card.game);
     accessible-action-default => { if root.card.id != "" { root.activate(); } }
     forward-focus: focus;
     private property <bool> video: Store.page != 5 && root.card.duration != "";
-    private property <bool> hovering: root.video && (mouse.has-hover || root.focus-visible || sound.hovered || sound.focus-visible || expand.hovered || expand.focus-visible);
+    private property <bool> hovering: root.video && !root.selecting && (mouse.has-hover || root.focus-visible || sound.hovered || sound.focus-visible || expand.hovered || expand.focus-visible);
     private property <string> hovered-clip: root.hovering && root.visible ? root.card.id : "";
     private property <bool> show-controls: root.hovering || (root.card.id != "" && Store.preview-id == root.card.id);
     changed hovered-clip => { Store.hover-clip(root.card.id, self.hovered-clip != ""); }
@@ -155,21 +157,31 @@ component Tile inherits Rectangle {
                         vertical-alignment: center;
                     }
                 }
+                if Store.supports-selection && Store.page != 5 && Store.page != 2 && Store.connected: CardButton {
+                    x: root.control-inset; y: root.control-inset;
+                    opacity: root.selecting || mouse.has-hover || root.focus-visible || self.focus-visible || self.hovered ? 1 : 0;
+                    label: (root.checked ? "Deselect " : "Select ") + root.card.title;
+                    symbol: root.checked ? @image-url("../../../../assets/icons/check.svg") : @image-url("../../../../assets/icons/square.svg");
+                    accessible-checkable: true; accessible-checked: root.checked;
+                    background: root.checked ? Theme.accent : self.hovered ? #232327dd : #12121688;
+                    icon-ink: root.checked ? #101915 : Theme.ink;
+                    clicked => { Store.toggle-selection(root.card.id); }
+                }
                 sound := CardButton {
                     x: root.control-inset; y: parent.height - self.height - root.control-inset;
-                    visible: root.previewing && Store.preview-has-audio;
+                    visible: !root.selecting && root.previewing && Store.preview-has-audio;
                     label: Store.preview-muted ? "Unmute preview" : "Mute preview";
                     symbol: Store.preview-muted ? @image-url("../../../../assets/icons/volume-off.svg") : @image-url("../../../../assets/icons/volume.svg");
                     clicked => { Store.toggle-preview-sound(root.card.id); }
                 }
                 expand := CardButton {
                     x: parent.width - self.width - root.control-inset; y: parent.height - self.height - root.control-inset;
-                    visible: root.video; opacity: root.show-controls ? 1 : 0;
+                    visible: root.video && !root.selecting; opacity: root.show-controls ? 1 : 0;
                     label: "Play fullscreen";
                     symbol: @image-url("../../../../assets/icons/fullscreen.svg");
                     clicked => { root.opened(root.card.id, true); }
                 }
-                if Store.page != 5 && Store.page != 2: CardButton {
+                if !root.selecting && Store.page != 5 && Store.page != 2: CardButton {
                     x: parent.width - self.width - root.control-inset; y: root.control-inset;
                     opacity: mouse.has-hover || root.focus-visible || self.focus-visible ? 1 : 0;
                     label: root.card.favorite ? "Remove from favorites" : "Add to favorites";
@@ -312,9 +324,19 @@ export component Library inherits Rectangle {
         root.browse-current();
     }
 
+    changed visible => { if !self.visible { Store.selected-ids = []; } }
     toolbar := Rectangle {
         x: sidebar.width; y: 0px; width: parent.width - self.x; height: 44px;
+        if Store.selected-ids.length > 0: HorizontalLayout {
+            y: 6px; height: 32px; padding-left: Theme.edge; padding-right: Theme.edge; spacing: 8px;
+            Text { text: "\{Store.selected-ids.length} selected"; color: Theme.ink; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+            Rectangle { horizontal-stretch: 1; }
+            Action { label: "Cancel"; quiet: true; clicked => { Store.selected-ids = []; } }
+            Action { label: "Move to trash"; symbol: @image-url("../../../../assets/icons/trash.svg"); enabled: Store.connected;
+                clicked => { Store.trash-selection(); } }
+        }
         HorizontalLayout {
+            visible: Store.selected-ids.length == 0;
             y: (parent.height - self.height) / 2; height: 32px;
             padding-left: Theme.edge; padding-right: Theme.edge; spacing: 8px;
             if Store.page == 4: Action {

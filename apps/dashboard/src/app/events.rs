@@ -169,8 +169,28 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
             crate::features::settings::source_mode(&ui, &app.borrow().sources, mode, None);
         }
     });
-    ui.global::<crate::Store>()
-        .on_game_is_selected(|games, name| games.iter().any(|g| g == name));
+    let store = ui.global::<crate::Store>();
+    store.on_game_is_selected(|games, name| games.iter().any(|g| g == name));
+    store.set_supports_selection(true);
+    store.on_clip_is_selected(|ids, id| ids.iter().any(|value| value == id));
+    let weak = ui.as_weak();
+    ui.global::<crate::Store>().on_toggle_selection(move |id| {
+        let Some(ui) = weak.upgrade() else { return };
+        let store = ui.global::<crate::Store>();
+        let mut ids: Vec<_> = store.get_selected_ids().iter().collect();
+        if let Some(i) = ids.iter().position(|v| *v == id) {
+            ids.remove(i);
+        } else {
+            ids.push(id);
+        }
+        store.set_selected_ids(ModelRc::new(VecModel::from(ids)));
+    });
+    let weak = ui.as_weak();
+    let selection_app = app.clone();
+    ui.global::<crate::Store>().on_trash_selection(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        selection_app.borrow_mut().trash_selection(&ui);
+    });
     let weak = ui.as_weak();
     ui.global::<crate::Store>()
         .on_toggle_game_filter(move |game| {
