@@ -31,6 +31,8 @@ export component Player inherits FocusScope {
         height: floating.height, radius: floating.border-radius
     };
     changed overlay => { root.overlay-changed(root.overlay); }
+    private property <int> pointer-position: Store.fullscreen-pointer;
+    changed pointer-position => { root.wake-controls(); }
     changed fullscreen => { root.wake-controls(); }
     function wake-controls() {
         if root.fullscreen {
@@ -46,7 +48,7 @@ export component Player inherits FocusScope {
     private property <length> image-width: Store.selected-image.width * 1phx;
     private property <length> image-height: Store.selected-image.height * 1phx;
 
-    init => { root.focus(); }
+    init => { root.focus(); root.wake-controls(); }
     capture-key-pressed(event) => { root.wake-controls(); return reject; }
     key-pressed(event) => {
         if event.text == Key.Space && Store.playback-ready {
@@ -154,10 +156,10 @@ export component Player inherits FocusScope {
 
     floating := Rectangle {
         visible: root.fullscreen && (root.awake || root.pin-controls);
-        width: min(660px, root.width - 32px);
+        width: min(600px, root.width - 32px);
         height: transport.height + (root.bookmark-width > 0px ? min(252px, 44px + Store.mark-options.length * 36px) : 0px);
         x: (root.width - self.width) / 2; y: root.height - self.height - 20px;
-        border-radius: Theme.group-radius; background: Theme.surface;
+        border-radius: 16px; background: #19191b; border-width: 1px; border-color: #ffffff20;
     }
     if root.bookmark-width > 0px: Rectangle {
         x: root.fullscreen ? floating.x : stage.x + stage.width;
