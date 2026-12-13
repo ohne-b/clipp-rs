@@ -105,6 +105,16 @@ nav a:hover svg { transform: translate(2px, -2px); }
 }
 .hero > .wrap { position: relative; z-index: 1; pointer-events: none; }
 .hero-text { pointer-events: auto; }
+.osa-badge {
+  position: absolute;
+  bottom: 100%;
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 44px;
+}
+.osa-badge img { max-width: 100%; height: auto; }
 h1 {
   font-size: clamp(60px, min(6.3vw, 11svh), 124px);
   font-weight: 630;
@@ -163,6 +173,9 @@ kbd {
 @media (max-aspect-ratio: 6/5), (max-width: 760px) {
   .hero { padding: clamp(245px, 41svh, 650px) 0 92px; align-items: center; }
   .hero-text { margin: auto; text-align: center; }
+  .osa-badge { inset-inline: 0; margin-inline: auto; }
+  /* The stacked RAM chart uses the space above the headline. */
+  .comparing .osa-badge { visibility: hidden; }
   h1 { font-size: clamp(40px, min(11.6vw, 7.5svh), 80px); }
   .hero__lead { margin: 20px auto 0; max-width: 24em; font-size: 17px; }
   .btn-row { margin-top: 24px; justify-content: center; }
@@ -208,6 +221,7 @@ kbd {
   .brand svg { width: 32px; height: 32px; }
   .hero { min-height: 100dvh; padding: 60px 0; }
   .hero-text { text-align: left; margin: 0; }
+  .osa-badge { margin: 0; min-height: 28px; }
   h1 { font-size: clamp(34px, 5vw, 54px); }
   .hero__lead { font-size: 15px; line-height: 1.5; margin: 12px 0; max-width: 25em; }
   .btn-row { margin: 0; flex-direction: row; justify-content: start; gap: 20px; }
@@ -217,6 +231,9 @@ kbd {
   .btn-row { flex-direction: column; align-items: flex-start; gap: 0; }
   .hero__lead { font-size: 14px; margin: 8px 0; }
   .hero { padding-block: 54px 70px; }
+  @media (max-height: 380px) {
+    .osa-badge { display: none; }
+  }
 }
 @media (max-height: 359px) and (min-aspect-ratio: 6/5) {
   h1 { font-size: 30px; }
