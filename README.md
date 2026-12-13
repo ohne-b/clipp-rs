@@ -57,3 +57,5 @@ Manrope and Tabler Icons. [Artwork and third-party licenses](NOTICE.md)
     <img src="assets/MadeWithSlint-light.svg" alt="Made with Slint" width="132">
   </picture>
 </a>
+
+<a href="https://www.opensourcealternatives.to"><img src="https://www.opensourcealternatives.to/badge-osa.svg" alt="As seen on Open Source Alternatives"></a>
