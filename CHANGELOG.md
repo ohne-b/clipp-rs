@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- feat: Discord Rich Presence now shows the name and icon of a recognized game while you record or buffer a replay. Game sharing is on by default. Turn off **Show game name and icon** in **Settings > General** to keep your game private while sharing your clipp-rs status. ([#39](https://github.com/ohne-b/clipp-rs/pull/39))
+- feat: Press **Esc** in the library search field to clear the text and keep your other filters. ([#37](https://github.com/ohne-b/clipp-rs/pull/37))
+- fix: Storage settings now distinguish the current library from a folder change that takes effect after a restart. ([#37](https://github.com/ohne-b/clipp-rs/pull/37))
+- fix: Long notifications wrap, and the update progress bar spans the available width. ([#37](https://github.com/ohne-b/clipp-rs/pull/37))
+- fix: Hover highlights and search focus are more subtle. Recording shortcuts highlight as a group with space around the keys. ([#38](https://github.com/ohne-b/clipp-rs/pull/38))
+
 ## [v0.1.0-alpha.2](https://github.com/ohne-b/clipp-rs/releases/tag/v0.1.0-alpha.2) 2026-12-12
 
 - feat: Discord Rich Presence now shows when you use clipp-rs and when capture is active, including replay buffering. Sharing is on by default. Turn it off under **Settings > General**. ([#34](https://github.com/ohne-b/clipp-rs/pull/34))
