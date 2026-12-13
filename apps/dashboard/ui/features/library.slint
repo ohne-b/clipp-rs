@@ -80,6 +80,38 @@ component CardButton inherits Action {
     icon-ink: self.enabled ? Theme.ink : #a1a1aa;
 }
 
+component ClipMenu inherits Action {
+    in property <string> clip-id;
+    in property <bool> reveal;
+    label: "More actions"; icon-only: true; quiet: true;
+    symbol: @image-url("../../../../assets/icons/dots.svg");
+    opacity: root.reveal || self.hovered || self.focus-visible || menu.is-open ? 1 : 0;
+    selected: menu.is-open;
+    clicked => { menu.show(); }
+    menu := PopupWindow {
+        width: 140px; height: 76px;
+        x: root.width - self.width; y: -self.height - 4px;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.surface; border-radius: Theme.group-radius;
+            border-color: Theme.line; border-width: 1px;
+            VerticalLayout {
+                padding: 6px;
+                Action {
+                    label: "Export"; quiet: true; align-left: true;
+                    symbol: @image-url("../../../../assets/icons/file-export.svg");
+                    clicked => { menu.close(); Store.export-card(root.clip-id); }
+                }
+                Action {
+                    label: "Delete"; quiet: true; align-left: true; icon-ink: Theme.live;
+                    symbol: @image-url("../../../../assets/icons/trash.svg");
+                    clicked => { menu.close(); Store.trash-card(root.clip-id); }
+                }
+            }
+        }
+    }
+}
+
 component Tile inherits Rectangle {
     in property <ClipCard> card;
     private property <length> control-inset: 10px;
@@ -102,6 +134,7 @@ component Tile inherits Rectangle {
     private property <bool> hovering: root.video && !root.selecting && (mouse.has-hover || root.focus-visible || sound.hovered || sound.focus-visible || expand.hovered || expand.focus-visible);
     private property <string> hovered-clip: root.hovering && root.visible ? root.card.id : "";
     private property <bool> show-controls: root.hovering || (root.card.id != "" && Store.preview-id == root.card.id);
+    private property <bool> reveal: root.show-controls || mouse.has-hover || root.focus-visible;
     changed hovered-clip => { Store.hover-clip(root.card.id, self.hovered-clip != ""); }
     private property <bool> previewing: Store.preview-id == root.card.id && root.card.id != "" && Store.preview-frame.width > 0;
     private property <float> preview-opacity: root.previewing ? 1 : 0;
@@ -145,21 +178,21 @@ component Tile inherits Rectangle {
                 if root.card.duration != "" && !root.show-controls: Rectangle {
                     x: parent.width - self.width - 9px;
                     y: parent.height - self.height - 9px;
-                    width: time.preferred-width + 12px;
+                    width: time.preferred-width + 18px;
                     height: 23px;
-                    border-radius: 5px;
-                    background: #111111e5;
+                    border-radius: self.height / 2;
+                    background: #101013a8;
                     time := Text {
                         text: root.card.duration;
                         color: Theme.ink;
-                        font-size: 11px;
+                        font-size: 12px; font-weight: 600;
                         horizontal-alignment: center;
                         vertical-alignment: center;
                     }
                 }
                 if Store.supports-selection && Store.page != 5 && Store.page != 2 && Store.connected: CardButton {
                     x: root.control-inset; y: root.control-inset;
-                    opacity: root.selecting || mouse.has-hover || root.focus-visible || self.focus-visible || self.hovered ? 1 : 0;
+                    opacity: root.selecting || root.reveal || self.focus-visible || self.hovered ? 1 : 0;
                     label: (root.checked ? "Deselect " : "Select ") + root.card.title;
                     symbol: root.checked ? @image-url("../../../../assets/icons/check.svg") : @image-url("../../../../assets/icons/square.svg");
                     accessible-checkable: true; accessible-checked: root.checked;
@@ -183,7 +216,7 @@ component Tile inherits Rectangle {
                 }
                 if !root.selecting && Store.page != 5 && Store.page != 2: CardButton {
                     x: parent.width - self.width - root.control-inset; y: root.control-inset;
-                    opacity: mouse.has-hover || root.focus-visible || self.focus-visible ? 1 : 0;
+                    opacity: root.card.favorite || root.reveal || self.hovered || self.focus-visible ? 1 : 0;
                     label: root.card.favorite ? "Remove from favorites" : "Add to favorites";
                     symbol: root.card.favorite ? @image-url("../../../../assets/icons/star-filled.svg") : @image-url("../../../../assets/icons/star.svg");
                     icon-ink: root.card.favorite ? Theme.accent : Theme.ink;
@@ -191,7 +224,7 @@ component Tile inherits Rectangle {
                 }
             }
             HorizontalLayout {
-                height: 44px; padding-left: 10px; padding-right: 12px; spacing: 7px;
+                height: 44px; padding-left: 10px; padding-right: 6px; spacing: 8px;
                 if root.card.game != "" && Store.page != 5: Action {
                     y: (parent.height - self.height) / 2;
                     width: 32px; height: 32px; icon-size: 26px; icon-only: true; quiet: true;
@@ -205,7 +238,7 @@ component Tile inherits Rectangle {
                     source: root.card.game-icon.width > 0 ? root.card.game-icon : Store.fallback-game-icon;
                 }
                 VerticalLayout {
-                    horizontal-stretch: 1;
+                    horizontal-stretch: 0; min-width: 0px;
                     alignment: center;
                     spacing: 3px;
                     Text {
@@ -220,7 +253,13 @@ component Tile inherits Rectangle {
                     }
                 }
                 if Store.page != 5 && root.width >= 220px && root.card.file-size != "": Text {
+                    horizontal-stretch: 0; min-width: self.preferred-width;
                     text: root.card.file-size; color: Theme.soft; font-size: 11px; vertical-alignment: center;
+                }
+                Rectangle { horizontal-stretch: 1; }
+                if Store.supports-selection && Store.connected && !root.selecting && Store.page != 5 && Store.page != 2: ClipMenu {
+                    y: (parent.height - self.height) / 2;
+                    clip-id: root.card.id; reveal: root.reveal;
                 }
             }
         }

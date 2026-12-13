@@ -11,6 +11,21 @@ use clipp_protocol::Command;
 use slint::ComponentHandle;
 use std::{cell::RefCell, ffi::OsStr, rc::Rc};
 
+fn export_clip(app: &RefCell<App>, ui: &Dashboard, clip: clipp_protocol::Clip) {
+    let screenshot = clip.kind == "screenshot";
+    let name = export_name(&clip.title, clip.created_ms, screenshot);
+    match dialogs::export_destination(ui, OsStr::new(&name), screenshot) {
+        Ok(Some(path)) => app
+            .borrow()
+            .request(ui, Command::Export { id: clip.id, path }),
+        Ok(None) => {}
+        Err(error) => message(
+            ui,
+            format!("Could not choose an export destination. {error}"),
+        ),
+    }
+}
+
 pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     use slint::{Model, ModelRc, VecModel};
     super::presets::attach(ui, app);
@@ -273,6 +288,30 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
                 state.borrow_mut().favorite(&ui, id.to_string(), enabled);
             }
         });
+    let weak = ui.as_weak();
+    let state = app.clone();
+    ui.global::<crate::Store>().on_export_card(move |id| {
+        let clip = state
+            .borrow()
+            .page
+            .clips
+            .iter()
+            .find(|c| c.id == id.as_str())
+            .cloned();
+        if let (Some(ui), Some(clip)) = (weak.upgrade(), clip) {
+            state.borrow_mut().stop_preview(&ui);
+            export_clip(&state, &ui, clip);
+        }
+    });
+    let weak = ui.as_weak();
+    let state = app.clone();
+    ui.global::<crate::Store>().on_trash_card(move |id| {
+        if let Some(ui) = weak.upgrade() {
+            let mut app = state.borrow_mut();
+            app.stop_preview(&ui);
+            app.request(&ui, Command::Trash { id: id.to_string() });
+        }
+    });
     super::previews::attach(ui, app);
     let quick = Rc::clone(app);
     let quick_ui = ui.as_weak();
@@ -435,18 +474,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     on!(on_export_file, |app, ui| {
         let clip = app.borrow().selected.clone();
         if let Some(clip) = clip {
-            let screenshot = clip.kind == "screenshot";
-            let name = export_name(&clip.title, clip.created_ms, screenshot);
-            match dialogs::export_destination(&ui, OsStr::new(&name), screenshot) {
-                Ok(Some(path)) => app
-                    .borrow()
-                    .request(&ui, Command::Export { id: clip.id, path }),
-                Ok(None) => {}
-                Err(error) => message(
-                    &ui,
-                    format!("Could not choose an export destination. {error}"),
-                ),
-            }
+            export_clip(&app, &ui, clip);
         }
     });
     on!(on_trash_clip, |app, ui| {

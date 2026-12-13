@@ -82,6 +82,8 @@ export global Store {
     callback remove-audio-app(int);
     callback add-custom-game;
     callback open-game(string);
+    callback export-card(string);
+    callback trash-card(string);
     callback favorite-clip(string,bool);
     in-out property <[string]> selected-ids;
     callback toggle-selection(string);
