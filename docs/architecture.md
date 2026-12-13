@@ -29,6 +29,11 @@ It looks up the Steam or Epic ID locally, falling back to a unique Windows
 executable match. Only a matched catalog entry can supply the public game name
 and artwork. The recorder keeps local paths and custom names private.
 
+For display capture, the detector retains a handle to the last recognized
+game process for Discord. It checks for exit without blocking and drops the
+handle when sharing stops or the capture target changes. Clip attribution
+and game presets continue to use the current capture sample.
+
 The [catalog](../apps/engine/src/discord/catalog.rs) loads on demand while
 Discord is connected. Its public endpoint is undocumented. The worker keeps
 using cached entries if a refresh fails and shows the generic clipp-rs activity
