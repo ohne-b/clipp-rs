@@ -25,7 +25,7 @@ export component Player inherits FocusScope {
     private property <bool> awake: true;
     private property <bool> pin-controls: !Store.playing || Store.bookmarks-open || transport.has-hover
         || scrub.scrubbing || scrub.focus-visible || play.focus-visible || mute.focus-visible
-        || bookmarks-button.focus-visible || expand.focus-visible;
+        || speed.focus-visible || bookmarks-button.focus-visible || expand.focus-visible;
     private property <VideoOverlay> overlay: {
         x: floating.x, y: floating.y, width: floating.visible ? floating.width : 0px,
         height: floating.height, radius: floating.border-radius
@@ -216,6 +216,11 @@ export component Player inherits FocusScope {
                 suffix: Store.mark-options.length; quiet: true; selected: Store.bookmarks-open;
                 symbol: @image-url("../../../../assets/icons/bookmark.svg");
                 clicked => { Store.bookmarks-open = !Store.bookmarks-open; }
+            }
+            speed := Action {
+                visible: Store.playback-rate > 0; label: "Playback speed"; display-text: "\{Store.playback-rate}×";
+                hint: "Change playback speed"; quiet: true; width: 64px;
+                enabled: Store.playback-ready; clicked => { Store.cycle-speed(); }
             }
             mute := Action {
                 label: Store.muted ? "Unmute" : "Mute"; quiet: true; icon-only: true;

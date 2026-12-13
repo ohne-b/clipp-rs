@@ -221,6 +221,9 @@ Click the picture or the play button to pause and resume.
 Click the seek bar to jump, or drag and release it to go to a particular time.
 With the seek bar focused, Left and Right move five seconds, Home returns to
 the start and End jumps to the end. Use the speaker button to mute the clip.
+Click **1×** to cycle through 0.75×, 0.5×, 0.25×, 2× and 1.5×, then back to 1×.
+Playback speed resets when you open another clip and does not change the saved file.
+
 The fullscreen button is at the right of the player. Video fills the monitor
 while keeping its aspect ratio. Move the pointer or press Tab to reveal the
 floating controls. They hide while you watch and stay visible while paused.

@@ -443,6 +443,20 @@ impl Player {
         Ok(())
     }
 
+    pub fn cycle_speed(&self) -> Result<f32> {
+        let engine = &self.playback.engine;
+        let rate = match unsafe { engine.GetPlaybackRate() } {
+            1.0 => 0.75,
+            0.75 => 0.5,
+            0.5 => 0.25,
+            0.25 => 2.0,
+            2.0 => 1.5,
+            _ => 1.0,
+        };
+        unsafe { engine.SetPlaybackRate(rate)? };
+        Ok(rate as f32)
+    }
+
     pub fn toggle(&self) -> Result<()> {
         unsafe {
             if self.playback.engine.IsEnded().as_bool() {

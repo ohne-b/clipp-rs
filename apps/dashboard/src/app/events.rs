@@ -466,6 +466,18 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
             playback_app.borrow_mut().start_player(&ui, None);
         }
     });
+    let speed_app = app.clone();
+    let speed_ui = ui.as_weak();
+    ui.global::<crate::Store>().on_cycle_speed(move || {
+        let Some(ui) = speed_ui.upgrade() else { return };
+        let state = speed_app.borrow();
+        if let Some(player) = &state.player {
+            match player.cycle_speed() {
+                Ok(rate) => ui.global::<crate::Store>().set_playback_rate(rate),
+                Err(_) => message(&ui, "This video does not support that playback speed."),
+            }
+        }
+    });
     on!(on_play_toggle, |app, ui| {
         app.borrow_mut().with_player(&ui, |player| player.toggle());
     });

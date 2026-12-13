@@ -105,6 +105,8 @@ export global Store {
     in property <bool> player-fullscreen;
     callback toggle-fullscreen;
     in property <int> fullscreen-pointer;
+    in property <float> playback-rate;
+    callback cycle-speed;
     in property <bool> connected;
     in property <bool> connecting;
     in property <bool> has-screenshot-support;
