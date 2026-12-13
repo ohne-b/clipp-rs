@@ -453,7 +453,11 @@ impl Player {
             2.0 => 1.5,
             _ => 1.0,
         };
-        unsafe { engine.SetPlaybackRate(rate)? };
+        // Media Foundation restores the default rate when playback resumes.
+        unsafe {
+            engine.SetPlaybackRate(rate)?;
+            engine.SetDefaultPlaybackRate(rate)?;
+        }
         Ok(rate as f32)
     }
 
