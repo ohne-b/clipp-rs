@@ -130,7 +130,10 @@ stopping a session and taking a screenshot each need their own shortcut.
 | Storage | **Current library** shows where clips are saved now. Use **Choose folder** or **Use default** to change the selected folder. The change takes effect when the recorder restarts. Existing clips stay where they are. |
 | General | Play a cue on session start and after a recording is saved, or turn Discord Rich Presence on or off. |
 
-Discord Rich Presence is on by default. To stop sharing your activity while keeping the recorder running, turn it off under [Settings > General](images/discord-presence.png). [What Discord receives](data-and-privacy.md#discord-rich-presence)
+In [Settings > General](images/discord-presence.png), both Discord switches start on.
+**Show game name and icon** displays the game you’re clipping or recording.
+Turn it off to keep just the clipp-rs status and logo. Turn off **Discord Rich Presence**
+to hide the entire activity. [What Discord receives](data-and-privacy.md#discord-rich-presence)
 
 **Push to talk** gates the recorded microphone while you hold the selected key.
 Turn on **Separate system and microphone tracks** to save system or application

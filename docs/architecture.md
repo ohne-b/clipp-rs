@@ -21,6 +21,19 @@ and closes any open dashboard. With capture off and no exports pending, the
 controller blocks on its event receiver. During capture it checks the spool on
 incoming events or after 100 ms. [Runtime](../apps/engine/src/runtime.rs) · [Tray](../apps/engine/src/tray.rs)
 
+## Discord Rich Presence
+
+The [Discord worker](../apps/engine/src/discord.rs) receives the store ID and
+executable basename from the current capture sample when both switches are on.
+It looks up the Steam or Epic ID locally, falling back to a unique Windows
+executable match. Only a matched catalog entry can supply the public game name
+and artwork. The recorder keeps local paths and custom names private.
+
+The [catalog](../apps/engine/src/discord/catalog.rs) loads on demand while
+Discord is connected. Its public endpoint is undocumented. The worker keeps
+using cached entries if a refresh fails and shows the generic clipp-rs activity
+when no match is available. Disposable recorder scopes skip Discord entirely.
+
 ## Local commands
 
 One request occupies one byte-mode pipe connection. A four-byte little-endian

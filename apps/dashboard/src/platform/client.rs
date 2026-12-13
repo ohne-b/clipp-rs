@@ -302,6 +302,7 @@ fn status() -> Result<Status> {
         .settings
         .screenshot_hotkey
         .clone_from(&status.screenshot_hotkey);
+    status.settings.discord_game = status.discord_game;
     status.settings.discord_presence = status.discord_presence;
     status.settings.preferences = status.preferences.take();
     status.settings.recording_options = status.recording_options;

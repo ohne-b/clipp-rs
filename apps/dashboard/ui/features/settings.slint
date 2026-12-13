@@ -214,15 +214,26 @@ export component Settings inherits Rectangle {
             if root.alerts && Store.has-discord-presence: GroupLabel { text: "DISCORD"; }
             if root.alerts && Store.has-discord-presence: SettingsGroup {
                 SettingRow {
-                    label: "Discord Rich Presence"; last: true; control-width: 40px;
+                    label: "Discord Rich Presence"; last: !Store.has-discord-game; control-width: 40px;
                     SettingSwitch {
                         label: "Discord Rich Presence"; checked: Store.discord-presence;
                         clicked => { Store.discord-presence = !self.checked; Store.save-settings(); }
                     }
                 }
+                if Store.has-discord-game: SettingRow {
+                    label: "Show game name and icon"; last: true; control-width: 40px;
+                    opacity: Store.discord-presence ? 1 : 0.5;
+                    SettingSwitch {
+                        label: "Show game name and icon"; checked: Store.discord-game && Store.discord-presence;
+                        enabled: Store.discord-presence;
+                        clicked => { Store.discord-game = !self.checked; Store.save-settings(); }
+                    }
+                }
             }
             if root.alerts && Store.has-discord-presence: Text {
-                text: "Show when you use clipp-rs or record on your Discord profile, even when the dashboard is closed.";
+                text: Store.has-discord-game
+                    ? "Discord can show which game you clip or record, even when the dashboard is closed."
+                    : "Show when you use clipp-rs or record on your Discord profile, even when the dashboard is closed.";
                 color: Theme.soft; font-size: 12px; wrap: word-wrap;
             }
             if root.about: GroupLabel { text: "ABOUT"; }

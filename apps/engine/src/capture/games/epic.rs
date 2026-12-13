@@ -7,7 +7,7 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-pub(super) fn game(install: &Path, exe: &Path, exe_name: &str) -> Option<String> {
+pub(super) fn game(install: &Path, exe: &Path, exe_name: &str) -> Option<(String, Option<String>)> {
     if let Some(local) = std::env::var_os("LOCALAPPDATA")
         && let Some(title) = launcher_title(
             &PathBuf::from(local).join("com.epicgames.eglv2"),
@@ -55,7 +55,12 @@ struct Catalog<'a> {
     items: HashMap<&'a str, &'a RawValue>,
 }
 
-fn launcher_title(data: &Path, install: &Path, exe: &Path, exe_name: &str) -> Option<String> {
+fn launcher_title(
+    data: &Path,
+    install: &Path,
+    exe: &Path,
+    exe_name: &str,
+) -> Option<(String, Option<String>)> {
     let list = read_small(&data.join("installations.jsonl"), 4 << 20)?;
     // The header, incomplete rows and unrelated records are independent of this game.
     let mut installs = list
@@ -81,7 +86,7 @@ fn launcher_title(data: &Path, install: &Path, exe: &Path, exe_name: &str) -> Op
             && item["namespace"] == entry.namespace
             && categories.iter().any(|c| c["path"] == "games")
             && matches_game(install, &entry.launch_executable, exe, exe_name, title))
-        .then(|| title.to_owned())
+        .then(|| (title.to_owned(), Some(entry.item_id)))
     })
 }
 
@@ -89,13 +94,19 @@ fn launcher_title(data: &Path, install: &Path, exe: &Path, exe_name: &str) -> Op
 #[serde(rename_all = "PascalCase")]
 struct LegacyGame {
     display_name: String,
+    catalog_item_id: Option<String>,
     install_location: PathBuf,
     launch_executable: PathBuf,
     #[serde(default)]
     app_categories: Vec<String>,
 }
 
-fn legacy_title(manifests: &Path, install: &Path, exe: &Path, exe_name: &str) -> Option<String> {
+fn legacy_title(
+    manifests: &Path,
+    install: &Path,
+    exe: &Path,
+    exe_name: &str,
+) -> Option<(String, Option<String>)> {
     for entry in fs::read_dir(manifests).ok()?.take(512).flatten() {
         let path = entry.path();
         if path
@@ -119,7 +130,7 @@ fn legacy_title(manifests: &Path, install: &Path, exe: &Path, exe_name: &str) ->
                 &game.display_name,
             )
         {
-            return Some(game.display_name);
+            return Some((game.display_name, game.catalog_item_id));
         }
     }
     None
@@ -167,11 +178,17 @@ mod tests {
         write_install(data, &entry);
         assert_eq!(lookup("RocketLeague"), None);
         write_catalog(data, "games");
-        assert_eq!(lookup("RocketLeague").as_deref(), Some("Rocket League®"));
+        assert_eq!(
+            lookup("RocketLeague"),
+            Some(("Rocket League®".into(), Some("game".into())))
+        );
         assert_eq!(lookup("Chat"), None);
         entry["launchExecutable"] = json!("binaries/win64/Pilot.exe");
         write_install(data, &entry);
-        assert_eq!(lookup("Pilot").as_deref(), Some("Rocket League®"));
+        assert_eq!(
+            lookup("Pilot"),
+            Some(("Rocket League®".into(), Some("game".into())))
+        );
     }
 
     #[test]
@@ -189,7 +206,10 @@ mod tests {
         write_catalog(data, "applications");
         assert_eq!(lookup(), None);
         write_catalog(data, "games");
-        assert_eq!(lookup().as_deref(), Some("Rocket League®"));
+        assert_eq!(
+            lookup(),
+            Some(("Rocket League®".into(), Some("game".into())))
+        );
         for (field, value) in [
             ("complete", json!(false)),
             ("platform", json!("Mac")),
@@ -212,13 +232,13 @@ mod tests {
         let install = temp.path().join("rocketleague");
         let binary = install.join("Binaries/Win64/RocketLeague.exe");
         let manifest = serde_json::json!({
-            "DisplayName": "Rocket League®", "AppCategories": ["games"],
+            "DisplayName": "Rocket League®", "CatalogItemId": "epic-legacy", "AppCategories": ["games"],
             "InstallLocation": install, "LaunchExecutable": "Binaries/Win64/Launcher.exe"
         });
         fs::write(temp.path().join("game.item"), manifest.to_string()).unwrap();
         assert_eq!(
-            legacy_title(temp.path(), &install, &binary, "rocketleague").as_deref(),
-            Some("Rocket League®")
+            legacy_title(temp.path(), &install, &binary, "rocketleague"),
+            Some(("Rocket League®".into(), Some("epic-legacy".into())))
         );
         assert_eq!(
             legacy_title(temp.path(), temp.path(), &binary, "rocketleague"),
