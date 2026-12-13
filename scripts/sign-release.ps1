@@ -63,10 +63,10 @@ try {
     try {
         if ((Get-FileHash -InputStream $lock).Hash -ne $hash) { throw 'Setup changed before signing.' }
         if (!$Local) { Invoke-Release local-gate $Version $candidate.identity }
-        Sign-File $setup "$setup.minisig" "desktop:$Version"
-        Invoke-Release manifest $assets $Version
+        $signature = Join-Path $scratch 'setup.minisig'
+        Sign-File $setup $signature "desktop:$Version"
+        Invoke-Release manifest $assets $Version $signature
         $manifest = Join-Path $assets 'latest.json'
-        Sign-File $manifest "$manifest.minisig" "manifest:$Version"
         Invoke-Release checksums $assets $Version
         if (!$Local) {
             $comment = Invoke-Release validation-comment $candidate.identity $Commit $hash
