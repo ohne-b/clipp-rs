@@ -81,6 +81,8 @@ pub struct Settings {
     pub screenshot_hotkey: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub discord_presence: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub discord_game: Option<bool>,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -104,6 +106,7 @@ impl Default for Settings {
             bookmark_hotkey: "F8".into(),
             screenshot_hotkey: None,
             discord_presence: None,
+            discord_game: None,
         }
     }
 }
