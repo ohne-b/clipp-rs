@@ -10,7 +10,7 @@ use crate::runtime::Event;
 use anyhow::{Context, Result, bail, ensure};
 use clipp_protocol::{UpdatePhase as Phase, UpdateStatus};
 pub use helper::{Prepared, run as run_helper};
-use manifest::{CURRENT, SignedManifest, public_key, version};
+use manifest::{CURRENT, public_key, version};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -70,7 +70,7 @@ pub struct Staged {
     dir: TempDir,
 }
 
-type Offer = (Version, SignedManifest);
+type Offer = (Version, Vec<u8>);
 pub enum Completion {
     Checked(Option<Offer>),
     Downloaded(Staged),
@@ -282,7 +282,7 @@ impl Updates {
             .offer
             .as_ref()
             .context("Check for a newer release first")?;
-        let release = offer.1.authenticate(&public_key()?, &offer.0)?;
+        let release = manifest::parse(&offer.1, &offer.0)?;
         ensure!(
             release.eligible(&version(CURRENT)?, self.state.allow_prereleases),
             "Stale update offer"
@@ -322,10 +322,10 @@ impl Updates {
             self.state.phase == Phase::Ready,
             "Download and verify the update first"
         );
-        let ((tag, signed), _) = self.offer_for_action()?;
+        let ((tag, json), _) = self.offer_for_action()?;
         let staged = self.staged.take().context("Verified setup is missing")?;
         self.start(Phase::Installing, 120, move |_, _| async move {
-            let result = helper::prepare(staged.dir, &tag, &signed).await;
+            let result = helper::prepare(staged.dir, &tag, &json).await;
             drop(staged.locked);
             Ok(Completion::Prepared(result?))
         })

@@ -56,7 +56,10 @@ export function publicKey() {
 
 function signatureText(file, comment) {
   if (statSync(file).size > 3072) fail('Signature is too large.');
-  const text = read(file);
+  return checkSignature(read(file), comment);
+}
+
+function checkSignature(text, comment) {
   const lines = text.replace(/\r?\n$/, '').split(/\r?\n/);
   if (lines.length !== 4 || !/^untrusted comment: [^\r\n]*$/.test(lines[0]) ||
       bytes64(lines[1], 74).subarray(0, 2).toString() !== 'ED' || lines[2] !== 'trusted comment: ' + comment)
@@ -65,12 +68,12 @@ function signatureText(file, comment) {
   return text;
 }
 
-function manifest(directory, version, date) {
+function manifest(signature, version, date) {
   const setup = setupName(version);
   if (typeof date !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(date) ||
       !Number.isFinite(Date.parse(date)) || new Date(date).toISOString() !== date.replace('Z', '.000Z'))
     fail('Invalid release timestamp.');
-  const signature = signatureText(join(directory, setup + '.minisig'), 'desktop:' + version);
+  checkSignature(signature, 'desktop:' + version);
   return {
     schemaVersion: 2, version,
     notes: `[Check release notes on GitHub](${url}/releases/tag/v${version})`,
@@ -82,8 +85,7 @@ function manifest(directory, version, date) {
 }
 
 function assetNames(version) {
-  const setup = setupName(version);
-  return [setup, setup + '.minisig', 'latest.json', 'latest.json.minisig'];
+  return [setupName(version), 'latest.json'];
 }
 
 function checksums(directory, version) {
@@ -103,9 +105,12 @@ export function verifyAssets(directory, version, setupHash) {
   if (digest(setup) !== setupHash) fail('Setup differs from the tested build.');
   if (statSync(join(directory, 'latest.json')).size > 65536) fail('Manifest is too large.');
   const data = readJson(join(directory, 'latest.json'));
-  if (!isDeepStrictEqual(data, manifest(directory, version, data.pub_date))) fail('Manifest differs from the signed setup metadata.');
-  signatureText(join(directory, 'latest.json.minisig'), 'manifest:' + version);
+  const encoded = data.platforms?.[platform]?.signature;
+  if (typeof encoded !== 'string' || encoded.length > 4096) fail('Missing or oversized installer signature.');
+  const signature = Buffer.from(encoded, 'base64').toString('utf8');
+  if (!isDeepStrictEqual(data, manifest(signature, version, data.pub_date))) fail('Manifest differs from the signed setup metadata.');
   if (read(join(directory, 'SHA256SUMS')) !== checksums(directory, version)) fail('Release checksum mismatch.');
+  return signature;
 }
 
 export function resourceFor(source, version) {
@@ -345,11 +350,13 @@ function verifySignature(minisign, file, signature) {
 }
 
 function verifySigned(directory, version, hash, minisign) {
-  verifyAssets(directory, version, hash);
-  for (const name of [setupName(version), 'latest.json']) {
-    const file = join(directory, name);
-    verifySignature(minisign, file, file + '.minisig');
-  }
+  const signature = verifyAssets(directory, version, hash);
+  const scratch = mkdtempSync(join(dirname(resolve(directory)), '.clipp-verify-'));
+  try {
+    const file = join(scratch, 'setup.minisig');
+    writeFileSync(file, signature);
+    verifySignature(minisign, join(directory, setupName(version)), file);
+  } finally { rmSync(scratch, { recursive: true, force: true }); }
 }
 
 function makeProof(directory, receipt, output, version, commit, identity, hash, minisign) {
@@ -357,7 +364,7 @@ function makeProof(directory, receipt, output, version, commit, identity, hash, 
   const file = join(directory, 'latest.json');
   const validation = signatureText(receipt, validationComment(identity, commit, hash));
   verifySignature(minisign, file, receipt);
-  const proof = { manifest: readFileSync(file).toString('base64'), signature: read(file + '.minisig'), validation };
+  const proof = { manifest: readFileSync(file).toString('base64'), validation };
   writeFileSync(output, JSON.stringify(proof) + '\n', { flag: 'wx' });
 }
 
@@ -367,7 +374,7 @@ function restoreProof(source, destination, version, commit, identity, minisign) 
   const input = process.env.CLIPP_RELEASE_PROOF;
   if (!input || input.length > 16384) fail('Expected a public validation proof of at most 16 KiB.');
   const proof = JSON.parse(input);
-  if (!proof || !isDeepStrictEqual(Object.keys(proof).sort(), ['manifest', 'signature', 'validation']) ||
+  if (!proof || !isDeepStrictEqual(Object.keys(proof).sort(), ['manifest', 'validation']) ||
       Object.values(proof).some(v => typeof v !== 'string')) fail('Malformed public validation proof.');
   const bytes = Buffer.from(proof.manifest, 'base64');
   if (!bytes.length || bytes.toString('base64') !== proof.manifest) fail('Invalid manifest encoding.');
@@ -381,11 +388,7 @@ function restoreProof(source, destination, version, commit, identity, minisign) 
     writeFileSync(receipt, proof.validation);
     signatureText(receipt, comment);
     verifySignature(minisign, file, receipt);
-    writeFileSync(file + '.minisig', proof.signature);
     const name = setupName(version);
-    const embedded = readJson(file).platforms?.[platform]?.signature;
-    if (typeof embedded !== 'string') fail('Missing installer signature.');
-    writeFileSync(join(assets, name + '.minisig'), Buffer.from(embedded, 'base64'));
     copyFileSync(join(source, name), join(assets, name));
     writeFileSync(join(assets, 'SHA256SUMS'), checksums(assets, version));
     verifySigned(assets, version, hash, minisign);
@@ -413,7 +416,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         console.log(source.sha256);
         break;
       }
-      case 'manifest': writeJson(join(a, 'latest.json'), manifest(a, b, new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'))); break;
+      case 'manifest': writeJson(join(a, 'latest.json'), manifest(read(c), b, new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'))); break;
       case 'checksums': writeFileSync(join(a, 'SHA256SUMS'), checksums(a, b)); break;
       case 'verify-assets': verifyAssets(a, b, c); break;
       case 'verify-signed': verifySigned(...args); break;

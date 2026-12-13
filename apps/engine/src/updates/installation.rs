@@ -194,7 +194,7 @@ pub fn clean_staging(root: &Path) {
         {
             continue;
         }
-        for file in ["setup.exe", "latest.json", "latest.json.minisig"] {
+        for file in ["setup.exe", "latest.json"] {
             let _ = fs::remove_file(dir.join(file));
         }
         drop(guard);

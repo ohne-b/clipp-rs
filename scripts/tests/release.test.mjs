@@ -171,7 +171,7 @@ test('Windows signing and hosted publication round trip rejects altered artifact
     run(pwsh, sign, false, { ...signingEnv, CLIPP_UPDATE_PUBLIC_KEY: differentKey.toString('base64') });
     assert.equal(existsSync(keyUses), false);
     run(pwsh, sign, true, signingEnv);
-    assert.equal(read(keyUses).trim().split(/\r?\n/).length, 3);
+    assert.equal(read(keyUses).trim().split(/\r?\n/).length, 2);
     const proof = JSON.parse(read(proofFile));
     const restore = (proof, expected, commit = gitSha, validation = identity, out = join(dir, 'rejected')) => {
       run(process.execPath, [cli, 'restore-proof', source, out, version, commit, validation, minisign], expected,
@@ -195,7 +195,7 @@ test('Windows signing and hosted publication round trip rejects altered artifact
     writeFileSync(join(source, 'build.json'), JSON.stringify(record));
     run(pwsh, verify, true);
     assert.equal(readdirSync(dir).filter(v => /^clipp-.*\.key$/.test(v)).length, 0);
-    assert.deepEqual(readdirSync(signed).sort(), [name, name + '.minisig', 'latest.json', 'latest.json.minisig', 'SHA256SUMS'].sort());
+    assert.deepEqual(readdirSync(signed).sort(), [name, 'latest.json', 'SHA256SUMS'].sort());
     assert.equal(sha(join(signed, name)), hash);
     run(pwsh, sign, false, signingEnv);
     for (const change of [{ sha256: 'f'.repeat(64) }, { publicKey: 'other' }, { commit: 'b'.repeat(40) }]) {
@@ -223,22 +223,24 @@ test('Windows signing and hosted publication round trip rejects altered artifact
     const manifestFile = join(signed, 'latest.json');
     const original = readFileSync(manifestFile);
     const manifest = JSON.parse(original);
-    const setupSig = read(join(signed, name + '.minisig'));
     const entry = manifest.platforms['windows-x86_64-nsis'];
-    assert.equal(Buffer.from(entry.signature, 'base64').toString(), setupSig);
+    const setupSig = Buffer.from(entry.signature, 'base64').toString();
     assert.equal(entry.url, `https://github.com/${repo}/releases/download/${tag}/${name}`);
     assert.ok(setupSig.includes('trusted comment: desktop:' + version));
-    assert.ok(read(manifestFile + '.minisig').includes('trusted comment: manifest:' + version));
-    // Keep valid JSON and freshly recomputed hashes: only the raw-byte manifest signature can detect this.
-    writeFileSync(manifestFile, Buffer.concat([original, Buffer.from('\n')]));
+    // A changed installer signature must fail even with matching checksums.
+    const lines = setupSig.split('\n');
+    lines[3] = (lines[3][0] === 'A' ? 'B' : 'A') + lines[3].slice(1);
+    const forged = Buffer.from(lines.join('\n')).toString('base64');
+    writeFileSync(manifestFile, original.toString().replace(entry.signature, forged));
     checksum();
     verifyAssets(signed, version, hash);
     run(pwsh, verify, false);
     writeFileSync(manifestFile, original);
     checksum();
 
+    const wrongPurpose = Buffer.from(setupSig.replace('desktop:', 'manifest:')).toString('base64');
     for (const [file, changed] of [[manifestFile, original.toString().replace('https://github.com/', 'https://other.invalid/')],
-      [join(signed, name + '.minisig'), setupSig.replace('desktop:', 'manifest:')]]) {
+      [manifestFile, original.toString().replace(entry.signature, wrongPurpose)]]) {
       const saved = readFileSync(file);
       writeFileSync(file, changed);
       checksum();

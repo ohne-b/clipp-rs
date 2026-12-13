@@ -8,7 +8,7 @@ $tool = & .\scripts\get-minisign.ps1 -Offline
 .EXAMPLE
 .\scripts\local-signing-key.ps1 -Action Verify -Minisign $tool
 .EXAMPLE
-.\scripts\local-signing-key.ps1 -Action Sign -Minisign $tool -Message latest.json -Signature latest.json.minisig -TrustedComment 'manifest:1.0.0'
+.\scripts\local-signing-key.ps1 -Action Sign -Minisign $tool -Message setup.exe -Signature setup.minisig -TrustedComment 'desktop:1.0.0'
 .DESCRIPTION
 Provision creates the encrypted key and its CurrentUser DPAPI-protected password
 under %LOCALAPPDATA%\clipp-rs-signing. Run it again to verify an existing key or

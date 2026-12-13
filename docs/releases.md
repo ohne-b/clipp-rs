@@ -1,6 +1,6 @@
 # Releasing clipp-rs for Windows
 
-The download for Windows 11 x64 is one versioned setup EXE containing the dashboard, engine and media tools. The portable ZIP stays in `dist`. A GitHub release also carries four files for update verification.
+The download for Windows 11 x64 is one versioned setup EXE containing the dashboard, engine and media tools. The portable ZIP stays in `dist`. A GitHub release also carries two files for update verification.
 
 ## Before the first release
 
@@ -27,17 +27,15 @@ Get-Content -Raw -LiteralPath $proof
 
 The command downloads the selected Validation archive by its immutable artifact ID. It checks GitHub's archive digest and size, verifies the installer against its tested hash and the checkout's public key, then rechecks canonical `main` and the validation attempt before unlocking the local signing identity. Use a fresh output filename each time.
 
-Open **Actions → Publish release → Run workflow**, choose **main**, enter the version and paste the complete one-line JSON into **proof**. This dispatch authorizes publication once the `prod` environment permits the job. The proof contains public signatures and the signed manifest. A separate Minisign signature binds the manifest to the repository, commit, run, attempt, immutable artifact ID, archive digest and tested setup SHA-256.
+Open **Actions → Publish release → Run workflow**, choose **main**, enter the version and paste the complete one-line JSON into **proof**. This dispatch authorizes publication once the `prod` environment permits the job. The proof contains the manifest with its embedded installer signature. A publication-only Minisign signature binds the manifest to the repository, commit, run, attempt, immutable artifact ID, archive digest and tested setup SHA-256.
 
 The job downloads its own copy of the validated artifact and verifies the proof, manifest and installer before creating a draft. It downloads the draft again and checks the exact asset names and digests, notes, draft identity, latest validation attempt, current `main` and the reserved tag's commit before publication. A stable release becomes GitHub **Latest**. A prerelease gets the prerelease flag and leaves the stable download selected. If `main` advances or Validation is rerun, generate a fresh proof.
 
 | Public asset | Purpose |
 | --- | --- |
 | `clipp-rs-<version>-windows-x64-setup.exe` | Windows installer |
-| `<setup>.minisig` | Detached Minisign signature of the installer, with trusted comment `desktop:<version>` |
 | `latest.json` | Schema 2 update metadata. Its `windows-x86_64-nsis` entry contains the tagged setup URL and the complete setup signature in base64. |
-| `latest.json.minisig` | Detached signature of the exact manifest bytes, with trusted comment `manifest:<version>` |
-| `SHA256SUMS` | SHA-256 of each of the four files above |
+| `SHA256SUMS` | SHA-256 of the installer and latest.json |
 
 A failed publication can leave a draft and, after tag reservation, an unpublished draft with a tag. Inspect its ID, tag target, asset digests and failed workflow step before deciding how to recover. Each fresh publication requires an unused tag and release name. A newer commit or superseded validation requires a new successful validation on current `main`.
 
@@ -77,7 +75,7 @@ $expected = (Get-Content target/local-validated/build.json -Raw | ConvertFrom-Js
 .\scripts\verify-release.ps1 -Offline -Directory target/local-release -Version $version -ExpectedSetupHash $expected
 ```
 
-The standalone local signing command produces the five files in `target/local-release`. To authorize publication of a hosted build, use the `-ProofFile` command above.
+The standalone local signing command produces the three files in `target/local-release`. To authorize publication of a hosted build, use the `-ProofFile` command above.
 
 ## Test the release tools
 
