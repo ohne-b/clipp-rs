@@ -4,6 +4,7 @@
 
 ## [v0.1.0-alpha.3](https://github.com/ohne-b/clipp-rs/releases/tag/v0.1.0-alpha.3) 2026-12-13
 
+- update: **Upgrading from Alpha 1 or Alpha 2?** Quit clipp-rs from the system tray and run the setup EXE below once. Older versions require separate signature files. Starting with Alpha 3, the updater verifies the installer using the signature in `latest.json`. ([#42](https://github.com/ohne-b/clipp-rs/pull/42))
 - feat: Discord Rich Presence now shows the name and icon of a recognized game while you record or buffer a replay. Game sharing is on by default. Turn off **Show game name and icon** in **Settings > General** to keep your game private while sharing your clipp-rs status. ([#39](https://github.com/ohne-b/clipp-rs/pull/39))
 - feat: Press **Esc** in the library search field to clear the text and keep your other filters. ([#37](https://github.com/ohne-b/clipp-rs/pull/37))
 - fix: Storage settings now distinguish the current library from a folder change that takes effect after a restart. ([#37](https://github.com/ohne-b/clipp-rs/pull/37))
