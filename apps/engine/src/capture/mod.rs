@@ -533,8 +533,15 @@ impl Capture {
         Ok(())
     }
 
-    pub fn game_key(&self) -> Option<&games::GameKey> {
-        self.detector.current_key(self.run.as_ref()?.selector)
+    pub fn game_key(&mut self, settings: &Settings) -> Option<&games::GameKey> {
+        let selector = self
+            .run
+            .as_ref()
+            .filter(|_| {
+                settings.discord_presence.unwrap_or(true) && settings.discord_game.unwrap_or(true)
+            })
+            .map(|run| run.selector);
+        self.detector.presence_key(selector)
     }
 
     pub fn status_for_target(&mut self, target: &str, selected: Option<&Binding>) -> Value {

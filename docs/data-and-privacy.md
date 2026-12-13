@@ -33,6 +33,11 @@ show the name and icon of a recognized game on your Discord profile while
 Replay is buffering or a session is recording. The **Free Download** button
 opens the [official website](https://ohne-b.github.io/clipp-rs/).
 
+During display capture, switching to another app or minimizing the game keeps
+its name, icon and elapsed time on Discord while the game process is running.
+Another recognized game on that display takes over when you switch to it.
+Stopping capture or changing the capture target clears the previous game.
+
 Turn off **Show game name and icon** to share only the clipp-rs logo and whether
 you are using clipp-rs or recording. Turn off **Discord Rich Presence** to clear
 the activity and stop sharing entirely. Closing the dashboard leaves the recorder
