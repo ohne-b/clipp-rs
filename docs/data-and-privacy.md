@@ -8,6 +8,7 @@ The installer and portable ZIP both use `%LOCALAPPDATA%\clipp-rs`.
 | `media\` | Saved videos, screenshots and session bookmark files |
 | `thumbnails\` | Library previews |
 | `game-icons\` | Small icon images extracted from recognized executables |
+| `discord-games-v1.json` | Public game names, IDs, executable names and artwork references from Discord |
 | `custom-games.json` | Executable paths and names for games you added |
 | `library.sqlite3` | Clip titles, dates, file references and Trash state |
 | `settings.json` | Capture target, audio devices, encoding settings and shortcuts |
@@ -27,13 +28,22 @@ data folder in place.
 
 ## Discord Rich Presence
 
-By default, the recorder tells the local Discord desktop app when you are
-using clipp-rs and when capture is active (including the replay buffer).
-Discord may show this activity with the clipp-rs logo and a **Free Download** button
-that opens the [official website](https://ohne-b.github.io/clipp-rs/).
-No game names, window titles, files or footage are sent.
-Closing the dashboard leaves the recorder running. Turn off **Settings >
-General > Discord Rich Presence** to clear the activity, or quit from the tray.
+Both Discord switches in **Settings > General** default to on. The recorder can
+show the name and icon of a recognized game on your Discord profile while
+Replay is buffering or a session is recording. The **Free Download** button
+opens the [official website](https://ohne-b.github.io/clipp-rs/).
+
+Turn off **Show game name and icon** to share only the clipp-rs logo and whether
+you are using clipp-rs or recording. Turn off **Discord Rich Presence** to clear
+the activity and stop sharing entirely. Closing the dashboard leaves the recorder
+running. Quitting from the tray stops it.
+
+When both switches are on, Discord is connected and a game is detected during
+capture, the recorder can download Discord’s public game catalog. It caches the
+catalog on this PC and checks for a new copy after seven days of cache age.
+Matching happens locally. The recorder sends the Discord desktop app the
+matched catalog name and, when available, the public icon URL. It never uploads
+local artwork, executable paths, custom labels, window titles or footage.
 
 ## Network and input
 
