@@ -4,7 +4,11 @@ use crate::capture::games::GameKey;
 use anyhow::{Result, bail, ensure};
 use catalog::{Cache, Catalog, Game};
 use serde_json::{Value, json};
-use std::{path::Path, thread, time::Duration};
+use std::{
+    path::Path,
+    thread,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
     net::windows::named_pipe::{ClientOptions, NamedPipeClient},
@@ -21,6 +25,7 @@ struct CaptureState {
     active: bool,
     recording: bool,
     game: Option<GameKey>,
+    started_ms: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,6 +33,7 @@ struct Activity {
     active: bool,
     recording: bool,
     game: Option<Game>,
+    started_ms: u64,
 }
 
 type State = Option<CaptureState>;
@@ -74,8 +80,8 @@ impl Presence {
         recording: bool,
         game: Option<&GameKey>,
     ) {
-        let next = capture_state(settings, active, recording, game);
         self.state.send_if_modified(|old| {
+            let next = capture_state(settings, active, recording, game, old.as_ref());
             if *old == next {
                 return false;
             }
@@ -109,17 +115,27 @@ fn capture_state(
     active: bool,
     recording: bool,
     game: Option<&GameKey>,
+    previous: Option<&CaptureState>,
 ) -> State {
-    settings
-        .discord_presence
-        .unwrap_or(true)
-        .then(|| CaptureState {
-            active,
-            recording,
-            game: game
-                .filter(|_| active && settings.discord_game.unwrap_or(true))
-                .cloned(),
-        })
+    if !settings.discord_presence.unwrap_or(true) {
+        return None;
+    }
+    let game = game.filter(|_| active && settings.discord_game.unwrap_or(true));
+    // Keep game time across mode changes, catalog refreshes and RPC reconnects.
+    let started_ms = match (game, previous) {
+        (None, _) => 0,
+        (Some(key), Some(old)) if old.game.as_ref() == Some(key) => old.started_ms,
+        _ => SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as u64,
+    };
+    Some(CaptureState {
+        active,
+        recording,
+        game: game.cloned(),
+        started_ms,
+    })
 }
 
 impl CaptureState {
@@ -132,6 +148,7 @@ impl CaptureState {
         Activity {
             active: self.active,
             recording: self.recording && game.is_some(),
+            started_ms: if game.is_some() { self.started_ms } else { 0 },
             game,
         }
     }
@@ -173,6 +190,8 @@ async fn receive(input: &mut (impl AsyncRead + Unpin)) -> Result<(u32, Value)> {
 fn command(activity: Option<&Activity>, nonce: u64) -> Value {
     let activity = activity.map(|state| {
         let mut payload = json!({
+            "type": 0,
+            "status_display_type": 0,
             "details": if state.active { "Recording with clipp-rs" } else { "Using clipp-rs" },
             "assets": {"large_image":"clipp_rs", "large_text":"clipp-rs"},
             "buttons": [{"label":"Free Download","url":"https://ohne-b.github.io/clipp-rs/"}]
@@ -184,6 +203,7 @@ fn command(activity: Option<&Activity>, nonce: u64) -> Value {
                 "Clipping"
             };
             payload["name"] = format!("{} with clipp-rs", game.name).into();
+            payload["timestamps"] = json!({"start":state.started_ms});
             payload["details"] = format!("{verb} {}", game.name).into();
             if let Some(url) = &game.image {
                 payload["assets"] = json!({
@@ -233,6 +253,7 @@ async fn session(
                 if rejected_name.as_ref() == Some(&game.name) {
                     next.game = None;
                     next.recording = false;
+                    next.started_ms = 0;
                 } else if rejected_image.as_ref() == Some(&game.name) {
                     game.image = None;
                 }
@@ -295,7 +316,7 @@ mod tests {
         let mut settings: Settings = serde_json::from_str("{}").unwrap();
         let key = game_key();
         let state =
-            |settings: &Settings, active| capture_state(settings, active, false, Some(&key));
+            |settings: &Settings, active| capture_state(settings, active, false, Some(&key), None);
         assert_eq!(state(&settings, true).unwrap().game.as_ref(), Some(&key));
         assert!(state(&settings, false).unwrap().game.is_none());
         settings.discord_game = Some(false);
@@ -303,6 +324,29 @@ mod tests {
         settings.discord_presence = Some(false);
         settings.discord_game = Some(true);
         assert!(state(&settings, true).is_none());
+    }
+
+    #[test]
+    fn game_timer_tracks_the_shared_game_and_clears_on_idle() {
+        let settings = Settings::default();
+        let key = game_key();
+        let mut old = capture_state(&settings, true, false, Some(&key), None).unwrap();
+        old.started_ms = 1234;
+        let update = |game| capture_state(&settings, true, true, game, Some(&old)).unwrap();
+        assert_eq!(update(Some(&key)).started_ms, 1234);
+        let other = GameKey {
+            executable: "other.exe".into(),
+            store: None,
+        };
+        assert!(update(Some(&other)).started_ms > 1234);
+        assert_eq!(update(None).started_ms, 0);
+        let idle = capture_state(&settings, false, false, None, Some(&old)).unwrap();
+        let body = command(Some(&idle.resolve(&Catalog::default())), 1);
+        let info = &body["args"]["activity"];
+        assert_eq!(info["details"], "Using clipp-rs");
+        assert_eq!(info["assets"]["large_image"], "clipp_rs");
+        assert!(info.get("timestamps").is_none());
+        assert!(info.get("name").is_none());
     }
 
     #[tokio::test]
@@ -320,7 +364,9 @@ mod tests {
         cache.refresh().await;
         let mut settings = Settings::default();
         let key = game_key();
-        let state = capture_state(&settings, true, false, Some(&key)).unwrap();
+        let state = capture_state(&settings, true, false, Some(&key), None).unwrap();
+        let started = state.started_ms;
+        assert!(started > 1_000_000_000_000);
         let mut recording = state.clone();
         recording.recording = true;
         let payload = command(Some(&recording.resolve(&cache.catalog)), 1);
@@ -340,6 +386,9 @@ mod tests {
             let (_, body) = receive(&mut discord).await.unwrap();
             let info = &body["args"]["activity"];
             assert_eq!(info["name"], "Sky Pilot with clipp-rs");
+            assert_eq!(info["type"], 0);
+            assert_eq!(info["status_display_type"], 0);
+            assert_eq!(info["timestamps"]["start"], started);
             assert_eq!(info["details"], "Clipping Sky Pilot");
             assert_eq!(
                 info["assets"]["large_image"],
@@ -356,20 +405,22 @@ mod tests {
             .unwrap();
             let (_, retry) = receive(&mut discord).await.unwrap();
             assert_eq!(retry["args"]["activity"]["name"], "Sky Pilot with clipp-rs");
+            assert_eq!(retry["args"]["activity"]["timestamps"]["start"], started);
             assert_eq!(
                 retry["args"]["activity"]["assets"]["large_image"],
                 "clipp_rs"
             );
             settings.discord_game = Some(false);
-            sender.send_replace(capture_state(&settings, true, false, Some(&key)));
+            sender.send_replace(capture_state(&settings, true, false, Some(&key), None));
             let (_, generic) = receive(&mut discord).await.unwrap();
+            assert!(generic["args"]["activity"].get("timestamps").is_none());
             assert_eq!(
                 generic["args"]["activity"]["details"],
                 "Recording with clipp-rs"
             );
             assert!(!generic.to_string().contains("Sky Pilot"));
             settings.discord_presence = Some(false);
-            sender.send_replace(capture_state(&settings, true, false, Some(&key)));
+            sender.send_replace(capture_state(&settings, true, false, Some(&key), None));
             let (_, clear) = receive(&mut discord).await.unwrap();
             assert_eq!(clear["args"].get("activity"), Some(&Value::Null));
         };
@@ -387,7 +438,13 @@ mod tests {
         let (state, mut changes) = watch::channel(None);
         let mut delay = 1;
         for active in [false, true] {
-            state.send_replace(capture_state(&Default::default(), active, false, None));
+            state.send_replace(capture_state(
+                &Default::default(),
+                active,
+                false,
+                None,
+                None,
+            ));
             let (client, mut discord) = tokio::io::duplex(4096);
             let peer = async {
                 assert_eq!(
