@@ -533,6 +533,10 @@ impl Capture {
         Ok(())
     }
 
+    pub fn game_key(&self) -> Option<&games::GameKey> {
+        self.detector.current_key(self.run.as_ref()?.selector)
+    }
+
     pub fn status_for_target(&mut self, target: &str, selected: Option<&Binding>) -> Value {
         let mut status = self.status();
         status["game_detection"] = true.into();

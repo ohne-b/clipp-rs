@@ -269,7 +269,7 @@ pub(crate) fn run() -> Result<()> {
         tray,
         last: storage_notice.unwrap_or(last),
     };
-    let presence = crate::discord::Presence::start();
+    let presence = crate::discord::Presence::start(&engine.root);
     ipc::serve(reader, engine.media.revision.clone(), events)?;
     loop {
         engine.collect();
@@ -279,8 +279,10 @@ pub(crate) fn run() -> Result<()> {
         let state = engine.capture.status();
         if let Some(presence) = &presence {
             presence.update(
-                engine.settings.discord_presence.unwrap_or(true),
+                &engine.settings,
                 state["active"] == true,
+                state["recording"] == true,
+                engine.capture.game_key(),
             );
         }
         engine

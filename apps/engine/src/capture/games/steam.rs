@@ -18,7 +18,7 @@ pub(super) fn game(
     exe: &Path,
     engine_layout: bool,
     exe_name: &str,
-) -> Option<String> {
+) -> Option<(String, u32)> {
     let relative = exe.strip_prefix(install).ok()?;
     for entry in fs::read_dir(apps).ok()?.take(2048).flatten() {
         let filename = entry.file_name();
@@ -58,8 +58,8 @@ pub(super) fn game(
         return match info {
             Some((game, launch)) => (game
                 && (launch || engine_layout || super::title_key(&title) == exe_name))
-                .then_some(title),
-            None => engine_layout.then_some(title),
+                .then_some((title, id)),
+            None => engine_layout.then_some((title, id)),
         };
     }
     None
@@ -198,6 +198,29 @@ fn classify(mut data: &[u8], keys: Option<&[&[u8]]>, exe: &Path) -> Option<(bool
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_the_app_id_from_the_matching_install() {
+        let root = tempfile::tempdir().unwrap();
+        let apps = root.path().join("steamapps");
+        fs::create_dir(&apps).unwrap();
+        let install = apps.join("common/RocketLeague");
+        fs::write(
+            apps.join("appmanifest_252950.acf"),
+            "\"installdir\" \"RocketLeague\"\n\"name\" \"Rocket League\"",
+        )
+        .unwrap();
+        assert_eq!(
+            game(
+                &apps,
+                &install,
+                &install.join("RocketLeague.exe"),
+                true,
+                "rocketleague"
+            ),
+            Some(("Rocket League".into(), 252950))
+        );
+    }
 
     #[test]
     fn steam_uses_app_type_and_the_registered_launch_path() {
