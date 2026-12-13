@@ -474,7 +474,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     on!(on_export_file, |app, ui| {
         let clip = app.borrow().selected.clone();
         if let Some(clip) = clip {
-            export_clip(&app, &ui, clip);
+            export_clip(app, &ui, clip);
         }
     });
     on!(on_trash_clip, |app, ui| {
