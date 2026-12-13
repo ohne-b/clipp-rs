@@ -1,6 +1,4 @@
-use super::manifest::{
-    self, MANIFEST_LIMIT, RELEASES, SIGNATURE_LIMIT, SignedManifest, asset, version,
-};
+use super::manifest::{self, MANIFEST_LIMIT, RELEASES, asset, version};
 use anyhow::{Context, Result, bail, ensure};
 use reqwest::{Client, StatusCode, header::LOCATION};
 use semver::Version;
@@ -187,7 +185,7 @@ async fn latest(client: &Client, prereleases: bool) -> Result<Option<Version>> {
     bail!("Release history exceeds the update check limit")
 }
 
-pub async fn discover(prereleases: bool) -> Result<Option<(Version, SignedManifest)>> {
+pub async fn discover(prereleases: bool) -> Result<Option<(Version, Vec<u8>)>> {
     let client = client()?;
     let Some(tag) = latest(&client, prereleases).await? else {
         return Ok(None);
@@ -197,19 +195,10 @@ pub async fn discover(prereleases: bool) -> Result<Option<(Version, SignedManife
         MANIFEST_LIMIT as u64,
     )
     .await?;
-    let sig = bytes(
-        get(&client, &asset(&tag, "latest.json.minisig")).await?,
-        SIGNATURE_LIMIT as u64,
-    )
-    .await?;
-    let manifest = SignedManifest {
-        json,
-        signature: String::from_utf8(sig)?,
-    };
-    let release = manifest.authenticate(&manifest::public_key()?, &tag)?;
+    let release = manifest::parse(&json, &tag)?;
     Ok(release
         .eligible(&version(manifest::CURRENT)?, prereleases)
-        .then_some((tag, manifest)))
+        .then_some((tag, json)))
 }
 
 pub async fn setup_response(release: &manifest::Release) -> Result<reqwest::Response> {

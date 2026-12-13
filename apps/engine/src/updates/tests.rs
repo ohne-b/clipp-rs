@@ -10,28 +10,24 @@ struct Fixture {
     key: String,
     setup: String,
     json: String,
-    signature: String,
 }
 
-fn fixture() -> (PublicKey, SignedManifest, String) {
+fn fixture() -> (PublicKey, Vec<u8>, String) {
     let f: Fixture = serde_json::from_str(include_str!("test-release.json")).unwrap();
     (
         PublicKey::from_base64(&f.key).unwrap(),
-        SignedManifest {
-            json: f.json.into_bytes(),
-            signature: f.signature,
-        },
+        f.json.into_bytes(),
         f.setup,
     )
 }
 
 #[test]
-fn signatures_bind_exact_bytes_release_and_purpose() {
-    let (key, mut signed, setup) = fixture();
+fn manifest_restricts_release_and_verifies_installer_bytes() {
+    let (key, json, setup) = fixture();
     let tag = version(TAG).unwrap();
     assert!(manifest::parse_key("").is_err());
     assert!(manifest::parse_key("unconfigured").is_err());
-    let release = signed.authenticate(&key, &tag).unwrap();
+    let release = manifest::parse(&json, &tag).unwrap();
     assert!(
         release
             .verify_setup(setup.as_bytes(), &key, || Ok(()))
@@ -47,22 +43,20 @@ fn signatures_bind_exact_bytes_release_and_purpose() {
             .verify_setup(setup.as_bytes(), &key, || bail!("cancelled"))
             .is_err()
     );
-    assert!(
-        signed
-            .authenticate(&key, &version("1.2.3").unwrap())
-            .is_err()
-    );
-    signed.json.push(b' ');
-    assert!(signed.authenticate(&key, &tag).is_err());
-    signed.json.pop();
-    signed.signature = signed.signature.replace("manifest:", "desktop:");
-    assert!(signed.authenticate(&key, &tag).is_err());
+    assert!(manifest::parse(&json, &version("1.2.3").unwrap()).is_err());
+    let bad_url = std::str::from_utf8(&json)
+        .unwrap()
+        .replace("github.com", "other.invalid");
+    assert!(manifest::parse(bad_url.as_bytes(), &tag).is_err());
+    let mut altered: serde_json::Value = serde_json::from_slice(&json).unwrap();
+    altered["platforms"]["windows-x86_64-nsis"]["signature"] = "invalid".into();
+    assert!(manifest::parse(&serde_json::to_vec(&altered).unwrap(), &tag).is_err());
 }
 
 #[test]
 fn channels_advance_only_to_supported_newer_releases() {
-    let (key, signed, _) = fixture();
-    let beta = signed.authenticate(&key, &version(TAG).unwrap()).unwrap();
+    let (_key, json, _) = fixture();
+    let beta = manifest::parse(&json, &version(TAG).unwrap()).unwrap();
     assert!(beta.eligible(&version("1.2.3-beta.9").unwrap(), true));
     for installed in ["1.2.3", "2.0.0", "1.2.3-rc.0", TAG] {
         assert!(!beta.eligible(&version(installed).unwrap(), true));
@@ -181,10 +175,10 @@ fn cleanup_removes_only_managed_files_and_respects_live_locks() -> Result<()> {
 #[test]
 fn verified_download_handoff_waits_for_exact_child_and_recovers_on_failure() -> Result<()> {
     let dir = tempfile::tempdir()?;
-    let (key, signed, setup) = fixture();
+    let (key, json, setup) = fixture();
     let tag = version(TAG)?;
     let installed = version("1.0.0")?;
-    let release = signed.authenticate(&key, &tag)?;
+    let release = manifest::parse(&json, &tag)?;
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
@@ -216,11 +210,7 @@ fn verified_download_handoff_waits_for_exact_child_and_recovers_on_failure() -> 
     let path = staged.dir.path().join("setup.exe");
     assert!(File::create(&path).is_err());
     assert!(fs::remove_file(&path).is_err());
-    fs::write(staged.dir.path().join("latest.json"), &signed.json)?;
-    fs::write(
-        staged.dir.path().join("latest.json.minisig"),
-        &signed.signature,
-    )?;
+    fs::write(staged.dir.path().join("latest.json"), &json)?;
     assert!(helper::verified_setup(staged.dir.path(), &tag, &installed, false, &key).is_err());
     let guard = helper::verified_setup(staged.dir.path(), &tag, &installed, true, &key)?;
     let mut child = crate::media_process::media_command(&std::env::current_exe()?)

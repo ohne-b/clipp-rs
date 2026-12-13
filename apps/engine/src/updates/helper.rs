@@ -1,7 +1,7 @@
 use super::launcher::{self, Signals};
 use super::{
     installation::{self, Installation, lock},
-    manifest::{self, CURRENT, SignedManifest, version},
+    manifest::{self, CURRENT, version},
 };
 use crate::{media_process::media_command, storage::data_root};
 use anyhow::{Context, Result, bail, ensure};
@@ -100,11 +100,7 @@ fn digest(mut file: File) -> Result<[u8; 32]> {
     Ok(hash.finalize().into())
 }
 
-pub async fn prepare(
-    stage: TempDir,
-    version: &Version,
-    signed: &SignedManifest,
-) -> Result<Prepared> {
+pub async fn prepare(stage: TempDir, version: &Version, json: &[u8]) -> Result<Prepared> {
     let install = installation::running()?;
     let dir = stage.path().canonicalize()?;
     let _pins = installation::lock_directories(&dir)?;
@@ -125,8 +121,7 @@ pub async fn prepare(
         digest(image.try_clone()?)? == digest(lock(&source, false)?)?,
         "Update helper copy differs from the engine"
     );
-    File::create_new(dir.join("latest.json"))?.write_all(&signed.json)?;
-    File::create_new(dir.join("latest.json.minisig"))?.write_all(signed.signature.as_bytes())?;
+    File::create_new(dir.join("latest.json"))?.write_all(json)?;
     let (child, signals) = launcher::coordinator(&helper, &format!("--update-helper {version}"))?;
     let prepared = Prepared {
         child,
@@ -173,14 +168,8 @@ pub(super) fn verified_setup(
     prereleases: bool,
     key: &minisign_verify::PublicKey,
 ) -> Result<File> {
-    let signed = SignedManifest {
-        json: limited(&stage.join("latest.json"), manifest::MANIFEST_LIMIT)?,
-        signature: String::from_utf8(limited(
-            &stage.join("latest.json.minisig"),
-            manifest::SIGNATURE_LIMIT,
-        )?)?,
-    };
-    let release = signed.authenticate(key, target)?;
+    let json = limited(&stage.join("latest.json"), manifest::MANIFEST_LIMIT)?;
+    let release = manifest::parse(&json, target)?;
     ensure!(
         release.eligible(current, prereleases),
         "Release is outside the configured channel"

@@ -2,12 +2,12 @@ use anyhow::{Context, Result, ensure};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use minisign_verify::{PublicKey, Signature};
 use semver::Version;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::io::Read;
 
 pub const RELEASES: &str = "https://github.com/ohne-b/clipp-rs/releases";
 pub const MANIFEST_LIMIT: usize = 64 * 1024;
-pub const SIGNATURE_LIMIT: usize = 4096;
+const SIGNATURE_LIMIT: usize = 4096;
 pub const SETUP_LIMIT: u64 = 512 * 1024 * 1024;
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
 
@@ -46,12 +46,6 @@ pub fn setup_name(v: &Version) -> String {
 
 pub fn asset(v: &Version, name: &str) -> String {
     format!("{RELEASES}/download/v{v}/{name}")
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct SignedManifest {
-    pub json: Vec<u8>,
-    pub signature: String,
 }
 
 #[derive(Deserialize)]
@@ -95,57 +89,48 @@ fn signature(text: &str) -> Result<Signature> {
     Signature::decode(text).context("Invalid Minisign encoding")
 }
 
-impl SignedManifest {
-    pub fn authenticate(&self, key: &PublicKey, expected: &Version) -> Result<Release> {
-        ensure!(
-            self.json.len() <= MANIFEST_LIMIT,
-            "Release metadata exceeds 64 KiB"
-        );
-        let sig = signature(&self.signature)?;
-        key.verify(&self.json, &sig, false)
-            .context("Release metadata signature failed")?;
-        ensure!(
-            sig.trusted_comment() == format!("manifest:{expected}"),
-            "Manifest signature has the wrong release or purpose"
-        );
-        let manifest: Manifest = serde_json::from_slice(&self.json)?;
-        let v = version(&manifest.version)?;
-        ensure!(
-            manifest.schema == 2 && v == *expected,
-            "Metadata does not match the selected release"
-        );
-        ensure!(
-            manifest.notes == format!("[Check release notes on GitHub]({RELEASES}/tag/v{v})"),
-            "Unexpected release notes URL"
-        );
-        let date = chrono::NaiveDateTime::parse_from_str(&manifest.pub_date, "%Y-%m-%dT%H:%M:%SZ")?;
-        ensure!(
-            manifest.pub_date.len() == 20
-                && !manifest.pub_date.ends_with("60Z")
-                && date.format("%Y-%m-%dT%H:%M:%SZ").to_string() == manifest.pub_date,
-            "Invalid release date"
-        );
-        let artifact = manifest.platforms.windows;
-        ensure!(
-            artifact.url == asset(&v, &setup_name(&v)),
-            "Unexpected setup URL"
-        );
-        ensure!(
-            artifact.signature.len() <= SIGNATURE_LIMIT * 2,
-            "Setup signature is too large"
-        );
-        let decoded = STANDARD.decode(artifact.signature)?;
-        let setup_signature = signature(std::str::from_utf8(&decoded)?)?;
-        ensure!(
-            setup_signature.trusted_comment() == format!("desktop:{v}"),
-            "Setup signature has the wrong release or purpose"
-        );
-        Ok(Release {
-            version: v,
-            setup_url: artifact.url,
-            setup_signature,
-        })
-    }
+pub fn parse(json: &[u8], expected: &Version) -> Result<Release> {
+    ensure!(
+        json.len() <= MANIFEST_LIMIT,
+        "Release metadata exceeds 64 KiB"
+    );
+    let manifest: Manifest = serde_json::from_slice(json)?;
+    let v = version(&manifest.version)?;
+    ensure!(
+        manifest.schema == 2 && v == *expected,
+        "Metadata does not match the selected release"
+    );
+    ensure!(
+        manifest.notes == format!("[Check release notes on GitHub]({RELEASES}/tag/v{v})"),
+        "Unexpected release notes URL"
+    );
+    let date = chrono::NaiveDateTime::parse_from_str(&manifest.pub_date, "%Y-%m-%dT%H:%M:%SZ")?;
+    ensure!(
+        manifest.pub_date.len() == 20
+            && !manifest.pub_date.ends_with("60Z")
+            && date.format("%Y-%m-%dT%H:%M:%SZ").to_string() == manifest.pub_date,
+        "Invalid release date"
+    );
+    let artifact = manifest.platforms.windows;
+    ensure!(
+        artifact.url == asset(&v, &setup_name(&v)),
+        "Unexpected setup URL"
+    );
+    ensure!(
+        artifact.signature.len() <= SIGNATURE_LIMIT * 2,
+        "Setup signature is too large"
+    );
+    let decoded = STANDARD.decode(artifact.signature)?;
+    let setup_signature = signature(std::str::from_utf8(&decoded)?)?;
+    ensure!(
+        setup_signature.trusted_comment() == format!("desktop:{v}"),
+        "Setup signature has the wrong release or purpose"
+    );
+    Ok(Release {
+        version: v,
+        setup_url: artifact.url,
+        setup_signature,
+    })
 }
 
 impl Release {
