@@ -44,6 +44,10 @@ pub(crate) fn executable(selector: &str) -> Option<PathBuf> {
 }
 
 fn window_executable(window: HWND) -> Option<PathBuf> {
+    window_identity(window).map(|(path, _)| path)
+}
+
+fn window_identity(window: HWND) -> Option<(PathBuf, u32)> {
     unsafe {
         let mut pid = 0;
         if GetWindowThreadProcessId(window, &mut pid) == 0 {
@@ -55,7 +59,7 @@ fn window_executable(window: HWND) -> Option<PathBuf> {
         }
         let result = process_path(process);
         CloseHandle(process);
-        result
+        result.map(|path| (path, pid))
     }
 }
 

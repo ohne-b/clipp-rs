@@ -282,7 +282,7 @@ pub(crate) fn run() -> Result<()> {
                 &engine.settings,
                 state["active"] == true,
                 state["recording"] == true,
-                engine.capture.game_key(),
+                engine.capture.game_key(&engine.settings),
             );
         }
         engine
