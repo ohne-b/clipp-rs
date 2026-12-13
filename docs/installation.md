@@ -27,7 +27,9 @@ In **Settings**, choose a display or window. Turn on **Replay** in the title bar
 
 Open **Settings > Updates**. **Check for updates on launch** checks GitHub when the installed dashboard opens. Turn it off to check manually. Stable releases are the default. **Include prereleases** also offers newer alpha, beta and release candidates.
 
-Choose **Download**, then **Install and restart** when you're ready. The recorder checks signatures on the release information and setup EXE. An update finishes an active recording before installing into the current folder. The recorder and dashboard reopen afterward. If Setup requests a Windows restart, restart Windows before opening clipp-rs.
+If you use Alpha 1 or Alpha 2, download and run the [latest setup EXE](https://github.com/ohne-b/clipp-rs/releases) once. Those versions require a separate signature file that newer releases no longer publish.
+
+Choose **Download**, then **Install and restart** when you're ready. The recorder verifies the setup EXE using the signature in `latest.json`. An update finishes an active recording before installing into the current folder. The recorder and dashboard reopen afterward. If Setup requests a Windows restart, restart Windows before opening clipp-rs.
 
 Run a newer setup to update offline. Choose **Quit** in the notification area first so the recorder can finish any active session. Setup remembers the install folder and shortcut choices. To move the app, run setup again and choose an empty folder.
 

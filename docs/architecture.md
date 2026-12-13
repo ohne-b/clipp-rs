@@ -156,8 +156,9 @@ after MSI finishes. It records the identity of the old shortcut before a move or
 removal so an interrupted run can resume without taking over a different file.
 
 The dashboard sends update commands over the existing recorder pipe. The
-engine reads release information from the clipp-rs GitHub repository and checks
-the signed manifest and installer against its compiled Minisign public key.
+engine reads release information from the clipp-rs GitHub repository and validates
+the version and download URL in `latest.json`. The engine and installation helper
+verify the installer against the embedded signature and compiled Minisign public key.
 Downloading and installing are separate user actions. During installation a
 temporary helper waits for the recorder to finish saving, runs setup and reopens
 the application. [Engine updater](../apps/engine/src/updates/mod.rs) · [Release guide](releases.md)
