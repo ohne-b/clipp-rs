@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [v0.1.0-alpha.4](https://github.com/ohne-b/clipp-rs/releases/tag/v0.1.0-alpha.4) 2026-12-15
+
 - feat: Watch clips at 0.25× to 2× speed, skip five seconds with the arrow keys, and find bookmarks on the timeline. Playback speed leaves the saved file unchanged. ([#47](https://github.com/ohne-b/clipp-rs/pull/47))
 - feat: Select multiple clips or screenshots to move them to Trash together. Use the three-dot menu on a card to export or delete a single item. ([#47](https://github.com/ohne-b/clipp-rs/pull/47))
 - fix: Moving the mouse brings back the fullscreen controls. The library scrollbar now stays clear of clip cards, even in narrow windows. ([#47](https://github.com/ohne-b/clipp-rs/pull/47))

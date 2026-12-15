@@ -1,8 +1,8 @@
 101 ICON "../../assets/clipp.ico"
 
 1 VERSIONINFO
-FILEVERSION 0,1,0,3
-PRODUCTVERSION 0,1,0,3
+FILEVERSION 0,1,0,4
+PRODUCTVERSION 0,1,0,4
 FILEOS 0x40004
 FILETYPE 1
 BEGIN
@@ -11,13 +11,13 @@ BEGIN
         BLOCK "040904B0"
         BEGIN
             VALUE "ProductName", "clipp-rs"
-            VALUE "ProductVersion", "0.1.0-alpha.3"
+            VALUE "ProductVersion", "0.1.0-alpha.4"
 #ifdef CLIPP_DASHBOARD
             VALUE "FileDescription", "clipp-dashboard"
 #else
             VALUE "FileDescription", "clipp-engine"
 #endif
-            VALUE "FileVersion", "0.1.0-alpha.3"
+            VALUE "FileVersion", "0.1.0-alpha.4"
         END
     END
     BLOCK "VarFileInfo"
