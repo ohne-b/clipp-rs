@@ -3,6 +3,7 @@
 slint::include_modules!();
 
 mod app;
+mod diagnostics;
 mod features;
 mod platform;
 
