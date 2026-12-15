@@ -26,13 +26,28 @@ pub(crate) fn take(ffmpeg: &Path, selector: Selector, path: &Path) -> Result<(),
     } else {
         path
     };
-    // Let Windows Graphics Capture choose the native size. Preserve the RGB frame through PNG.
-    let graph = format!(
-        "gfxcapture={selector}:capture_cursor=0:display_border=0:premultiplied=1,hwdownload,format=bgra,format=rgb24"
-    );
+    let mut command = media_command(ffmpeg);
+    let graph = match super::desktop::select(selector).map_err(|e| e.to_string())? {
+        Some(display) => {
+            command.args([
+                "-init_hw_device",
+                &format!("d3d11va=gpu:{}", display.adapter),
+                "-filter_hw_device",
+                "gpu",
+            ]);
+            format!(
+                "{},hwdownload,format=bgra{},format=rgb24",
+                display.source(false, 30),
+                display.rotation
+            )
+        }
+        None => format!(
+            "gfxcapture={selector}:capture_cursor=0:display_border=0:premultiplied=1,hwdownload,format=bgra,format=rgb24"
+        ),
+    };
     // A static source can wait for another frame during teardown. Stop at the atomic PNG rename.
     let result = invoke_until(
-        media_command(ffmpeg)
+        command
             .args(["-nostdin", "-v", "error", "-n", "-abort_on", "empty_output"])
             .args(["-filter_complex", &graph, "-frames:v", "1", "-threads", "2"])
             .args([
@@ -46,7 +61,7 @@ pub(crate) fn take(ffmpeg: &Path, selector: Selector, path: &Path) -> Result<(),
                 "1",
             ])
             .arg(output),
-        "Windows Graphics Capture",
+        "Screenshot capture",
         Duration::from_secs(5),
         || output.is_file(),
     );
