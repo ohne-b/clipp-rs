@@ -39,12 +39,31 @@ fn label(buffer: &[u16]) -> String {
         .replace(char::is_control, " ")
 }
 
-pub(super) fn system(report: &mut String) {
+pub(super) fn append_to(report: &mut String) {
     let version = w!("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion");
     let build =
         machine_string(version, w!("CurrentBuildNumber")).unwrap_or_else(|| "unknown".into());
     let release = machine_string(version, w!("DisplayVersion")).unwrap_or_default();
-    let _ = writeln!(report, "\nWindows {release} (build {build})");
+    let mut revision = 0u32;
+    let mut bytes = size_of_val(&revision) as u32;
+    let suffix = if unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            version,
+            w!("UBR"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some(std::ptr::from_mut(&mut revision).cast()),
+            Some(&mut bytes),
+        )
+    }
+    .is_ok()
+    {
+        format!(".{revision}")
+    } else {
+        String::new()
+    };
+    let _ = writeln!(report, "\nWindows {release} (build {build}{suffix})");
     let _ = writeln!(report, "App elevated: {}", unsafe {
         IsUserAnAdmin().as_bool()
     });
@@ -167,7 +186,7 @@ mod tests {
     #[test]
     fn reads_local_system_without_device_paths() {
         let mut report = String::new();
-        system(&mut report);
+        append_to(&mut report);
         assert!(report.contains("Windows ") && report.contains("App elevated:"));
         assert!(!report.contains(r"\\.\DISPLAY"));
     }

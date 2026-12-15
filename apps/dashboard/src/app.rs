@@ -96,6 +96,7 @@ pub(crate) fn run() -> Result<()> {
     }
     let _com = ComApartment::init()?;
     let ui = Dashboard::new()?;
+    crate::diagnostics::attach(&ui);
     let app = attach(&ui, clip)?;
     let mut instance = None;
     let mut marker = Some(marker);

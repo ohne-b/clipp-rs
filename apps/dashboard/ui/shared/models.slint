@@ -40,6 +40,20 @@ export struct UpdateView {
 
 // View state persists when navigation recreates a feature component.
 export global Store {
+    callback view-diagnostics();
+    callback copy-diagnostics();
+    in-out property <bool> diagnostics-open;
+    in property <bool> diagnostics-busy;
+    in-out property <string> diagnostic-text;
+    in-out property <string> diagnostic-feedback;
+    public function close-diagnostics() {
+        self.diagnostics-open = false;
+        self.diagnostic-text = "";
+        self.diagnostic-feedback = "";
+    }
+    private property <bool> on-about: self.page == 3 && self.settings-section == SettingsSection.about;
+    changed on-about => { if (!self.on-about) { self.close-diagnostics(); } }
+
     in property <bool> has-presets;
     in property <bool> existing-preset;
     in property <bool> preset-pending;
