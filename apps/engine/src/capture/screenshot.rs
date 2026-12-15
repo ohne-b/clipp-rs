@@ -21,13 +21,14 @@ pub(crate) fn take(ffmpeg: &Path, selector: Selector, path: &Path) -> Result<(),
     selector.check().map_err(|e| e.to_string())?;
     // Recovery may publish a .part file even if the engine dies before indexing it.
     let pending = path.with_extension("capture");
-    let output = if matches!(selector, Selector::Window(_)) {
+    let desktop = super::desktop::select(selector).map_err(|e| e.to_string())?;
+    let output = if desktop.is_some() || matches!(selector, Selector::Window(_)) {
         &pending
     } else {
         path
     };
     let mut command = media_command(ffmpeg);
-    let graph = match super::desktop::select(selector).map_err(|e| e.to_string())? {
+    let graph = match desktop {
         Some(display) => {
             command.args([
                 "-init_hw_device",
@@ -67,7 +68,7 @@ pub(crate) fn take(ffmpeg: &Path, selector: Selector, path: &Path) -> Result<(),
     );
     if output.is_file() {
         if output == pending {
-            if let Err(stale) = selector.check() {
+            if let Err(stale) = super::desktop::check(selector, desktop) {
                 fs::remove_file(output).map_err(|e| e.to_string())?;
                 return Err(stale.to_string());
             }

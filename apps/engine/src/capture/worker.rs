@@ -15,7 +15,7 @@ use windows_sys::Win32::System::LibraryLoader::{
 };
 
 type Handle = *mut c_void;
-type Source = unsafe extern "C" fn(*const c_char, *mut Handle) -> i32;
+type Source = unsafe extern "C" fn(*const c_char, i32, *mut Handle) -> i32;
 type Next = unsafe extern "C" fn(Handle, *mut Handle, *mut i64) -> i32;
 type Release = unsafe extern "C" fn(Handle);
 // Keep in sync with WriterOptions in media.c. Use a new export name if the
@@ -28,6 +28,8 @@ struct WriterOptions {
     audio_kbps: i32,
     performance: i32,
     hdr: i32,
+    width: i32,
+    height: i32,
 }
 type Writer = unsafe extern "C" fn(Handle, *const c_char, *const WriterOptions, *mut Handle) -> i32;
 type Video = unsafe extern "C" fn(Handle, Handle, i64) -> i32;
@@ -73,10 +75,10 @@ impl Api {
                 };
             }
             Ok(Self {
-                source: function!("media_source", Source),
+                source: function!("media_source_v2", Source),
                 next: function!("media_next_timed", Next),
                 release: function!("media_release", Release),
-                writer: function!("media_writer_v2", Writer),
+                writer: function!("media_writer_v3", Writer),
                 video: function!("media_video_written", Video),
                 audio: function!("media_audio_tracks", Audio),
                 finish: function!("media_finish", Finish),
@@ -144,9 +146,9 @@ fn sample_frame<T>(
 }
 
 type Frames = Arc<Mutex<VecDeque<TimedFrame<Frame>>>>;
-fn receive_frames(api: &Api, graph: &CString, frames: &Frames) -> Result<()> {
+fn receive_frames(api: &Api, graph: &CString, adapter: i32, frames: &Frames) -> Result<()> {
     let mut source = ptr::null_mut();
-    api.check(unsafe { (api.source)(graph.as_ptr(), &mut source) })?;
+    api.check(unsafe { (api.source)(graph.as_ptr(), adapter, &mut source) })?;
     let mut seq = 0;
     let mut first = None;
     loop {
@@ -156,7 +158,7 @@ fn receive_frames(api: &Api, graph: &CString, frames: &Frames) -> Result<()> {
         api.check(result)?;
         if result == 0 {
             seq += 1;
-            // gfxcapture returns the WGC presentation timestamp relative to its first surface.
+            // Anchor both capture clocks to the first delivered frame.
             let (origin, first_pts) = *first.get_or_insert_with(|| (Instant::now(), pts_us));
             let at = origin + Duration::from_micros(pts_us.saturating_sub(first_pts).max(0) as u64);
             let mut queue = frames.lock().unwrap();
@@ -207,7 +209,9 @@ pub fn worker(args: &[OsString]) -> Result<()> {
     let config: super::encoding::WorkerConfig =
         serde_json::from_str(request.to_str().context("Invalid worker request")?)?;
     config.validate()?;
-    let graph = config.graph();
+    let desktop = super::desktop::select(config.target)?;
+    let adapter = desktop.map_or(-1, |d| d.adapter as i32);
+    let graph = config.graph(desktop);
     let super::encoding::WorkerConfig {
         target,
         device,
@@ -236,7 +240,7 @@ pub fn worker(args: &[OsString]) -> Result<()> {
     let incoming = frames.clone();
     let description = CString::new(graph)?;
     thread::spawn(move || {
-        let _ = finish_tx.send(receive_frames(api, &description, &incoming));
+        let _ = finish_tx.send(receive_frames(api, &description, adapter, &incoming));
     });
     let mut current = loop {
         if let Ok(result) = finish_rx.try_recv() {
@@ -252,10 +256,11 @@ pub fn worker(args: &[OsString]) -> Result<()> {
         );
         thread::sleep(Duration::from_millis(5));
     };
-    // WGC now owns its capture item. Refuse a recycled HWND before opening any output.
-    target.check()?;
+    // Refuse a recycled HWND or remapped DXGI output before writing any frames.
+    super::desktop::check(target, desktop)?;
     eprintln!("source_ready=1");
     let codec = CString::new(codec)?;
+    let (width, height) = desktop.map_or((0, 0), |_| (config.width as i32, config.height as i32));
     let options = WriterOptions {
         fps,
         video_kbps: bitrate,
@@ -263,6 +268,8 @@ pub fn worker(args: &[OsString]) -> Result<()> {
         audio_kbps: encoding.audio.kbps() as i32,
         performance: encoding.performance.into(),
         hdr: encoding.format.hdr().into(),
+        width,
+        height,
     };
     let mut writer = ptr::null_mut();
     api.check(unsafe { (api.writer)(current.frame.0, codec.as_ptr(), &options, &mut writer) })?;

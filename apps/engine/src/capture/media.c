@@ -47,7 +47,7 @@ API void media_error(int code, char *message, size_t size) {
   av_strerror(code, message, size);
 }
 
-API int media_source(const char *description, Source **out) {
+API int media_source_v2(const char *description, int adapter, Source **out) {
   av_log_set_level(AV_LOG_WARNING);
   Source *src = av_mallocz(sizeof(*src));
   if (!src || !(src->graph = avfilter_graph_alloc()))
@@ -61,6 +61,15 @@ API int media_source(const char *description, Source **out) {
                                    NULL, NULL, src->graph));
   TRY(avfilter_link(outputs->filter_ctx, outputs->pad_idx, src->sink, 0));
   avfilter_inout_free(&outputs);
+  if (adapter >= 0) {
+    AVFilterContext *grab = src->graph->filters[0];
+    if (strcmp(grab->filter->name, "ddagrab"))
+      return AVERROR(EINVAL);
+    char index[16];
+    snprintf(index, sizeof(index), "%d", adapter);
+    TRY(av_hwdevice_ctx_create(&grab->hw_device_ctx, AV_HWDEVICE_TYPE_D3D11VA,
+                               index, NULL, 0));
+  }
   TRY(avfilter_graph_config(src->graph, NULL));
   *out = src;
   return 0;
@@ -173,9 +182,9 @@ static int open_converter(Writer *w, const AVFrame *src, int fps,
       .InputFrameRate = {fps, 1},
       .OutputFrameRate = {fps, 1},
       .InputWidth = src->width,
-      .OutputWidth = src->width,
+      .OutputWidth = w->video->width,
       .InputHeight = src->height,
-      .OutputHeight = src->height,
+      .OutputHeight = w->video->height,
       .Usage = D3D11_VIDEO_USAGE_PLAYBACK_NORMAL};
   if (FAILED(ID3D11VideoContext_QueryInterface(gpu->video_context,
                                                &IID_ID3D11VideoContext1,
@@ -209,6 +218,18 @@ static int open_converter(Writer *w, const AVFrame *src, int fps,
                                                          w->processor, 0, rgb);
   ID3D11VideoContext1_VideoProcessorSetOutputColorSpace1(w->video_context,
                                                          w->processor, yuv);
+  if (desc.InputWidth != desc.OutputWidth || desc.InputHeight != desc.OutputHeight) {
+    // Desktop Duplication supplies a full monitor texture, unlike pre-scaled WGC.
+    int width = w->video->width, height = w->video->height;
+    int x = FFMAX(0, (width - height * src->width / src->height) / 2);
+    int y = FFMAX(0, (height - width * src->height / src->width) / 2);
+    RECT fit = {x, y, width - x, height - y};
+    ID3D11VideoContext1_VideoProcessorSetStreamDestRect(
+        w->video_context, w->processor, 0, TRUE, &fit);
+    D3D11_VIDEO_COLOR black = {0};
+    ID3D11VideoContext1_VideoProcessorSetOutputBackgroundColor(
+        w->video_context, w->processor, FALSE, &black);
+  }
   gpu->unlock(gpu->lock_ctx);
 
   w->video->hw_frames_ctx = av_hwframe_ctx_alloc(capture->device_ref);
@@ -217,8 +238,8 @@ static int open_converter(Writer *w, const AVFrame *src, int fps,
   AVHWFramesContext *pool = (AVHWFramesContext *)w->video->hw_frames_ctx->data;
   pool->format = AV_PIX_FMT_D3D11;
   pool->sw_format = AV_PIX_FMT_NV12;
-  pool->width = src->width;
-  pool->height = src->height;
+  pool->width = w->video->width;
+  pool->height = w->video->height;
   ((AVD3D11VAFramesContext *)pool->hwctx)->BindFlags = D3D11_BIND_RENDER_TARGET;
   TRY(av_hwframe_ctx_init(w->video->hw_frames_ctx));
   AVFrame *test = av_frame_alloc();
@@ -237,10 +258,10 @@ static int open_converter(Writer *w, const AVFrame *src, int fps,
 }
 
 typedef struct {
-  int fps, video_kbps, tracks, audio_kbps, performance, hdr;
+  int fps, video_kbps, tracks, audio_kbps, performance, hdr, width, height;
 } WriterOptions;
 
-API int media_writer_v2(AVFrame *sample, const char *name,
+API int media_writer_v3(AVFrame *sample, const char *name,
                         const WriterOptions *options, Writer **output) {
   const int fps = options->fps, hdr = options->hdr;
   Writer *w = av_mallocz(sizeof(*w));
@@ -255,11 +276,11 @@ API int media_writer_v2(AVFrame *sample, const char *name,
     return AVERROR(ENOMEM);
   v->time_base = (AVRational){1, fps};
   v->framerate = (AVRational){fps, 1};
-  v->width = sample->width;
-  v->height = sample->height;
+  v->width = options->width ? options->width : sample->width;
+  v->height = options->height ? options->height : sample->height;
   v->pix_fmt = sample->format;
   if (hdr)
-    TRY(open_hdr(&w->hdr, v, !strncmp(name, "lib", 3)));
+    TRY(open_hdr(&w->hdr, v, sample, !strncmp(name, "lib", 3)));
   // Give hardware encoders BT.709 NV12 for consistent Windows HD playback.
   if (sample->format == AV_PIX_FMT_D3D11) {
     int result = open_converter(w, sample, fps,

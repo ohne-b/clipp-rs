@@ -15,6 +15,13 @@ fn hdr_preserves_highlights() -> Result<()> {
         return encode_ramp(&tools);
     }
 
+    for height in [128, 256] {
+        check_ramp(&tools, height)?;
+    }
+    Ok(())
+}
+
+fn check_ramp(tools: &Path, height: usize) -> Result<()> {
     let dir = tempfile::tempdir()?;
     // scRGB 0, 1, 2, 4, 8, 12.5 in half precision. 1.0 corresponds to 80 nits.
     let row: Vec<_> = [0u16, 0x3c00, 0x4000, 0x4400, 0x4800, 0x4a40]
@@ -25,7 +32,7 @@ fn hdr_preserves_highlights() -> Result<()> {
     fs::write(dir.path().join("ramp.raw"), row.repeat(128))?;
     let status = Command::new(std::env::current_exe()?)
         .current_dir(dir.path())
-        .env("CLIPP_HDR_TEST_CHILD", "1")
+        .env("CLIPP_HDR_TEST_CHILD", height.to_string())
         .args(["--ignored", "hdr_preserves_highlights"])
         .status()?;
     assert!(status.success());
@@ -46,8 +53,13 @@ fn hdr_preserves_highlights() -> Result<()> {
         ])
         .output()?;
     assert!(decoded.status.success());
+    assert_eq!(decoded.stdout.len(), 384 * height * 3);
+    if height > 128 {
+        let top = u16::from_le_bytes(decoded.stdout[700..702].try_into()?);
+        assert!(top.abs_diff(64) <= 5, "expected black padding, got {top}");
+    }
     for (i, expected) in [64, 490, 551, 615, 680, 723].into_iter().enumerate() {
-        let x = 2 * (32 + 64 * i);
+        let x = 2 * (height / 2 * 384 + 32 + 64 * i);
         let y = u16::from_le_bytes(decoded.stdout[x..x + 2].try_into()?);
         assert!(y.abs_diff(expected) <= 5, "stripe {i}: {y} vs {expected}");
     }
@@ -69,9 +81,11 @@ fn encode_ramp(tools: &Path) -> Result<()> {
         audio_kbps: 256,
         performance: 0,
         hdr: 1,
+        width: 384,
+        height: std::env::var("CLIPP_HDR_TEST_CHILD")?.parse()?,
     };
     unsafe {
-        api.check((api.source)(graph.as_ptr(), &mut source))?;
+        api.check((api.source)(graph.as_ptr(), -1, &mut source))?;
         api.check((api.next)(source, &mut frame, &mut pts))?;
         assert!(!frame.is_null());
         api.check((api.writer)(

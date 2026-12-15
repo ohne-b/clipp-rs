@@ -3,7 +3,9 @@
 Requires an x64 PC running Windows 11 or Windows 10 22H2 (build 19045) and a local drive with room for your recordings.
 
 Windows 10 support is experimental and starts after Alpha 4. Run `winver` to check your build.
-Windows 10 may show a yellow border around the capture target. If **Specific applications** fails to start, choose **Windows default** to record all audio on the default playback device or **Off** to exclude system audio.
+On Windows 10, select a display for borderless recording and screenshots. This captures everything visible on that display, including notifications. To record only a game or window, select it directly. Windows 10 may show a yellow border in these modes.
+
+If **Specific applications** fails to start, choose **Windows default** to record all audio on the default playback device or **Off** to exclude system audio.
 
 ## Install
 

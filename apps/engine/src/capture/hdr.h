@@ -1,4 +1,4 @@
-/* WGC delivers linear scRGB in packed FP16. swscale's packed-to-planar
+/* Both capture sources deliver linear scRGB in packed FP16. swscale's packed-to-planar
  * conversion clamps values above 1.0 (80 nits). Unpack first, then let
  * FFmpeg's zscale do the gamut conversion and PQ transfer at full range. */
 #include <intrin.h>
@@ -11,7 +11,7 @@ typedef struct {
   AVFrame *linear;
 } Hdr;
 
-static int open_hdr(Hdr *hdr, AVCodecContext *v, int software) {
+static int open_hdr(Hdr *hdr, AVCodecContext *v, const AVFrame *src, int software) {
   int cpu[4];
   __cpuid(cpu, 1);
   if (!(cpu[2] & (1 << 29)) || !(av_get_cpu_flags() & AV_CPU_FLAG_AVX)) {
@@ -24,15 +24,21 @@ static int open_hdr(Hdr *hdr, AVCodecContext *v, int software) {
     return AVERROR(ENOMEM);
   hdr->graph->nb_threads = 4;
   hdr->linear->format = AV_PIX_FMT_GBRPF32LE;
-  hdr->linear->width = v->width;
-  hdr->linear->height = v->height;
+  hdr->linear->width = src->width;
+  hdr->linear->height = src->height;
   TRY(av_frame_get_buffer(hdr->linear, 0));
+  char fit[192] = "";
+  if (src->width != v->width || src->height != v->height)
+    snprintf(fit, sizeof(fit),
+             ",scale=%d:%d:force_original_aspect_ratio=decrease:force_divisible_by=2,"
+             "pad=%d:%d:(ow-iw)/2:(oh-ih)/2",
+             v->width, v->height, v->width, v->height);
   char graph[512];
   snprintf(graph, sizeof(graph),
            "buffer=video_size=%dx%d:pix_fmt=gbrpf32le:time_base=1/%d,"
            "zscale=pin=709:tin=linear:min=gbr:rin=full:p=2020:t=smpte2084:"
-           "m=2020_ncl:r=limited:npl=80,format=yuv420p10le%s,buffersink",
-           v->width, v->height, v->time_base.den,
+           "m=2020_ncl:r=limited:npl=80,format=yuv420p10le%s%s,buffersink",
+           src->width, src->height, v->time_base.den, fit,
            software ? "" : ",format=p010le");
   TRY(avfilter_graph_parse_ptr(hdr->graph, graph, NULL, NULL, NULL));
   TRY(avfilter_graph_config(hdr->graph, NULL));

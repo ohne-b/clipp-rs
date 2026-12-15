@@ -1,5 +1,5 @@
 use super::Selector;
-use anyhow::{Result, bail};
+use anyhow::{Result, bail, ensure};
 use windows::{
     Wdk::System::SystemServices::RtlGetVersion,
     Win32::{
@@ -24,16 +24,24 @@ pub(super) fn select(target: Selector) -> Result<Option<Desktop>> {
         ..Default::default()
     };
     unsafe { RtlGetVersion(&mut version).ok()? };
-    for_build(handle, version.dwBuildNumber, lookup)
+    for_build(handle, version.dwBuildNumber)
 }
 
-fn for_build(
-    handle: usize,
-    build: u32,
-    resolve: impl FnOnce(usize) -> Result<Desktop>,
-) -> Result<Option<Desktop>> {
+// A monitor can move to another output between enumeration and opening the source.
+pub(super) fn check(target: Selector, desktop: Option<Desktop>) -> Result<()> {
+    target.check()?;
+    if let (Selector::Display(handle), Some(expected)) = (target, desktop) {
+        ensure!(
+            lookup(handle)? == expected,
+            "Display layout changed during capture startup"
+        );
+    }
+    Ok(())
+}
+
+fn for_build(handle: usize, build: u32) -> Result<Option<Desktop>> {
     if (19045..22000).contains(&build) {
-        return resolve(handle).map(Some);
+        return lookup(handle).map(Some);
     }
     Ok(None)
 }
@@ -75,5 +83,23 @@ impl Desktop {
             self.output,
             u8::from(cursor)
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_11_never_resolves_a_duplication_output() -> Result<()> {
+        for build in [22000, 22631, 26100, 26300] {
+            assert_eq!(for_build(0, build)?, None);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn disconnected_monitor_never_defaults_to_output_zero() {
+        assert!(for_build(0, 19045).is_err());
     }
 }
