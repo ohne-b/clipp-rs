@@ -160,8 +160,7 @@ export component Player inherits FocusScope {
         height: transport.height + (root.bookmark-width > 0px ? min(252px, 44px + Store.mark-options.length * 36px) : 0px);
         x: (root.width - self.width) / 2; y: root.height - self.height - 20px;
         border-radius: root.bookmark-width > 0px ? 16px : self.height / 2;
-        background: @linear-gradient(180deg, #34343a99, #1a1a1f88);
-        border-width: 1px; border-color: #ffffff16;
+        background: Theme.surface;
     }
     if root.bookmark-width > 0px: Rectangle {
         x: root.fullscreen ? floating.x : stage.x + stage.width;
