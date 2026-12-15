@@ -36,6 +36,7 @@ export component Dashboard inherits Window {
     callback refresh-player;
     changed page => { root.recorder-menu-open = false; Store.selected-ids = []; }
     changed immersive => { root.recorder-menu-open = false; }
+    out property <brush> player-surface: Theme.surface;
     private property <VideoOverlay> fullscreen-overlay;
     out property <VideoOverlay> video-overlay: root.immersive ? root.fullscreen-overlay : {
         x: menu.x, y: menu.y, width: root.recorder-menu-open ? menu.width : 0px,

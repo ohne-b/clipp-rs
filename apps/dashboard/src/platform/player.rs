@@ -62,6 +62,8 @@ impl IMFMediaEngineNotify_Impl for Notify_Impl {
     }
 }
 
+mod edge;
+
 struct Surface(HWND);
 
 #[derive(Clone, Copy, PartialEq)]
@@ -232,6 +234,7 @@ pub struct Player {
     playback: MediaPlayback,
     start_progress: Option<f32>,
     surface: Surface,
+    edge: Option<Surface>,
     bounds: [i32; 4],
     cutout: Option<OverlayCutout>,
     aspect: Option<f64>,
@@ -277,6 +280,7 @@ impl Player {
                 start.is_some_and(|p| p.muted),
             )?,
             start_progress: start.map(|p| p.progress),
+            edge: None,
             surface,
             bounds: [0; 4],
             cutout: None,
@@ -350,7 +354,18 @@ impl Player {
         };
         let region_changed = self.cutout != cutout || (moved && cutout.is_some());
         if region_changed {
-            self.surface.set_cutout(width, height, cutout)?;
+            // A GDI region has binary coverage. Let the compositor blend the
+            // outer pixels and keep the interactive controls in Slint.
+            self.edge = None;
+            let mut opening = cutout;
+            if ui.global::<crate::Store>().get_player_fullscreen()
+                && let Some(panel) = cutout
+                && let Ok(edge) = edge::create(ui, panel, x, y)
+            {
+                self.edge = Some(edge);
+                opening = Some(panel.inset());
+            }
+            self.surface.set_cutout(width, height, opening)?;
             self.cutout = cutout;
         }
         if self.visible && (moved || region_changed) {
