@@ -478,7 +478,8 @@ export component Library inherits Rectangle {
         x: sidebar.width; y: toolbar.height; width: parent.width - self.x; height: parent.height - self.y;
         VerticalLayout {
             width: parent.width; height: parent.height;
-            padding-left: Theme.edge; padding-right: Theme.edge; padding-top: 4px; padding-bottom: 4px;
+            padding-left: Theme.edge; padding-right: Store.clip-groups.length == 0 ? Theme.edge : 0px;
+            padding-top: 4px; padding-bottom: 4px;
             spacing: 8px;
 
             if Store.clip-groups.length == 0: EmptyLibrary {
@@ -489,8 +490,10 @@ export component Library inherits Rectangle {
                 enabled: Store.library-ready;
                 vertical-stretch: 1;
                 content-width: self.visible-width;
+                // Fluent draws its scrollbar over the viewport. Extend the list
+                // to the window edge but keep the cards inside the page margin.
                 for group in Store.clip-groups: grid := Rectangle {
-                    width: parent.width;
+                    x: 0px; width: parent.width - Theme.edge;
                     property <length> gap: 12px;
                     property <int> columns: max(1, floor((self.width + self.gap) / (390px + self.gap)));
                     property <length> column: (self.width - (self.columns - 1) * self.gap) / self.columns;
@@ -509,7 +512,7 @@ export component Library inherits Rectangle {
                 }
             }
             if Store.previous-page || Store.next-page: HorizontalLayout {
-                height: 32px;
+                padding-right: Theme.edge; height: 32px;
                 spacing: 8px;
                 Rectangle { horizontal-stretch: 1; }
                 Text { text: Store.page-label; color: Theme.soft; font-size: 12px; vertical-alignment: center; }
