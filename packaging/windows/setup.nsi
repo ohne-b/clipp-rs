@@ -299,8 +299,8 @@ Function .onInit
     ${EndIf}
     StrCmp $EraseArg "" 0 invalid
     ${IfNot} ${IsNativeAMD64}
-    ${OrIfNot} ${AtLeastWin11}
-        MessageBox MB_OK|MB_ICONSTOP "This version requires x64 Windows 11." /SD IDOK
+    ${OrIfNot} ${AtLeastBuild} 19045
+        MessageBox MB_OK|MB_ICONSTOP "This version requires Windows 10 22H2 (build 19045) or later on x64." /SD IDOK
         Goto invalid
     ${EndIf}
     ${If} $Mode == update

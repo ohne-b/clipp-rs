@@ -1,6 +1,9 @@
 # Installation
 
-Requires Windows 11 x64 and a local drive with room for your recordings.
+Requires an x64 PC running Windows 11 or Windows 10 22H2 (build 19045) and a local drive with room for your recordings.
+
+Windows 10 support is experimental and starts after Alpha 4. Run `winver` to check your build.
+Windows 10 may show a yellow border around the capture target. If **Specific applications** fails to start, choose **Windows default** to record all audio on the default playback device or **Off** to exclude system audio.
 
 ## Install
 

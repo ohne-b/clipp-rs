@@ -1,6 +1,6 @@
 # Releasing clipp-rs for Windows
 
-The download for Windows 11 x64 is one versioned setup EXE containing the dashboard, engine and media tools. The portable ZIP stays in `dist`. A GitHub release also carries two files for update verification.
+The download for Windows x64 is one versioned setup EXE containing the dashboard, engine and media tools. The portable ZIP stays in `dist`. A GitHub release also carries two files for update verification.
 
 ## Before the first release
 

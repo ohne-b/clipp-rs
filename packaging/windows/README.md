@@ -1,6 +1,6 @@
 # clipp-rs
 
-For Windows 11 x64. Keep both executables and the `media` folder together.
+For x64 PCs running Windows 11 or Windows 10 22H2 (experimental). Keep both executables and the `media` folder together.
 
 1. Open **clipp-dashboard.exe**. The recorder appears in the notification area.
 2. In **Settings**, choose a display or window. Select your system audio or microphone. Changes apply immediately.
