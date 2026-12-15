@@ -123,10 +123,7 @@ component Tile inherits Rectangle {
     private property <bool> checked: root.selecting && Store.clip-is-selected(Store.selected-ids, root.card.id);
     function activate() { if root.selecting { Store.toggle-selection(root.card.id); } else if Store.page == 5 { Store.open-game(root.card.game); } else { root.opened(root.card.id, false); } }
     border-radius: Theme.group-radius;
-    border-width: 1px;
-    border-color: root.checked ? Theme.accent : Theme.line;
-    background: root.checked ? Theme.focus-fill : root.focus-visible ? Theme.focus-fill : mouse.has-hover ? Theme.hover : Theme.surface;
-    clip: true;
+    background: root.checked || root.focus-visible ? Theme.focus-fill : mouse.has-hover ? Theme.hover : Theme.surface;
     accessible-role: button;
     accessible-label: card.title + (card.game == "" ? "" : " · " + card.game);
     accessible-action-default => { if root.card.id != "" { root.activate(); } }
@@ -147,9 +144,8 @@ component Tile inherits Rectangle {
             clicked => { root.pointer-focus = true; focus.focus(); root.activate(); }
         }
         VerticalLayout {
-            padding: 1px; spacing: 0px;
+            spacing: 0px;
             Rectangle {
-                border-top-left-radius: Theme.group-radius - 1px; border-top-right-radius: Theme.group-radius - 1px;
                 vertical-stretch: 1;
                 background: #141414;
                 clip: true;
@@ -163,6 +159,14 @@ component Tile inherits Rectangle {
                 if root.previewing: Image {
                     x: 0px; y: 0px; width: parent.width; height: parent.height;
                     source: Store.preview-frame; image-fit: cover; opacity: root.preview-opacity;
+                }
+                // Software clipping is rectangular. Mask only the two thumbnail
+                // corners and leave the rounded footer to the card itself.
+                Rectangle {
+                    x: -Theme.group-radius; y: -Theme.group-radius;
+                    width: parent.width + 2 * Theme.group-radius; height: parent.height + 3 * Theme.group-radius;
+                    border-width: Theme.group-radius; border-radius: 2 * Theme.group-radius;
+                    border-color: Theme.canvas;
                 }
                 if !root.card.has-thumbnail && !root.previewing: Image {
                     width: 28px; height: 28px;
@@ -265,15 +269,9 @@ component Tile inherits Rectangle {
             }
         }
 
-        // Software clipping is rectangular. Cover the thumbnail up to the inside of the rounded outline.
         Rectangle {
-            x: -Theme.group-radius; y: -Theme.group-radius;
-            width: root.width + 2 * Theme.group-radius; height: root.height + 2 * Theme.group-radius;
-            border-width: Theme.group-radius + root.border-width;
-            border-radius: 2 * Theme.group-radius; border-color: Theme.canvas;
-        }
-        Rectangle {
-            border-radius: Theme.group-radius; border-width: 1px; border-color: root.border-color;
+            border-radius: root.border-radius; border-width: 1phx;
+            border-color: root.checked ? Theme.accent : Theme.line;
         }
     }
     focus := FocusScope {
@@ -496,14 +494,16 @@ export component Library inherits Rectangle {
                     property <length> gap: 12px;
                     property <int> columns: max(1, floor((self.width + self.gap) / (390px + self.gap)));
                     property <length> column: (self.width - (self.columns - 1) * self.gap) / self.columns;
-                    property <length> tile-height: self.column * 9 / 16 + 44px;
+                    property <length> tile-height: snap(self.column * 9 / 16 + 44px);
+                    pure function snap(value: length) -> length { return round(value / 1phx) * 1phx; }
                     property <length> header-height: group.heading == "" ? 0px : 26px;
                     height: self.header-height + ceil(group.cards.length / self.columns) * (self.tile-height + self.gap);
                     if group.heading != "": Text { x: 0px; y: 0px; height: 22px; text: group.heading; font-size: 12px; font-weight: 600; color: Theme.soft; vertical-alignment: center; }
                     for card[index] in group.cards: Tile {
-                        x: mod(index, grid.columns) * (grid.column + grid.gap);
-                        y: grid.header-height + floor(index / grid.columns) * (grid.tile-height + grid.gap);
-                        width: grid.column; height: grid.tile-height; card: card;
+                        property <length> left: mod(index, grid.columns) * (grid.column + grid.gap);
+                        x: grid.snap(self.left);
+                        y: grid.snap(grid.header-height + floor(index / grid.columns) * (grid.tile-height + grid.gap));
+                        width: grid.snap(self.left + grid.column) - self.x; height: grid.tile-height; card: card;
                         opened(id, fullscreen) => { root.open-clip(id, fullscreen); }
                     }
                 }
