@@ -12,10 +12,9 @@ component LinkRow inherits Action {
         x: 152px; width: parent.width - self.x - (root.navigates ? 30px : 12px); height: parent.height;
         text: root.value; color: Theme.soft; font-size: 12px; vertical-alignment: center; horizontal-alignment: right; overflow: elide;
     }
-    if root.navigates: Image {
-        x: parent.width - 22px; y: (parent.height - self.height) / 2;
-        width: 12px; height: 12px; colorize: Theme.soft; transform-rotation: -90deg;
-        source: @image-url("../../../../assets/icons/chevron-down.svg");
+    if root.navigates: Text {
+        x: parent.width - 22px; width: 12px; height: parent.height;
+        text: "›"; color: Theme.soft; font-size: 15px; vertical-alignment: center; horizontal-alignment: center;
     }
 }
 
