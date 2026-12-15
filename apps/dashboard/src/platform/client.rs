@@ -17,6 +17,7 @@ pub enum Job {
     Preset(Command),
     SaveShortcuts(Shortcuts),
     Request(Command),
+    TrashSelection(Vec<String>),
     Updater(Command),
     Sources,
     Browse(Browse),
@@ -156,6 +157,20 @@ fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
                         })
                         .map_err(|error| error.to_string()),
                 );
+            }
+            Some(Job::TrashSelection(ids)) => {
+                let mut failed = 0;
+                for id in ids {
+                    if request(&Command::Trash { id }).is_err() {
+                        failed += 1;
+                    }
+                }
+                if failed > 0 {
+                    send(Update::Message(format!(
+                        "Could not move {failed} items to Trash."
+                    )));
+                }
+                revision = None;
             }
             Some(Job::Request(command)) => {
                 if let Err(e) = request(&command) {

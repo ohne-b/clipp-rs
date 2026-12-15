@@ -46,6 +46,7 @@ impl App {
 
     fn clear_player(&mut self, ui: &Dashboard) {
         self.player_timer.stop();
+        ui.global::<crate::Store>().set_playback_rate(1.0);
         if let Some(player) = self.player.take() {
             player.hide(ui);
         }

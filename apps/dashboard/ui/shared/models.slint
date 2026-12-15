@@ -96,7 +96,12 @@ export global Store {
     callback remove-audio-app(int);
     callback add-custom-game;
     callback open-game(string);
+    callback export-card(string);
+    callback trash-card(string);
     callback favorite-clip(string,bool);
+    in-out property <[string]> selected-ids;
+    callback toggle-selection(string);
+    callback trash-selection;
     in property <string> library-path;
     pure callback matching-games([string],string) -> [int];
     pure callback game-art(string,string) -> image;
@@ -118,6 +123,9 @@ export global Store {
     in-out property <bool> player-open;
     in property <bool> player-fullscreen;
     callback toggle-fullscreen;
+    in property <int> fullscreen-pointer;
+    in property <float> playback-rate;
+    callback cycle-speed;
     in property <bool> connected;
     in property <bool> connecting;
     in property <bool> has-screenshot-support;
@@ -128,6 +136,8 @@ export global Store {
     in-out property <[string]> selected-games;
     in property <int> game-filter-limit: 1;
     pure callback game-is-selected([string], string) -> bool;
+    in property <bool> supports-selection;
+    pure callback clip-is-selected([string], string) -> bool;
     callback toggle-game-filter(string);
     in-out property <bool> library-collapsed;
     in property <[ClipGroup]> clip-groups;
@@ -156,6 +166,7 @@ export global Store {
     in-out property <bool> bookmarks-open;
     pure callback playback-time(float) -> string;
     in property <string> time-label: "0:00 / 0:00";
+    in property <[float]> bookmark-seconds;
     in property <[string]> mark-options;
     in-out property <int> mark-index: 0;
 
