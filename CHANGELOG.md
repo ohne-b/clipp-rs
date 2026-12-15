@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [v0.1.0-alpha.5](https://github.com/ohne-b/clipp-rs/releases/tag/v0.1.0-alpha.5) 2026-12-15
+
 - feat: Try clipp-rs on Windows 10 22H2 x64 (build 19045). Windows 10 support is experimental. ([#51](https://github.com/ohne-b/clipp-rs/pull/51))
 - feat: Select a display on Windows 10 for borderless recording and screenshots. This captures everything visible on that display. Selecting a game or window keeps other apps out of the recording, but Windows 10 may show a yellow border. ([#52](https://github.com/ohne-b/clipp-rs/pull/52))
 - fix: Open a clip in fullscreen directly from a library card without a startup flash. Playback controls now appear from the first frame. ([#50](https://github.com/ohne-b/clipp-rs/pull/50))
