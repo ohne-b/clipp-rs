@@ -66,19 +66,22 @@ pub(crate) fn attach(ui: &Dashboard) {
 }
 
 fn recorder(settings: &Settings, capture: &Value) -> String {
-    let mut report = String::from("Engine connected\n");
+    let mut report = String::new();
     let target = match settings.target.as_str() {
         AUTO_GAME => "Automatic game",
         t if t.starts_with("window:") => "Window",
         t if t.starts_with("display:") => "Display",
         _ => "Unknown",
     };
-    let _ = writeln!(
-        report,
-        "Source: {target} | Capturing: {} | Recording: {}",
-        capture["active"] == true,
-        capture["recording"] == true
-    );
+    let active = capture["active"] == true;
+    let state = if capture["recording"] == true {
+        "recording"
+    } else if active {
+        "capturing"
+    } else {
+        "idle"
+    };
+    let _ = writeln!(report, "Capture: {target}, {state}");
     let _ = writeln!(
         report,
         "Default video: {}x{} at {} FPS, {} kbps",
@@ -102,44 +105,34 @@ fn recorder(settings: &Settings, capture: &Value) -> String {
             let _ = writeln!(report, "Effective quality: {height}p at {fps} FPS");
         }
     }
-    let _ = writeln!(report, "Replay enabled: {}", settings.replay_enabled);
-    if let Some(seconds) = capture["effective_replay_seconds"].as_u64() {
-        let _ = writeln!(report, "Replay length: {seconds} s");
-    }
-    if capture["active"] == true {
+    if active {
         if let Some(name @ ("nvenc" | "software" | "amf" | "qsv")) = capture["encoder"].as_str() {
             let _ = writeln!(report, "Active encoder: {name}");
-        }
-        if capture["backend"] == "wgc" {
-            report.push_str("Windows Graphics Capture\n");
         }
         if capture["source_stalled"] == true {
             report.push_str("Source stalled\n");
         }
-        if let Some(seconds) = capture["buffered_seconds"].as_u64() {
-            let _ = writeln!(report, "Buffered: {seconds} s");
-        }
-        if let (Some(frames), Some(dropped)) = (
-            capture["frames"].as_u64(),
-            capture["dropped_frames"].as_u64(),
-        ) {
-            let _ = writeln!(report, "Frames: {frames} | Dropped: {dropped}");
-            if let Some(duplicates) = capture["duplicated_frames"].as_u64().filter(|n| *n > 0) {
-                let _ = writeln!(report, "Duplicated frames: {duplicates}");
-            }
+        let dropped = capture["dropped_frames"].as_u64().unwrap_or_default();
+        let duplicates = capture["duplicated_frames"].as_u64().unwrap_or_default();
+        if dropped > 0 || duplicates > 0 {
+            let _ = writeln!(report, "Dropped: {dropped} | Duplicated: {duplicates}");
         }
     }
-    let _ = writeln!(
-        report,
-        "Default system audio: {} | Microphone: {}",
-        !settings.desktop_audio.is_empty(),
-        !settings.microphone.is_empty()
-    );
-    let _ = writeln!(
-        report,
-        "Replay shortcut assigned: {}",
-        !settings.save_hotkey.is_empty()
-    );
+    if settings.replay_enabled {
+        let length = capture["effective_replay_seconds"]
+            .as_u64()
+            .unwrap_or(settings.replay_seconds.into());
+        if let Some(seconds) = capture["buffered_seconds"].as_u64().filter(|_| active) {
+            let _ = writeln!(report, "Replay: {seconds} of {length} s buffered");
+        } else {
+            let _ = writeln!(report, "Replay: {length} s");
+        }
+        if settings.save_hotkey.is_empty() {
+            report.push_str("Replay shortcut unassigned\n");
+        }
+    } else {
+        report.push_str("Replay off\n");
+    }
     if capture["storage_disconnected"] == true {
         report.push_str("Library drive disconnected\n");
     } else if let Some(bytes) = capture["available_bytes"].as_u64() {
@@ -160,34 +153,32 @@ fn snapshot() -> String {
         return "Engine status unavailable\n".into();
     };
     let mut report = recorder(&status.settings, &status.capture);
-    let _ = writeln!(report, "Installed: {}", status.update.installed);
-    if let Some(options) = status.recording_options {
-        let _ = writeln!(
-            report,
-            "Default mix: system {}% | Mic {}% | Mono mic: {}",
-            options.system_volume, options.mic_volume, options.mono_mic
-        );
+    if let Some(encoding) = status.encoding {
+        let _ = writeln!(report, "Codec: {:?}", encoding.format);
     }
+    let options = status.recording_options.unwrap_or_default();
+    let level = |device: &str, volume: u8| {
+        if device.is_empty() {
+            "off".into()
+        } else {
+            format!("{volume}%")
+        }
+    };
+    let _ = write!(
+        report,
+        "Default audio: system {}, mic {}",
+        level(&status.settings.desktop_audio, options.system_volume),
+        level(&status.settings.microphone, options.mic_volume)
+    );
     if let Some(prefs) = status.preferences {
-        let _ = writeln!(
-            report,
-            "Separate audio tracks: {} | Push to talk: {}",
-            prefs.separate_tracks,
-            prefs.talk_key != 0
-        );
-        if prefs.budget_gib > 0 {
-            let _ = writeln!(report, "Storage budget: {} GiB", prefs.budget_gib);
+        if prefs.separate_tracks {
+            report.push_str(", separate tracks");
+        }
+        if prefs.talk_key != 0 && !status.settings.microphone.is_empty() {
+            report.push_str(", push to talk");
         }
     }
-    if let Some(encoding) = status.encoding {
-        let _ = writeln!(
-            report,
-            "Video: {:?} | Audio: {} kbps | Noise suppression: {}",
-            encoding.format,
-            encoding.audio.kbps(),
-            encoding.suppress_mic_noise
-        );
-    }
+    report.push('\n');
     report
 }
 
@@ -202,6 +193,11 @@ mod tests {
             save_hotkey: "private".into(),
             ..Default::default()
         };
+        let idle = recorder(
+            &settings,
+            &serde_json::json!({"active":false,"dropped_frames":0}),
+        );
+        assert!(!idle.contains("Dropped") && !idle.contains("buffered"));
         let mut capture = serde_json::json!({
             "active": true, "game": "private", "encoder": "private",
             "library_folder": "private", "frames": 25, "dropped_frames": 2
@@ -214,7 +210,7 @@ mod tests {
         capture["effective_quality"] = "720p \u{b7} 120 FPS".into();
         capture["duplicated_frames"] = 3.into();
         let text = recorder(&settings, &capture);
-        assert!(text.contains("720p at 120 FPS") && text.contains("Duplicated frames: 3"));
+        assert!(text.contains("720p at 120 FPS") && text.contains("Duplicated: 3"));
         assert!(!text.contains("private"));
         capture["encoder"] = "nvenc".into();
         assert!(recorder(&settings, &capture).contains("Active encoder: nvenc"));
