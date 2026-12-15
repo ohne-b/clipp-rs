@@ -152,6 +152,7 @@ export global Store {
     in-out property <bool> bookmarks-open;
     pure callback playback-time(float) -> string;
     in property <string> time-label: "0:00 / 0:00";
+    in property <[float]> bookmark-seconds;
     in property <[string]> mark-options;
     in-out property <int> mark-index: 0;
 

@@ -84,7 +84,7 @@ pub(crate) fn render_details(ui: &Dashboard, clip: &Clip) {
     store.set_selected_when(
         local_time(clip.created_ms)
             .as_ref()
-            .map(recorded_at)
+            .map(display_time)
             .unwrap_or_default()
             .into(),
     );
@@ -102,6 +102,12 @@ pub(crate) fn render_details(ui: &Dashboard, clip: &Clip) {
             .into()
         })
         .collect();
+    store.set_bookmark_seconds(ModelRc::new(VecModel::from(
+        clip.bookmarks_ms
+            .iter()
+            .map(|ms| *ms as f32 / 1000.)
+            .collect::<Vec<_>>(),
+    )));
     ui.set_mark_options(ModelRc::new(VecModel::from(marks)));
     ui.set_mark_index(-1);
     ui.set_clip_duration(clip.duration_ms as f32 / 1000.0);
@@ -145,6 +151,19 @@ pub(crate) fn file_size(bytes: u64) -> String {
         1_000_000_000..1_000_000_000_000 => format!("{:.1} GB", bytes as f64 / 1e9),
         _ => format!("{:.1} TB", bytes as f64 / 1e12),
     }
+}
+
+fn display_time(time: &SYSTEMTIME) -> String {
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let Some(month) = MONTHS.get(usize::from(time.wMonth.wrapping_sub(1))) else {
+        return recorded_at(time);
+    };
+    format!(
+        "{} {month} {}  ·  {:02}:{:02}:{:02}",
+        time.wDay, time.wYear, time.wHour, time.wMinute, time.wSecond
+    )
 }
 
 fn recorded_at(time: &SYSTEMTIME) -> String {
@@ -196,6 +215,7 @@ mod tests {
             wSecond: 7,
             ..Default::default()
         };
+        assert_eq!(display_time(&time), "4 Dec 2026  ·  18:03:07");
         assert_eq!(recorded_at(&time), "2026-12-04 18:03:07");
     }
 

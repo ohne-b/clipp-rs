@@ -593,9 +593,19 @@ impl App {
                     }
                 }
                 Update::Favorite(id, result) => {
-                    if let Some((count, _)) = self.pending_favorites.get_mut(&id) {
+                    if let Some((count, enabled)) = self.pending_favorites.get_mut(&id) {
                         *count -= 1;
                         if *count == 0 {
+                            if result.is_ok()
+                                && let Some(clip) =
+                                    self.selected.as_mut().filter(|clip| clip.id == id)
+                            {
+                                clip.favorite = *enabled;
+                                let store = ui.global::<crate::Store>();
+                                let mut card = store.get_selected_clip();
+                                card.favorite = clip.favorite;
+                                store.set_selected_clip(card);
+                            }
                             self.pending_favorites.remove(&id);
                         }
                     }

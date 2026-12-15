@@ -7,7 +7,6 @@ import { SeekBar } from "seek-bar.slint";
 export struct VideoOverlay { x: length, y: length, width: length, height: length, radius: length }
 
 export component Player inherits FocusScope {
-    in property <length> inset;
     in property <length> video-top;
     in property <length> video-width;
     in property <length> video-height;
@@ -55,6 +54,10 @@ export component Player inherits FocusScope {
     init => { root.focus(); root.wake-controls(); }
     capture-key-pressed(event) => { root.wake-controls(); return reject; }
     key-pressed(event) => {
+        if Store.playback-ready && (event.text == Key.LeftArrow || event.text == Key.RightArrow) {
+            scrub.skip(event.text == Key.LeftArrow ? -5 : 5);
+            return accept;
+        }
         if event.text == Key.Space && Store.playback-ready {
             if !event.repeat { root.play-toggle(); }
             return accept;
@@ -63,41 +66,39 @@ export component Player inherits FocusScope {
     }
 
     if !Store.player-fullscreen: HorizontalLayout {
-        x: root.inset; y: (root.video-top - self.height) / 2; width: root.width - 2 * root.inset; height: 36px;
-        spacing: 10px;
-        Rectangle {
-            width: 36px; height: 36px; border-radius: Theme.group-radius;
-            background: Theme.field;
-            if Store.selected-clip.game != "": Image {
-                width: 24px; height: 24px; image-fit: contain;
-                source: Store.selected-clip.game-icon.width > 0 ? Store.selected-clip.game-icon : Store.fallback-game-icon;
-                accessible-role: image; accessible-label: Store.selected-clip.game;
-                Tooltip { text: @markdown("\{Store.selected-clip.game}"); }
-            }
-            if Store.selected-clip.game == "": Image {
-                width: 20px; height: 20px; colorize: Theme.soft;
-                source: Store.selected-screenshot ? @image-url("../../../../assets/icons/photo-video.svg") : @image-url("../../../../assets/icons/movie.svg");
-            }
+        x: Theme.edge; y: (root.video-top - self.height) / 2; width: root.width - 2 * self.x; height: 32px;
+        spacing: 12px;
+        if Store.selected-clip.game != "": Image {
+            width: 24px; height: 24px; y: 4px; image-fit: contain;
+            source: Store.selected-clip.game-icon.width > 0 ? Store.selected-clip.game-icon : Store.fallback-game-icon;
+            accessible-role: image; accessible-label: Store.selected-clip.game;
+            Tooltip { text: @markdown("\{Store.selected-clip.game}"); }
         }
-        VerticalLayout {
-            min-width: 0px; horizontal-stretch: 1; spacing: 2px; alignment: center;
-            Text {
-                text: Store.selected-clip.title; font-size: 15px; font-weight: 650; color: Theme.ink;
-                overflow: elide;
-            }
-            Text {
-                property <string> dimensions: Store.selected-screenshot && root.image-width > 0px
-                    ? "\{Store.selected-image.width} × \{Store.selected-image.height}" : "";
-                text: root.metadata(root.metadata(Store.selected-when, self.dimensions), Store.selected-clip.file-size);
-                color: Theme.soft; font-size: 12px; overflow: elide;
-            }
+        Text {
+            text: Store.selected-clip.title; font-size: 15px; font-weight: 650; color: Theme.ink;
+            overflow: elide; min-width: 0px; max-width: parent.width * 0.35;
+            horizontal-stretch: 0; vertical-alignment: center;
+        }
+        Rectangle { width: 1phx; height: 14px; y: 9px; background: Theme.track; }
+        Text {
+            property <string> dimensions: Store.selected-screenshot && root.image-width > 0px
+                ? "\{Store.selected-image.width} × \{Store.selected-image.height}" : "";
+            text: root.metadata(root.metadata(Store.selected-when, self.dimensions), Store.selected-clip.file-size);
+            color: Theme.soft; font-size: 12px; overflow: elide;
+            vertical-alignment: center; horizontal-stretch: 1;
         }
         if Store.selected-screenshot && root.image-width > 0px: Action {
             label: root.actual-size ? "Fit to window" : "Actual size";
             clicked => { root.actual-size = !root.actual-size; }
         }
         if !Store.selected-trashed: Action {
-            label: "Export"; primary: true; inset: 14px; icon-size: 16px; symbol: @image-url("../../../../assets/icons/file-export.svg");
+            label: Store.selected-clip.favorite ? "Remove from favorites" : "Add to favorites";
+            symbol: Store.selected-clip.favorite ? @image-url("../../../../assets/icons/star-filled.svg") : @image-url("../../../../assets/icons/star.svg");
+            icon-only: true; quiet: true; icon-ink: Store.selected-clip.favorite ? Theme.accent : Theme.soft;
+            enabled: Store.connected; clicked => { Store.favorite-clip(Store.selected-clip.id, !Store.selected-clip.favorite); }
+        }
+        if !Store.selected-trashed: Action {
+            label: "Export"; inset: 12px; icon-size: 16px; symbol: @image-url("../../../../assets/icons/file-export.svg");
             enabled: Store.connected; clicked => { root.export-file(); }
         }
         if !Store.selected-trashed: Action {
@@ -116,7 +117,7 @@ export component Player inherits FocusScope {
     }
 
     stage := Rectangle {
-        x: root.inset; y: root.video-top; width: root.video-width; height: root.video-height;
+        x: 0px; y: root.video-top; width: root.video-width; height: root.video-height;
         background: #0c0c0d;
         if Store.playback-ready: TouchArea {
             mouse-cursor: root.fullscreen && !floating.visible ? none : pointer;
@@ -198,26 +199,26 @@ export component Player inherits FocusScope {
         visible: !Store.selected-screenshot && (!root.fullscreen || floating.visible);
         x: root.fullscreen ? floating.x : stage.x;
         y: root.fullscreen ? floating.y + floating.height - self.height : stage.y + stage.height;
-        width: root.fullscreen ? floating.width : root.width - 2 * root.inset;
-        height: root.fullscreen ? 48px : 68px;
+        width: root.fullscreen ? floating.width : root.width;
+        height: root.fullscreen ? 48px : 56px;
         if !root.fullscreen: Rectangle {
             background: Theme.surface;
-            border-bottom-left-radius: Theme.group-radius; border-bottom-right-radius: Theme.group-radius;
         }
         scrub := SeekBar {
-            x: root.fullscreen ? clock.x + clock.width + 6px : 10px;
-            y: root.fullscreen ? (parent.height - self.height) / 2 : 0px;
-            width: root.fullscreen ? tools.x - self.x - 6px : parent.width - 2 * self.x;
+            x: clock.x + clock.width + 6px;
+            y: (parent.height - self.height) / 2;
+            width: tools.x - self.x - 6px;
             height: 24px;
+            marks: Store.bookmark-seconds;
             duration: Store.clip-duration; position: Store.play-position; enabled: Store.playback-ready;
             seek(ratio) => { root.seek(ratio); }
         }
         playback := HorizontalLayout {
-            x: root.fullscreen ? 8px : (parent.width - self.width) / 2;
-            y: root.fullscreen ? 8px : 24px; height: 32px;
+            x: root.fullscreen ? 8px : 12px;
+            y: (parent.height - self.height) / 2; height: 32px;
             width: root.fullscreen ? 32px : 116px; spacing: 10px;
             if !root.fullscreen: Action {
-                label: "Back 5 seconds"; icon-only: true; quiet: true; icon-size: 20px;
+                label: "Back 5 seconds"; hint: "Back 5 seconds (←)"; icon-only: true; quiet: true; icon-size: 20px;
                 symbol: @image-url("../../../../assets/icons/skip-back.svg");
                 enabled: Store.playback-ready; clicked => { scrub.skip(-5); }
             }
@@ -228,17 +229,17 @@ export component Player inherits FocusScope {
                 enabled: Store.playback-ready; clicked => { root.play-toggle(); }
             }
             if !root.fullscreen: Action {
-                label: "Forward 5 seconds"; icon-only: true; quiet: true; icon-size: 20px;
+                label: "Forward 5 seconds"; hint: "Forward 5 seconds (→)"; icon-only: true; quiet: true; icon-size: 20px;
                 symbol: @image-url("../../../../assets/icons/skip-forward.svg");
                 enabled: Store.playback-ready; clicked => { scrub.skip(5); }
             }
         }
         clock := Text {
-            x: root.fullscreen ? playback.x + playback.width + 12px : 16px;
+            x: playback.x + playback.width + 12px;
             y: playback.y; height: playback.height; width: Store.clip-duration >= 3600 ? 116px : 76px;
-            text: scrub.scrubbing ? Store.playback-time(scrub.display-position * Store.clip-duration) + " / " + Store.playback-time(Store.clip-duration) : Store.time-label;
+            text: scrub.previewing ? Store.playback-time(scrub.pointer-position * Store.clip-duration) + " / " + Store.playback-time(Store.clip-duration) : Store.time-label;
             accessible-role: text; accessible-label: "Playback time " + self.text;
-            color: Theme.ink; font-size: 12px; font-weight: 550; vertical-alignment: center;
+            color: scrub.previewing ? Theme.accent : Theme.ink; font-size: 12px; font-weight: 550; vertical-alignment: center;
         }
         tools := HorizontalLayout {
             x: parent.width - self.width - (root.fullscreen ? 8px : 12px);
@@ -252,7 +253,7 @@ export component Player inherits FocusScope {
             }
             speed := Action {
                 visible: Store.playback-rate > 0; label: "Playback speed"; display-text: "\{Store.playback-rate}×";
-                hint: "Change playback speed"; quiet: root.fullscreen; width: 52px; inset: 4px;
+                hint: "Change playback speed"; quiet: true; width: 52px; inset: 4px;
                 enabled: Store.playback-ready; clicked => { Store.cycle-speed(); }
             }
             mute := Action {
