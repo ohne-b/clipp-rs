@@ -1,4 +1,5 @@
 mod audio;
+mod desktop;
 mod encoding;
 pub(crate) mod games;
 mod offers;

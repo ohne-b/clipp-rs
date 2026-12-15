@@ -64,7 +64,29 @@ impl WorkerConfig {
         self.target.check()
     }
 
-    pub fn graph(&self) -> String {
+    pub fn graph(&self, desktop: Option<super::desktop::Desktop>) -> String {
+        if let Some(display) = desktop {
+            let source = display.source(self.capture_cursor, self.fps * 2);
+            let rotation = display.rotation;
+            if self.encoding.format.hdr() {
+                return format!(
+                    "{source}:output_fmt=rgbaf16,hwdownload,format=rgbaf16le{rotation}"
+                );
+            }
+            if rotation.is_empty() && matches!(self.device.as_str(), "nvenc" | "amf") {
+                // The video processor resizes the selected texture while converting to NV12.
+                return source;
+            }
+            let (w, h) = (self.width, self.height);
+            let output = software_layout(self.encoding.format, &self.device);
+            return format!(
+                "{source},hwdownload,format=bgra{rotation},scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2:threads=4:in_range=pc:out_range=tv:out_color_matrix=bt709,format={output},pad={w}:{h}:(ow-iw)/2:(oh-ih)/2"
+            );
+        }
+        self.wgc_graph()
+    }
+
+    fn wgc_graph(&self) -> String {
         // A hard WGC interval at the output rate can miss the next display refresh.
         format!(
             "gfxcapture={}:capture_cursor={}:max_framerate={}:width={}:height={}:resize_mode=scale_aspect:premultiplied=1{}",
@@ -96,7 +118,6 @@ pub(super) fn encoder(format: VideoFormat, device: &str) -> Result<String> {
 /// The ordinary GPU path leaves textures on the adapter. Software encoders
 /// and cross-device fallbacks need a host frame with the right plane layout.
 fn conversion(format: VideoFormat, device: &str) -> String {
-    let planar = device == "software" && format != VideoFormat::H264;
     if format.hdr() {
         // Preserve scRGB until the selected frame reaches the HDR converter.
         return ":output_fmt=rgbaf16,hwdownload,format=rgbaf16le".into();
@@ -104,15 +125,59 @@ fn conversion(format: VideoFormat, device: &str) -> String {
     if matches!(device, "nvenc" | "amf") {
         return String::new();
     }
-    let output = if planar { "yuv420p" } else { "nv12" };
+    let output = software_layout(format, device);
     format!(
         ",hwdownload,format=bgra,scale=threads=4:in_range=pc:out_range=tv:out_color_matrix=bt709,format={output}"
     )
 }
 
+fn software_layout(format: VideoFormat, device: &str) -> &'static str {
+    if device == "software" && format != VideoFormat::H264 {
+        "yuv420p"
+    } else {
+        "nv12"
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn display_sources_preserve_cursor_rate_and_encoder_layout() {
+        let desktop = super::super::desktop::Desktop {
+            adapter: 1,
+            output: 2,
+            rotation: "",
+        };
+        let mut config = WorkerConfig::new(&Settings::default(), Selector::Display(42), "nvenc", 0);
+        config.width = 1280;
+        config.height = 720;
+        config.fps = 60;
+        config.capture_cursor = false;
+        assert_eq!(
+            config.graph(None),
+            "gfxcapture=hmonitor=42:capture_cursor=false:max_framerate=120:width=1280:height=720:resize_mode=scale_aspect:premultiplied=1"
+        );
+        assert_eq!(
+            config.graph(Some(desktop)),
+            "ddagrab=output_idx=2:draw_mouse=0:framerate=120"
+        );
+        config.capture_cursor = true;
+        config.device = "nvenc-nv12".into();
+        let fallback = config.graph(Some(desktop));
+        assert!(fallback.contains("draw_mouse=1"));
+        assert!(fallback.contains("scale=1280:720:force_original_aspect_ratio=decrease"));
+        assert!(fallback.contains("format=nv12,pad=1280:720"));
+        config.encoding.format = VideoFormat::HevcHdr;
+        for display in [None, Some(desktop)] {
+            assert!(
+                config
+                    .graph(display)
+                    .ends_with(":output_fmt=rgbaf16,hwdownload,format=rgbaf16le")
+            );
+        }
+    }
 
     #[test]
     fn device_fallback_never_switches_codec_or_drops_hdr() -> Result<()> {

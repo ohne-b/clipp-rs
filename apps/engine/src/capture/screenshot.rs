@@ -21,18 +21,34 @@ pub(crate) fn take(ffmpeg: &Path, selector: Selector, path: &Path) -> Result<(),
     selector.check().map_err(|e| e.to_string())?;
     // Recovery may publish a .part file even if the engine dies before indexing it.
     let pending = path.with_extension("capture");
-    let output = if matches!(selector, Selector::Window(_)) {
+    let desktop = super::desktop::select(selector).map_err(|e| e.to_string())?;
+    let output = if desktop.is_some() || matches!(selector, Selector::Window(_)) {
         &pending
     } else {
         path
     };
-    // Let Windows Graphics Capture choose the native size. Preserve the RGB frame through PNG.
-    let graph = format!(
-        "gfxcapture={selector}:capture_cursor=0:display_border=0:premultiplied=1,hwdownload,format=bgra,format=rgb24"
-    );
+    let mut command = media_command(ffmpeg);
+    let graph = match desktop {
+        Some(display) => {
+            command.args([
+                "-init_hw_device",
+                &format!("d3d11va=gpu:{}", display.adapter),
+                "-filter_hw_device",
+                "gpu",
+            ]);
+            format!(
+                "{},hwdownload,format=bgra{},format=rgb24",
+                display.source(false, 30),
+                display.rotation
+            )
+        }
+        None => format!(
+            "gfxcapture={selector}:capture_cursor=0:display_border=0:premultiplied=1,hwdownload,format=bgra,format=rgb24"
+        ),
+    };
     // A static source can wait for another frame during teardown. Stop at the atomic PNG rename.
     let result = invoke_until(
-        media_command(ffmpeg)
+        command
             .args(["-nostdin", "-v", "error", "-n", "-abort_on", "empty_output"])
             .args(["-filter_complex", &graph, "-frames:v", "1", "-threads", "2"])
             .args([
@@ -46,13 +62,13 @@ pub(crate) fn take(ffmpeg: &Path, selector: Selector, path: &Path) -> Result<(),
                 "1",
             ])
             .arg(output),
-        "Windows Graphics Capture",
+        "Screenshot capture",
         Duration::from_secs(5),
         || output.is_file(),
     );
     if output.is_file() {
         if output == pending {
-            if let Err(stale) = selector.check() {
+            if let Err(stale) = super::desktop::check(selector, desktop) {
                 fs::remove_file(output).map_err(|e| e.to_string())?;
                 return Err(stale.to_string());
             }

@@ -64,7 +64,9 @@ This keeps the strict `status.settings` schema readable by older dashboards.
 ## Capture and replay
 
 A worker invocation of `clipp-engine.exe` captures the selected display or window
-through Windows Graphics Capture. It keeps up to five incoming D3D11 surfaces
+through Windows Graphics Capture, except for explicit Windows 10 display targets.
+Those use DXGI Desktop Duplication. Game and window targets never switch to
+desktop capture. The worker keeps up to five incoming D3D11 surfaces
 and selects by presentation time for each output frame. A still window repeats
 its last frame so the recording keeps time.
 
