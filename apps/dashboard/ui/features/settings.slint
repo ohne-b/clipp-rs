@@ -244,11 +244,13 @@ export component Settings inherits Rectangle {
             }
             if root.about: VerticalLayout {
                 spacing: 0px;
-                if !Store.diagnostics-open: Action {
-                    label: Store.diagnostics-busy ? "Reading diagnostics..." : "View diagnostic information";
-                    enabled: !Store.diagnostics-busy;
-                    quiet: true;
-                    clicked => { Store.view-diagnostics(); }
+                if !Store.diagnostics-open: HorizontalLayout {
+                    alignment: start;
+                    Action {
+                        label: Store.diagnostics-busy ? "Reading diagnostics..." : "View diagnostic information";
+                        enabled: !Store.diagnostics-busy;
+                        clicked => { Store.view-diagnostics(); }
+                    }
                 }
                 if Store.diagnostics-open: VerticalLayout {
                     spacing: 10px;
