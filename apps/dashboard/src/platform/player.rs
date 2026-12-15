@@ -85,8 +85,9 @@ impl Surface {
             Owned::new(CreateRoundRectRgn(
                 r.left,
                 r.top,
-                r.right,
-                r.bottom,
+                // CreateRoundRectRgn trims a pixel from the right and bottom.
+                r.right + 1,
+                r.bottom + 1,
                 cutout.diameter,
                 cutout.diameter,
             ))
