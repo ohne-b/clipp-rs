@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- feat: Watch clips at 0.25× to 2× speed, skip five seconds with the arrow keys, and find bookmarks on the timeline. Playback speed leaves the saved file unchanged. ([#47](https://github.com/ohne-b/clipp-rs/pull/47))
+- feat: Select multiple clips or screenshots to move them to Trash together. Use the three-dot menu on a card to export or delete a single item. ([#47](https://github.com/ohne-b/clipp-rs/pull/47))
+- fix: Moving the mouse brings back the fullscreen controls. The library scrollbar now stays clear of clip cards, even in narrow windows. ([#47](https://github.com/ohne-b/clipp-rs/pull/47))
+- feat: Preview and copy a diagnostic report under **Settings > About**. The report stays local and is never uploaded automatically. ([#46](https://github.com/ohne-b/clipp-rs/pull/46))
+- fix: The recorder menu stays open while you adjust quick settings. ([#45](https://github.com/ohne-b/clipp-rs/pull/45))
+- fix: Discord keeps the game name and elapsed time when you switch away from a game with Alt+Tab. ([#44](https://github.com/ohne-b/clipp-rs/pull/44))
+
 ## [v0.1.0-alpha.3](https://github.com/ohne-b/clipp-rs/releases/tag/v0.1.0-alpha.3) 2026-12-13
 
 - update: **Upgrading from Alpha 1 or Alpha 2?** Quit clipp-rs from the system tray and run the setup EXE below once. Older versions require separate signature files. Starting with Alpha 3, the updater verifies the installer using the signature in `latest.json`. ([#42](https://github.com/ohne-b/clipp-rs/pull/42))
