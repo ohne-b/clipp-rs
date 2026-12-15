@@ -6,10 +6,16 @@ import { Store } from "../shared/models.slint";
 
 component LinkRow inherits Action {
     in property <string> value;
+    in property <bool> navigates: true;
     quiet: true; align-left: true; horizontal-stretch: 1; height: 38px; icon-size: 15px;
     Text {
-        x: 152px; width: parent.width - self.x - 12px; height: parent.height;
+        x: 152px; width: parent.width - self.x - (root.navigates ? 30px : 12px); height: parent.height;
         text: root.value; color: Theme.soft; font-size: 12px; vertical-alignment: center; horizontal-alignment: right; overflow: elide;
+    }
+    if root.navigates: Image {
+        x: parent.width - 22px; y: (parent.height - self.height) / 2;
+        width: 12px; height: 12px; colorize: Theme.soft; transform-rotation: -90deg;
+        source: @image-url("../../../../assets/icons/chevron-down.svg");
     }
 }
 
@@ -77,13 +83,13 @@ export component RecorderMenu inherits Rectangle {
             }
             if root.recording || Store.preset-mic-label != "": Text { width: 162px; text: Store.preset-mic-label != "" ? Store.preset-mic-label : Store.mic-options[Store.active-microphone]; color: Theme.soft; font-size: 12px; overflow: elide; vertical-alignment: center; horizontal-alignment: right; }
         }
-        LinkRow { label: "System audio"; value: Store.preset-system-label != "" ? Store.preset-system-label : Store.active-system-audio; symbol: @image-url("../../../../assets/icons/volume.svg"); clicked => { root.settings(); } }
+        LinkRow { label: "System audio"; value: Store.preset-system-label != "" ? Store.preset-system-label : Store.active-system-audio; symbol: @image-url("../../../../assets/icons/volume.svg"); clicked => { root.audio(); } }
         Rectangle { height: 1px; background: Theme.line; }
         if Store.has-screenshot-support: LinkRow {
-            label: "Take screenshot";
+            label: "Take screenshot"; navigates: false;
             value: Store.saved-shortcuts.screenshot != "" ? Store.saved-shortcuts.screenshot : "Unassigned";
             symbol: @image-url("../../../../assets/icons/photo-video.svg"); clicked => { root.screenshot(); }
         }
-        LinkRow { label: "Recorder settings"; symbol: @image-url("../../../../assets/icons/settings.svg"); value: "›"; clicked => { root.settings(); } }
+        LinkRow { label: "Recorder settings"; symbol: @image-url("../../../../assets/icons/settings.svg"); clicked => { root.settings(); } }
     }
 }
