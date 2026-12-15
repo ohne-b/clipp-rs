@@ -70,7 +70,7 @@ pub(crate) fn render_page(ui: &Dashboard, page: &Page, view: i32) {
     ui.set_page_label(format!("Page {}", page.number + 1).into());
 }
 
-pub(crate) fn render_details(ui: &Dashboard, clip: &Clip) {
+pub(crate) fn render_details(ui: &Dashboard, clip: &Clip, opening_frame: Option<Image>) {
     let store = ui.global::<crate::Store>();
     let screenshot = clip.kind == "screenshot";
     let image = if screenshot {
@@ -80,7 +80,12 @@ pub(crate) fn render_details(ui: &Dashboard, clip: &Clip) {
     };
     store.set_selected_screenshot(screenshot);
     store.set_selected_image(image.unwrap_or_default());
-    store.set_selected_clip(card(clip));
+    let mut selected = card(clip);
+    if let Some(frame) = opening_frame {
+        selected.thumbnail = frame;
+        selected.has_thumbnail = true;
+    }
+    store.set_selected_clip(selected);
     store.set_selected_when(
         local_time(clip.created_ms)
             .as_ref()

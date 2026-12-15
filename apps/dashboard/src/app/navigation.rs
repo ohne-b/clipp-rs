@@ -76,8 +76,13 @@ impl History {
     }
 }
 
+struct FullscreenStart {
+    position: PreviewPosition,
+    frame: Option<slint::Image>,
+}
+
 pub(super) struct DetailRequest {
-    fullscreen: Option<PreviewPosition>,
+    fullscreen: Option<FullscreenStart>,
     id: String,
     token: u64,
     browse: Browse,
@@ -177,13 +182,21 @@ impl App {
 
     pub(super) fn open_card(&mut self, ui: &Dashboard, id: &str, fullscreen: bool) {
         let store = ui.global::<Store>();
-        let start = fullscreen.then(|| PreviewPosition {
-            progress: if store.get_preview_id() == id {
-                store.get_preview_progress()
-            } else {
-                0.
-            },
-            muted: store.get_preview_id() != id || store.get_preview_muted(),
+        let start = fullscreen.then(|| {
+            let active = store.get_preview_id() == id;
+            FullscreenStart {
+                position: PreviewPosition {
+                    progress: if active {
+                        store.get_preview_progress()
+                    } else {
+                        0.
+                    },
+                    muted: !active || store.get_preview_muted(),
+                },
+                frame: active
+                    .then(|| store.get_preview_frame())
+                    .filter(|image| image.size().width > 0),
+            }
         });
         self.begin_navigation(ui);
         self.request_clip(ui, id, self.browse.clone(), None, start);
@@ -195,7 +208,7 @@ impl App {
         id: &str,
         browse: Browse,
         history_index: Option<usize>,
-        fullscreen: Option<PreviewPosition>,
+        fullscreen: Option<FullscreenStart>,
     ) {
         if ui.get_connected() {
             self.next_detail = self.next_detail.wrapping_add(1);
@@ -273,7 +286,7 @@ impl App {
         clip: Clip,
         mut browse: Browse,
         history_index: Option<usize>,
-        fullscreen: Option<PreviewPosition>,
+        fullscreen: Option<FullscreenStart>,
     ) {
         let page = if clip.trashed {
             TRASH
@@ -297,7 +310,8 @@ impl App {
         }
         crate::platform::frame::leave_player_fullscreen(ui);
         self.show_browse(ui);
-        library::render_details(ui, &clip);
+        let position = fullscreen.as_ref().map(|start| start.position);
+        library::render_details(ui, &clip, fullscreen.and_then(|start| start.frame));
         self.commit_route(
             ui,
             Route::Clip {
@@ -307,8 +321,8 @@ impl App {
             history_index,
         );
         self.selected = Some(clip);
-        self.start_player(ui, fullscreen);
-        if fullscreen.is_some() && self.player.is_some() {
+        self.start_player(ui, position);
+        if position.is_some() && self.player.is_some() {
             ui.global::<Store>().invoke_toggle_fullscreen();
         }
     }

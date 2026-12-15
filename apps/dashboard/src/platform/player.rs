@@ -415,8 +415,12 @@ impl Player {
             if width > 0 && height > 0 {
                 self.aspect = Some(f64::from(width) / f64::from(height));
             }
-            if let Some(progress) = self.start_progress.take() {
+            if let Some(progress) = self.start_progress.take().filter(|p| *p > 0.) {
                 self.seek(progress)?;
+            }
+            // Keep the preview frame visible until the initial seek has settled.
+            if unsafe { self.playback.engine.IsSeeking().as_bool() } {
+                return Ok(());
             }
             self.resize(ui)?;
             self.visible = true;

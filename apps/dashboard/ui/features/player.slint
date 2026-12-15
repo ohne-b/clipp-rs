@@ -22,7 +22,7 @@ export component Player inherits FocusScope {
     callback overlay-changed(VideoOverlay);
     private property <bool> fullscreen: Store.player-fullscreen;
     private property <bool> awake: true;
-    private property <bool> pin-controls: !Store.playing || Store.bookmarks-open || transport.has-hover
+    private property <bool> pin-controls: !Store.playback-ready || !Store.playing || Store.bookmarks-open || transport.has-hover
         || scrub.scrubbing || scrub.focus-visible || play.focus-visible || mute.focus-visible
         || speed.focus-visible || bookmarks-button.focus-visible || expand.focus-visible;
     private property <VideoOverlay> overlay: {
@@ -51,7 +51,12 @@ export component Player inherits FocusScope {
         return first == "" ? second : second == "" ? first : first + "  ·  " + second;
     }
 
-    init => { root.focus(); root.wake-controls(); }
+    init => {
+        root.focus();
+        root.wake-controls();
+        // Direct card entry can start fullscreen before the first change notification.
+        root.overlay-changed(root.overlay);
+    }
     capture-key-pressed(event) => { root.wake-controls(); return reject; }
     key-pressed(event) => {
         if Store.playback-ready && (event.text == Key.LeftArrow || event.text == Key.RightArrow) {
@@ -126,9 +131,10 @@ export component Player inherits FocusScope {
         }
         if !Store.selected-screenshot && Store.selected-clip.has-thumbnail && Store.playback-error == "" && !Store.playback-ready: Image {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
-            source: Store.selected-clip.thumbnail; image-fit: contain; opacity: 0.4;
+            source: Store.selected-clip.thumbnail; image-fit: contain; opacity: root.fullscreen ? 1 : 0.4;
         }
-        if !Store.selected-screenshot && !Store.playback-ready: VerticalLayout {
+        if !Store.selected-screenshot && !Store.playback-ready
+            && (!root.fullscreen || !Store.selected-clip.has-thumbnail || Store.playback-error != ""): VerticalLayout {
             width: min(parent.width - 48px, 480px); alignment: center; spacing: 10px;
             Text {
                 text: Store.playback-error == "" ? "Opening video…" : "Playback unavailable";
