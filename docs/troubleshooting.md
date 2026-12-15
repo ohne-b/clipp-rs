@@ -14,3 +14,15 @@
 For a recording problem, include the Windows build, GPU, encoder, capture mode
 and steps to reproduce it. Remove private window titles, paths and footage from
 anything you share.
+
+## Optional diagnostics
+
+Open **Settings > About > View diagnostic information** while the problem is
+happening. The dashboard reads Windows, hardware, displays and recorder status
+once. Close and reopen the report for a fresh snapshot.
+
+Review the text before using **Copy to clipboard**. The app never saves or
+uploads the report. Leaving About clears the preview. Anything you copied
+stays on your clipboard until you replace it.
+
+![Example diagnostic preview with sample data](images/diagnostics.png)

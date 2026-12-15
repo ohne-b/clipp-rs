@@ -242,6 +242,36 @@ export component Settings inherits Rectangle {
                 SettingRow { label: "Artwork and typeface"; control-width: credits.preferred-width; credits := Action { label: "Credits"; quiet: true; clicked => { root.show-about(); } } }
                 SettingRow { label: "Built with Slint"; last: true; control-width: notices.preferred-width; notices := Action { label: "Third-party notices"; quiet: true; clicked => { root.open-notices(); } } }
             }
+            if root.about: VerticalLayout {
+                spacing: 0px;
+                if !Store.diagnostics-open: HorizontalLayout {
+                    alignment: start;
+                    Action {
+                        label: Store.diagnostics-busy ? "Reading diagnostics..." : "View diagnostic information";
+                        enabled: !Store.diagnostics-busy;
+                        clicked => { Store.view-diagnostics(); }
+                    }
+                }
+                if Store.diagnostics-open: VerticalLayout {
+                    spacing: 10px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Action {
+                            label: "Copy to clipboard"; enabled: Store.diagnostic-text != "";
+                            clicked => { Store.copy-diagnostics(); }
+                        }
+                        Text {
+                            text: Store.diagnostic-feedback; color: Theme.soft; font-size: 13px;
+                            horizontal-stretch: 1; vertical-alignment: center; wrap: word-wrap;
+                        }
+                        Action { label: "Close"; quiet: true; clicked => { Store.close-diagnostics(); } }
+                    }
+                    Text {
+                        text: Store.diagnostics-busy ? "Reading diagnostics..." : Store.diagnostic-text;
+                        color: Theme.ink; font-size: 13px; wrap: word-wrap;
+                    }
+                }
+            }
             if root.updates: GroupLabel { text: "UPDATES"; }
             if root.updates: SettingsGroup {
                 SettingRow {
