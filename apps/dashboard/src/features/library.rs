@@ -71,10 +71,6 @@ pub(crate) fn render_page(ui: &Dashboard, page: &Page, view: i32) {
 }
 
 pub(crate) fn render_details(ui: &Dashboard, clip: &Clip) {
-    let mut preview = card(clip);
-    if matches!(clip.kind.as_str(), "clip" | "replay") && clip.title == "Replay clip" {
-        preview.title = "Clip".into();
-    }
     let store = ui.global::<crate::Store>();
     let screenshot = clip.kind == "screenshot";
     let image = if screenshot {
@@ -84,7 +80,7 @@ pub(crate) fn render_details(ui: &Dashboard, clip: &Clip) {
     };
     store.set_selected_screenshot(screenshot);
     store.set_selected_image(image.unwrap_or_default());
-    store.set_selected_clip(preview);
+    store.set_selected_clip(card(clip));
     store.set_selected_when(
         local_time(clip.created_ms)
             .as_ref()
