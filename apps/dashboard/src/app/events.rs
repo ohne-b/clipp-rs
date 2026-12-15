@@ -11,6 +11,21 @@ use clipp_protocol::Command;
 use slint::ComponentHandle;
 use std::{cell::RefCell, ffi::OsStr, rc::Rc};
 
+fn export_clip(app: &RefCell<App>, ui: &Dashboard, clip: clipp_protocol::Clip) {
+    let screenshot = clip.kind == "screenshot";
+    let name = export_name(&clip.title, clip.created_ms, screenshot);
+    match dialogs::export_destination(ui, OsStr::new(&name), screenshot) {
+        Ok(Some(path)) => app
+            .borrow()
+            .request(ui, Command::Export { id: clip.id, path }),
+        Ok(None) => {}
+        Err(error) => message(
+            ui,
+            format!("Could not choose an export destination. {error}"),
+        ),
+    }
+}
+
 pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     use slint::{Model, ModelRc, VecModel};
     super::presets::attach(ui, app);
@@ -169,8 +184,28 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
             crate::features::settings::source_mode(&ui, &app.borrow().sources, mode, None);
         }
     });
-    ui.global::<crate::Store>()
-        .on_game_is_selected(|games, name| games.iter().any(|g| g == name));
+    let store = ui.global::<crate::Store>();
+    store.on_game_is_selected(|games, name| games.iter().any(|g| g == name));
+    store.set_supports_selection(true);
+    store.on_clip_is_selected(|ids, id| ids.iter().any(|value| value == id));
+    let weak = ui.as_weak();
+    ui.global::<crate::Store>().on_toggle_selection(move |id| {
+        let Some(ui) = weak.upgrade() else { return };
+        let store = ui.global::<crate::Store>();
+        let mut ids: Vec<_> = store.get_selected_ids().iter().collect();
+        if let Some(i) = ids.iter().position(|v| *v == id) {
+            ids.remove(i);
+        } else {
+            ids.push(id);
+        }
+        store.set_selected_ids(ModelRc::new(VecModel::from(ids)));
+    });
+    let weak = ui.as_weak();
+    let selection_app = app.clone();
+    ui.global::<crate::Store>().on_trash_selection(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        selection_app.borrow_mut().trash_selection(&ui);
+    });
     let weak = ui.as_weak();
     ui.global::<crate::Store>()
         .on_toggle_game_filter(move |game| {
@@ -253,6 +288,30 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
                 state.borrow_mut().favorite(&ui, id.to_string(), enabled);
             }
         });
+    let weak = ui.as_weak();
+    let state = app.clone();
+    ui.global::<crate::Store>().on_export_card(move |id| {
+        let clip = state
+            .borrow()
+            .page
+            .clips
+            .iter()
+            .find(|c| c.id == id.as_str())
+            .cloned();
+        if let (Some(ui), Some(clip)) = (weak.upgrade(), clip) {
+            state.borrow_mut().stop_preview(&ui);
+            export_clip(&state, &ui, clip);
+        }
+    });
+    let weak = ui.as_weak();
+    let state = app.clone();
+    ui.global::<crate::Store>().on_trash_card(move |id| {
+        if let Some(ui) = weak.upgrade() {
+            let mut app = state.borrow_mut();
+            app.stop_preview(&ui);
+            app.request(&ui, Command::Trash { id: id.to_string() });
+        }
+    });
     super::previews::attach(ui, app);
     let quick = Rc::clone(app);
     let quick_ui = ui.as_weak();
@@ -415,18 +474,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     on!(on_export_file, |app, ui| {
         let clip = app.borrow().selected.clone();
         if let Some(clip) = clip {
-            let screenshot = clip.kind == "screenshot";
-            let name = export_name(&clip.title, clip.created_ms, screenshot);
-            match dialogs::export_destination(&ui, OsStr::new(&name), screenshot) {
-                Ok(Some(path)) => app
-                    .borrow()
-                    .request(&ui, Command::Export { id: clip.id, path }),
-                Ok(None) => {}
-                Err(error) => message(
-                    &ui,
-                    format!("Could not choose an export destination. {error}"),
-                ),
-            }
+            export_clip(app, &ui, clip);
         }
     });
     on!(on_trash_clip, |app, ui| {
@@ -464,6 +512,18 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
             && !ui.get_playback_error().is_empty()
         {
             playback_app.borrow_mut().start_player(&ui, None);
+        }
+    });
+    let speed_app = app.clone();
+    let speed_ui = ui.as_weak();
+    ui.global::<crate::Store>().on_cycle_speed(move || {
+        let Some(ui) = speed_ui.upgrade() else { return };
+        let state = speed_app.borrow();
+        if let Some(player) = &state.player {
+            match player.cycle_speed() {
+                Ok(rate) => ui.global::<crate::Store>().set_playback_rate(rate),
+                Err(_) => message(&ui, "This video does not support that playback speed."),
+            }
         }
     });
     on!(on_play_toggle, |app, ui| {
@@ -533,9 +593,19 @@ impl App {
                     }
                 }
                 Update::Favorite(id, result) => {
-                    if let Some((count, _)) = self.pending_favorites.get_mut(&id) {
+                    if let Some((count, enabled)) = self.pending_favorites.get_mut(&id) {
                         *count -= 1;
                         if *count == 0 {
+                            if result.is_ok()
+                                && let Some(clip) =
+                                    self.selected.as_mut().filter(|clip| clip.id == id)
+                            {
+                                clip.favorite = *enabled;
+                                let store = ui.global::<crate::Store>();
+                                let mut card = store.get_selected_clip();
+                                card.favorite = clip.favorite;
+                                store.set_selected_clip(card);
+                            }
                             self.pending_favorites.remove(&id);
                         }
                     }

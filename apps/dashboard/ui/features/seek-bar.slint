@@ -3,13 +3,15 @@ import { Theme } from "../shared/tokens.slint";
 export component SeekBar inherits Rectangle {
     in property <float> position;
     in property <float> duration;
+    in property <[float]> marks;
     in property <bool> enabled;
     callback seek(float);
     out property <bool> scrubbing: mouse.pressed;
     private property <bool> pointer-focus;
     out property <bool> focus-visible: keys.has-focus && !root.pointer-focus;
     out property <float> display-position: mouse.pressed ? root.pointer-position : clamp(root.position, 0, 1);
-    private property <float> pointer-position: clamp((mouse.mouse-x - track.x) / max(1px, track.width), 0, 1);
+    out property <bool> previewing: root.enabled && (mouse.has-hover || mouse.pressed);
+    out property <float> pointer-position: clamp((mouse.mouse-x - track.x) / max(1px, track.width), 0, 1);
     forward-focus: keys;
     accessible-role: slider;
     accessible-label: "Playback position";
@@ -25,7 +27,7 @@ export component SeekBar inherits Rectangle {
     function seek-seconds(seconds: float) {
         if root.enabled && root.duration > 0 { root.seek(clamp(seconds / root.duration, 0, 1)); }
     }
-    function skip(seconds: float) { root.seek-seconds(root.position * root.duration + seconds); }
+    public function skip(seconds: float) { root.seek-seconds(root.position * root.duration + seconds); }
 
     track := Rectangle {
         x: 6px; y: (parent.height - self.height) / 2;
@@ -35,6 +37,17 @@ export component SeekBar inherits Rectangle {
             x: 0px; y: 0px; width: root.display-position * parent.width; height: parent.height;
             border-radius: self.height / 2; background: Theme.accent;
         }
+    }
+    for seconds in root.marks: Rectangle {
+        visible: root.duration > 0 && seconds >= 0 && seconds <= root.duration;
+        x: track.x + seconds / max(0.001, root.duration) * track.width - self.width / 2;
+        y: (parent.height - self.height) / 2;
+        width: 3px; height: 10px; border-radius: 1.5px; background: Theme.ink;
+    }
+    if root.previewing && !mouse.pressed: Rectangle {
+        x: track.x + root.pointer-position * track.width - self.width / 2;
+        y: (parent.height - self.height) / 2;
+        width: 2px; height: 14px; border-radius: 1px; background: Theme.accent;
     }
     Rectangle {
         x: track.x + root.display-position * track.width - self.width / 2;

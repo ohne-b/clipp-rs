@@ -1,5 +1,10 @@
 fn main() {
     if std::env::var("TARGET").unwrap().ends_with("windows-msvc") {
+        // Enable composited child windows on supported Windows versions.
+        let manifest =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("dashboard.manifest");
+        println!("cargo:rerun-if-changed=dashboard.manifest");
+        println!("cargo:rustc-link-arg=/MANIFESTINPUT:{}", manifest.display());
         println!("cargo:rustc-link-arg=/MANIFEST:EMBED");
         println!("cargo:rustc-link-arg=/MANIFESTUAC:level='asInvoker' uiAccess='false'");
     }

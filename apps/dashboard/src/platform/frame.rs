@@ -665,7 +665,13 @@ unsafe extern "system" fn instance_message(
                     return result;
                 }
             }
-            WM_MOUSEMOVE => state.hover(-1),
+            WM_MOUSEMOVE => {
+                state.hover(-1);
+                // The native video surface can consume Slint pointer moves.
+                if fullscreen && let Some(ui) = state.ui.upgrade() {
+                    ui.global::<Store>().set_fullscreen_pointer(lparam.0 as i32);
+                }
+            }
             _ => {}
         }
     }

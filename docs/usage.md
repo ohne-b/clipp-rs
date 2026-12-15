@@ -182,6 +182,7 @@ a speaker in the lower left to toggle sound. The fullscreen button in the lower
 right continues the clip from the preview position. Move off the card to stop
 the preview, or click the picture to open the regular player. [Preview of a clip without audio](images/library-preview.png)
 
+Open the three-dot menu on a card to export it or move it to Trash.
 **Export** copies the selected video as an MP4 or screenshot as a PNG.
 The suggested name uses the local date and time shown in the Library
 and the title in lowercase with hyphens, for example
@@ -196,6 +197,10 @@ to save it, **No** to pick another name in the same folder, or **Cancel**
 to stop. Existing files stay untouched.
 
 Videos imported with previous versions remain available under **All clips**.
+
+To select several items on the current page, hover over a thumbnail and click
+the square in its top-left corner. Click other cards to add or remove them,
+then choose **Move to trash** or **Cancel**.
 
 **Move to trash** keeps the video and its bookmarks. Open **Trash** to restore
 it or choose **Delete permanently** to remove the library copy.
@@ -214,13 +219,19 @@ can be restored to the Screenshots tab. [Screenshot library](images/screenshots.
 ## Playback
 
 The player shows the clip title, recording time and file size above the video.
+Select the star beside **Export** to add or remove a favorite.
 Use the Back arrow at the top left to return to the Library.
 Hover over the game icon beside the title to see the game's name.
 
 Click the picture or the play button to pause and resume.
-Click the seek bar to jump, or drag and release it to go to a particular time.
+Use the five-second buttons or the left and right arrow keys to skip.
+Hover over the seek bar to preview a timestamp. White marks show bookmarks.
+Click the bar to jump, or drag and release it to go to a particular time.
 With the seek bar focused, Left and Right move five seconds, Home returns to
 the start and End jumps to the end. Use the speaker button to mute the clip.
+Click **1×** to cycle through 0.75×, 0.5×, 0.25×, 2× and 1.5×, then back to 1×.
+Playback speed resets when you open another clip and does not change the saved file.
+
 The fullscreen button is at the right of the player. Video fills the monitor
 while keeping its aspect ratio. Move the pointer or press Tab to reveal the
 floating controls. They hide while you watch and stay visible while paused.

@@ -65,6 +65,13 @@ impl App {
                 || self.page.number != page.number
                 || self.page.has_next != page.has_next;
             if changed {
+                let store = ui.global::<crate::Store>();
+                let remaining: Vec<_> = store
+                    .get_selected_ids()
+                    .iter()
+                    .filter(|id| page.clips.iter().any(|clip| *id == clip.id))
+                    .collect();
+                store.set_selected_ids(ModelRc::new(VecModel::from(remaining)));
                 self.stop_preview(ui);
             }
             self.browse.number = page.number;
@@ -123,6 +130,8 @@ impl App {
         if ui.get_connected() && !self.send(ui, Job::Browse(browse.clone())) {
             return false;
         }
+        ui.global::<crate::Store>()
+            .set_selected_ids(Default::default());
         self.browse = browse;
         ui.set_library_ready(false);
         true
@@ -175,6 +184,21 @@ impl App {
             number
         };
         self.browse_current(ui, number);
+    }
+
+    pub(super) fn trash_selection(&mut self, ui: &Dashboard) {
+        let store = ui.global::<crate::Store>();
+        let selected = store.get_selected_ids();
+        let ids: Vec<_> = self
+            .page
+            .clips
+            .iter()
+            .filter(|clip| selected.iter().any(|id| id == clip.id))
+            .map(|clip| clip.id.clone())
+            .collect();
+        if !ids.is_empty() && self.send(ui, Job::TrashSelection(ids)) {
+            store.set_selected_ids(Default::default());
+        }
     }
 
     pub(super) fn set_trashed(&mut self, ui: &Dashboard, trashed: bool) {

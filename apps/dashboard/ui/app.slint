@@ -34,8 +34,9 @@ export component Dashboard inherits Window {
     in-out property <bool> recorder-menu-open;
     changed video-overlay => { if root.playback-ready { root.refresh-player(); } }
     callback refresh-player;
-    changed page => { root.recorder-menu-open = false; }
+    changed page => { root.recorder-menu-open = false; Store.selected-ids = []; }
     changed immersive => { root.recorder-menu-open = false; }
+    out property <brush> player-surface: Theme.surface;
     private property <VideoOverlay> fullscreen-overlay;
     out property <VideoOverlay> video-overlay: root.immersive ? root.fullscreen-overlay : {
         x: menu.x, y: menu.y, width: root.recorder-menu-open ? menu.width : 0px,
@@ -51,12 +52,11 @@ export component Dashboard inherits Window {
     private property <length> content-y: root.immersive ? 0px : root.caption-height + 1px;
     private property <bool> shortcuts-page: page == 3 && !player-open && settings-section == SettingsSection.shortcuts;
     private property <length> section-height: 48px;
-    private property <length> player-inset: root.immersive ? 0px : Theme.edge;
     private property <length> bookmark-width: Store.bookmarks-open && mark-options.length > 0 ? clamp(root.width * 0.19, 186px, 250px) : 0px;
-    out property <length> video-x: root.content-x + root.player-inset;
-    out property <length> video-y: root.content-y + (root.immersive ? 0px : root.section-height);
-    out property <length> video-width: root.immersive ? root.width : root.width - root.content-x - 2 * root.player-inset - root.bookmark-width;
-    out property <length> video-height: root.immersive ? root.height : max(1px, root.height - root.video-y - (Store.selected-screenshot ? 0px : 68px) - 12px);
+    out property <length> video-x: root.content-x;
+    out property <length> video-y: root.content-y + (root.immersive ? 0px : 52px);
+    out property <length> video-width: root.immersive ? root.width : root.width - root.content-x - root.bookmark-width;
+    out property <length> video-height: root.immersive ? root.height : max(1px, root.height - root.video-y - (Store.selected-screenshot ? 0px : 56px));
 
     // Window and recorder controls
     in property window-is-maximized <=> titlebar.window-is-maximized;
@@ -226,7 +226,6 @@ export component Dashboard inherits Window {
                 if root.player-open: Player {
                     overlay-changed(bounds) => { root.fullscreen-overlay = bounds; }
                     video-top: root.video-y - root.content-y;
-                    inset: root.player-inset;
                     bookmark-width: root.bookmark-width;
                     video-width: root.video-width;
                     video-height: root.video-height;
