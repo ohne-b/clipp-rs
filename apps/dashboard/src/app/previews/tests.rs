@@ -81,6 +81,11 @@ fn hover_two_cards_and_leave() -> anyhow::Result<()> {
             }
             4 if ui.get_playback_ready() && store.get_player_fullscreen() => {
                 assert!(app.borrow().preview.is_none());
+                let pill = ui.get_video_overlay();
+                assert!(
+                    pill.width > 0. && pill.height > 0.,
+                    "missing initial fullscreen cutout"
+                );
                 store.invoke_toggle_fullscreen();
                 click(72., 24.);
                 assert!(!ui.get_player_open());
