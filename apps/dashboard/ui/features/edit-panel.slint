@@ -50,6 +50,8 @@ component TimeButton inherits Rectangle {
 }
 
 export component EditPanel inherits Rectangle {
+    // Keep shortcuts live when a focused action disappears during rendering.
+    callback focus-player;
     background: Theme.surface;
     private property <bool> available: Editor.ready && Store.connected && !Editor.rendering;
     private property <bool> compact: root.height < 575px;
@@ -73,7 +75,7 @@ export component EditPanel inherits Rectangle {
         Action {
             label: "Preview selection"; symbol: @image-url("../../../../assets/icons/player-play.svg");
             icon-size: 14px; enabled: Editor.ready; horizontal-stretch: 1;
-            clicked => { Editor.preview(); }
+            clicked => { root.focus-player(); Editor.preview(); }
         }
         Rectangle { height: 1phx; background: Theme.line; }
         VerticalLayout {
@@ -119,7 +121,7 @@ export component EditPanel inherits Rectangle {
             spacing: 6px;
             HorizontalLayout {
                 Label { y: 7px; text: "Rendering  ·  " + Editor.progress + "%"; }
-                Action { label: "Cancel"; quiet: true; clicked => { Editor.cancel(); } }
+                Action { label: "Cancel"; quiet: true; clicked => { root.focus-player(); Editor.cancel(); } }
             }
             Rectangle {
                 height: 4px; background: Theme.track; border-radius: 2px;
@@ -134,24 +136,24 @@ export component EditPanel inherits Rectangle {
                 Tooltip { text: @markdown("\{Editor.result}"); }
             }
             if Editor.saved: Action { label: "Open"; clicked => { Editor.open-saved(); } }
-            if Editor.copy-ready: Action { label: "Copy"; clicked => { Editor.copy-last(); } }
+            if Editor.copy-ready: Action { label: "Copy"; clicked => { root.focus-player(); Editor.copy-last(); } }
         }
         if !Editor.rendering: Action {
             label: "Save as new clip"; primary: true; enabled: root.available && Editor.title != "";
             height: 36px; symbol: @image-url("../../../../assets/icons/device-floppy.svg");
-            horizontal-stretch: 1; clicked => { Editor.save(); }
+            horizontal-stretch: 1; clicked => { root.focus-player(); Editor.save(); }
         }
         HorizontalLayout {
             height: 32px; spacing: 8px;
             Action {
                 label: "Export MP4"; inset: 6px; icon-size: 16px; enabled: root.available; horizontal-stretch: 1;
                 symbol: @image-url("../../../../assets/icons/file-export.svg");
-                clicked => { Editor.export-mp4(); }
+                clicked => { root.focus-player(); Editor.export-mp4(); }
             }
             Action {
                 label: "Copy file"; inset: 6px; icon-size: 16px; enabled: root.available; horizontal-stretch: 1;
                 symbol: @image-url("../../../../assets/icons/copy.svg"); hint: "Copy the selected range as an MP4";
-                clicked => { Editor.copy(); }
+                clicked => { root.focus-player(); Editor.copy(); }
             }
         }
     }

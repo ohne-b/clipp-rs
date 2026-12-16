@@ -250,6 +250,7 @@ export component Player inherits FocusScope {
     }
 
     if root.editing: EditPanel {
+        focus-player => { root.focus(); }
         x: stage.width; y: stage.y; width: root.width - self.x; height: root.height - self.y;
     }
     if root.editing: EditTimeline {
