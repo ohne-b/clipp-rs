@@ -5,9 +5,19 @@ import { Action } from "controls.slint";
 component ThemePreview inherits Rectangle {
     in property <ThemePalette> palette;
     width: 100px; height: 56px;
-    background: palette.canvas; border-radius: 5px; clip: true;
-    Rectangle { y: 0px; height: 10px; background: root.palette.surface; }
-    Rectangle { x: 0px; width: 16px; background: root.palette.surface; }
+    private property <length> corner: Theme.radius - 4px;
+    header := Rectangle {
+        y: 0px; height: 10px; background: root.palette.surface;
+        border-top-left-radius: root.corner; border-top-right-radius: root.corner;
+    }
+    rail := Rectangle {
+        x: 0px; y: header.height; width: 16px; height: parent.height - self.y;
+        background: root.palette.surface; border-bottom-left-radius: root.corner;
+    }
+    Rectangle {
+        x: rail.width; y: header.height; width: parent.width - self.x; height: parent.height - self.y;
+        background: root.palette.canvas; border-bottom-right-radius: root.corner;
+    }
     Rectangle { x: 22px; y: 4px; width: 14px; height: 2px; background: root.palette.muted; }
     for i in 2: Rectangle {
         x: 86px + i * 6px; y: 4px; width: 3px; height: 2px; background: root.palette.muted;
