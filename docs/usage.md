@@ -225,9 +225,10 @@ Hover over the game icon beside the title to see the game's name.
 
 Click the picture or the play button to pause and resume.
 Use the five-second buttons or the left and right arrow keys to skip.
+
 Turn on **Start clips muted** in **Settings → General → Playback** to open videos muted,
 including when you open them directly in fullscreen. Use the player's audio button
-to unmute the current video.
+to unmute the current video. [Playback setting](images/start-clips-muted.png)
 
 Hover over the seek bar to preview a timestamp. White marks show bookmarks.
 Click the bar to jump, or drag and release it to go to a particular time.
