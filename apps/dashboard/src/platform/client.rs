@@ -319,6 +319,7 @@ fn status() -> Result<Status> {
         .clone_from(&status.screenshot_hotkey);
     status.settings.discord_game = status.discord_game;
     status.settings.discord_presence = status.discord_presence;
+    status.settings.start_clips_muted = status.start_clips_muted;
     status.settings.preferences = status.preferences.take();
     status.settings.recording_options = status.recording_options;
     status.settings.encoding = status.encoding;

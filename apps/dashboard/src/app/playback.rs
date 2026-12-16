@@ -15,10 +15,13 @@ impl App {
         if clip.kind == "screenshot" {
             return;
         }
-        match Player::open(ui, &clip.path, &mut self.media, start) {
+        let muted = ui.global::<crate::Store>().get_start_clips_muted()
+            || start.is_some_and(|position| position.muted);
+        let progress = start.map(|position| position.progress);
+        match Player::open(ui, &clip.path, &mut self.media, progress, muted) {
             Ok(player) => {
                 self.player = Some(player);
-                ui.set_muted(start.is_some_and(|p| p.muted));
+                ui.set_muted(muted);
             }
             Err(error) => {
                 ui.set_playback_error(format!("{error:#}").into());

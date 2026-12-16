@@ -58,6 +58,7 @@ impl Engine {
             pid: std::process::id(),
             discord_game: Some(settings.discord_game.take().unwrap_or(true)),
             discord_presence: Some(settings.discord_presence.take().unwrap_or(true)),
+            start_clips_muted: Some(settings.start_clips_muted.take().unwrap_or(false)),
             settings,
             recording_options: Some(options),
             encoding: Some(encoding),
@@ -78,6 +79,10 @@ impl Engine {
             .discord_presence
             .or(self.settings.discord_presence)
             .filter(|enabled| !enabled);
+        next.start_clips_muted = next
+            .start_clips_muted
+            .or(self.settings.start_clips_muted)
+            .filter(|enabled| *enabled);
         next.encoding = next
             .encoding
             .or(self.settings.encoding)
@@ -134,6 +139,7 @@ impl Engine {
         let graph_changed = graph_options(&old_capture) != graph_options(&next_capture);
         old_capture.discord_game = next_capture.discord_game;
         old_capture.discord_presence = next_capture.discord_presence;
+        old_capture.start_clips_muted = next_capture.start_clips_muted;
         old_capture.preferences = next_capture.preferences.clone();
         let options_changed = !old_capture
             .recording_options

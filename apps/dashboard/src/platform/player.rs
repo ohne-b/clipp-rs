@@ -247,7 +247,8 @@ impl Player {
         ui: &Dashboard,
         path: &Path,
         media: &mut Option<MediaFoundation>,
-        start: Option<super::preview::PreviewPosition>,
+        start_progress: Option<f32>,
+        muted: bool,
     ) -> Result<Self> {
         let parent = hwnd(ui)?;
         let probe = (clipp_protocol::scope()? != "app").then_some(parent);
@@ -273,13 +274,8 @@ impl Player {
             )?
         });
         Ok(Self {
-            playback: MediaPlayback::open(
-                path,
-                media,
-                Some(surface.0),
-                start.is_some_and(|p| p.muted),
-            )?,
-            start_progress: start.map(|p| p.progress),
+            playback: MediaPlayback::open(path, media, Some(surface.0), muted)?,
+            start_progress,
             edge: None,
             surface,
             bounds: [0; 4],

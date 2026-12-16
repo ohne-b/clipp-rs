@@ -204,6 +204,16 @@ export component Settings inherits Rectangle {
                 SettingRow { label: "Save the last"; last:true; SettingChoice { model:["15 seconds","30 seconds","60 seconds","2 minutes","3 minutes","5 minutes"]; current-index <=> Store.alternate-index; } }
             }
             if root.storage: StorageSettings {}
+            if root.alerts && Store.has-start-clips-muted: GroupLabel { text: "PLAYBACK"; }
+            if root.alerts && Store.has-start-clips-muted: SettingsGroup {
+                SettingRow {
+                    label: "Start clips muted"; last: true; control-width: 40px;
+                    SettingSwitch {
+                        label: "Start clips muted"; checked: Store.start-clips-muted;
+                        clicked => { Store.start-clips-muted = !self.checked; Store.save-settings(); }
+                    }
+                }
+            }
             if root.alerts && Store.has-recording-options: GroupLabel { text: "NOTIFICATIONS"; }
             if root.alerts && Store.has-recording-options: SettingsGroup {
                 SettingRow {

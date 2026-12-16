@@ -84,6 +84,8 @@ pub(crate) fn populate(ui: &Dashboard, settings: &Settings, sources: &mut Source
     store.set_discord_game(settings.discord_game.unwrap_or(true));
     store.set_has_discord_presence(settings.discord_presence.is_some());
     store.set_discord_presence(settings.discord_presence.unwrap_or(true));
+    store.set_has_start_clips_muted(settings.start_clips_muted.is_some());
+    store.set_start_clips_muted(settings.start_clips_muted.unwrap_or(false));
     store.set_has_preferences(settings.preferences.is_some());
     if let Some(p) = &settings.preferences {
         store.set_storage_folder(
@@ -261,6 +263,9 @@ pub(crate) fn read(ui: &Dashboard, mut settings: Settings, sources: &Sources) ->
     if settings.discord_presence.is_some() {
         settings.discord_presence = Some(store.get_discord_presence());
     }
+    if settings.start_clips_muted.is_some() {
+        settings.start_clips_muted = Some(store.get_start_clips_muted());
+    }
     if let Some(p) = &mut settings.preferences {
         let path = store.get_storage_folder();
         p.library_folder = (!path.is_empty()).then(|| std::path::PathBuf::from(path.as_str()));
@@ -326,7 +331,7 @@ pub(crate) fn apply_edit(current: &mut Settings, before: &Settings, after: Setti
         }
     }
     copy_changes!(current, before, after; target, width, height, fps, bitrate_kbps, replay_seconds,
-        encoder, desktop_audio, microphone, replay_enabled, discord_presence, discord_game);
+        encoder, desktop_audio, microphone, replay_enabled, discord_presence, discord_game, start_clips_muted);
     if let (Some(c), Some(b), Some(a)) = (&mut current.encoding, &before.encoding, after.encoding) {
         copy_changes!(c, b, a; format, performance, audio, suppress_mic_noise);
     }

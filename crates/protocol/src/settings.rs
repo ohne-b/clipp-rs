@@ -83,6 +83,8 @@ pub struct Settings {
     pub discord_presence: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub discord_game: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start_clips_muted: Option<bool>,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -107,6 +109,7 @@ impl Default for Settings {
             screenshot_hotkey: None,
             discord_presence: None,
             discord_game: None,
+            start_clips_muted: None,
         }
     }
 }
