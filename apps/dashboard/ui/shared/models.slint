@@ -125,6 +125,8 @@ export global Store {
     callback toggle-fullscreen;
     in property <int> fullscreen-pointer;
     in property <float> playback-rate;
+    in property <int> playback-volume: 100;
+    in property <bool> playback-has-audio;
     callback cycle-speed;
     in property <bool> connected;
     in property <bool> connecting;
@@ -205,6 +207,8 @@ export global Store {
     in-out property <bool> discord-presence;
     in-out property <bool> has-discord-game;
     in-out property <bool> discord-game;
+    in property <bool> has-start-clips-muted;
+    in-out property <bool> start-clips-muted;
     in-out property <bool> recording-sounds;
     in-out property <int> fps-index: 2;
     in property <[string]> fps-options: ["24 FPS", "30 FPS", "60 FPS", "120 FPS"];

@@ -126,6 +126,13 @@ impl App {
             "Ready to capture"
         };
         ui.set_status_title(title.into());
+        if self.settings.is_none() {
+            let volume = status.settings.playback_volume.unwrap_or(100);
+            store.set_playback_volume(i32::from(volume));
+            if volume > 0 {
+                self.last_audible_volume = volume;
+            }
+        }
         if fresh {
             message(ui, "");
             if self.browse != Browse::default() {
@@ -210,7 +217,7 @@ impl App {
         }
     }
 
-    fn submit_settings(&mut self, ui: &Dashboard, next: clipp_protocol::Settings) {
+    pub(super) fn submit_settings(&mut self, ui: &Dashboard, next: clipp_protocol::Settings) {
         let Some(base) = self.submitted_settings.as_ref().or(self.settings.as_ref()) else {
             return;
         };

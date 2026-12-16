@@ -78,6 +78,10 @@ pub struct Status {
     pub discord_presence: Option<bool>,
     #[serde(default)]
     pub discord_game: Option<bool>,
+    #[serde(default)]
+    pub start_clips_muted: Option<bool>,
+    #[serde(default)]
+    pub playback_volume: Option<u8>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

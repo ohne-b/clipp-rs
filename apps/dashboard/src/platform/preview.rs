@@ -41,7 +41,7 @@ pub struct Preview {
 impl Preview {
     pub fn open(path: &Path, media: &mut Option<MediaFoundation>, muted: bool) -> Result<Self> {
         Ok(Self {
-            playback: MediaPlayback::open(path, media, None, muted)?,
+            playback: MediaPlayback::open(path, media, None, muted, 100)?,
             bitmap: None,
         })
     }

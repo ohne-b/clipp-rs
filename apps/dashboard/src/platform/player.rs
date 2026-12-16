@@ -73,35 +73,40 @@ struct OverlayCutout {
 }
 
 impl Surface {
-    fn set_cutout(&self, width: i32, height: i32, cutout: Option<OverlayCutout>) -> Result<()> {
-        let Some(cutout) = cutout else {
+    fn set_cutouts(
+        &self,
+        width: i32,
+        height: i32,
+        cutouts: [Option<OverlayCutout>; 2],
+    ) -> Result<()> {
+        if cutouts.iter().all(Option::is_none) {
             ensure!(
                 unsafe { SetWindowRgn(self.0, None, true) } != 0,
                 "Restore the video window region"
             );
             return Ok(());
-        };
+        }
         let video = unsafe { Owned::new(CreateRectRgn(0, 0, width, height)) };
-        let r = cutout.bounds;
-        let overlay = unsafe {
-            Owned::new(CreateRoundRectRgn(
-                r.left,
-                r.top,
-                // CreateRoundRectRgn trims a pixel from the right and bottom.
-                r.right + 1,
-                r.bottom + 1,
-                cutout.diameter,
-                cutout.diameter,
-            ))
-        };
-        ensure!(
-            !video.is_invalid() && !overlay.is_invalid(),
-            "Create video clipping regions"
-        );
-        ensure!(
-            unsafe { CombineRgn(Some(*video), Some(*video), Some(*overlay), RGN_DIFF) }.0 != 0,
-            "Subtract the controls from the video window"
-        );
+        ensure!(!video.is_invalid(), "Create the video clipping region");
+        for cutout in cutouts.into_iter().flatten() {
+            let r = cutout.bounds;
+            let overlay = unsafe {
+                Owned::new(CreateRoundRectRgn(
+                    r.left,
+                    r.top,
+                    // CreateRoundRectRgn trims a pixel from the right and bottom.
+                    r.right + 1,
+                    r.bottom + 1,
+                    cutout.diameter,
+                    cutout.diameter,
+                ))
+            };
+            ensure!(!overlay.is_invalid(), "Create the control clipping region");
+            ensure!(
+                unsafe { CombineRgn(Some(*video), Some(*video), Some(*overlay), RGN_DIFF) }.0 != 0,
+                "Subtract the controls from the video window"
+            );
+        }
         ensure!(
             unsafe { SetWindowRgn(self.0, Some(*video), true) } != 0,
             "Set the video window region"
@@ -168,6 +173,7 @@ impl MediaPlayback {
         media: &mut Option<MediaFoundation>,
         window: Option<HWND>,
         muted: bool,
+        volume: u8,
     ) -> Result<Self> {
         ensure!(path.is_file(), "The clip file is missing or inaccessible.");
         if media.is_none() {
@@ -204,6 +210,7 @@ impl MediaPlayback {
             })?;
             let playback = Self { engine, events };
             playback.engine.SetMuted(muted)?;
+            playback.engine.SetVolume(f64::from(volume) / 100.0)?;
             if window.is_none() {
                 playback.engine.SetLoop(true)?;
             }
@@ -234,9 +241,9 @@ pub struct Player {
     playback: MediaPlayback,
     start_progress: Option<f32>,
     surface: Surface,
-    edge: Option<Surface>,
+    edges: [Option<Surface>; 2],
     bounds: [i32; 4],
-    cutout: Option<OverlayCutout>,
+    cutouts: [Option<OverlayCutout>; 2],
     aspect: Option<f64>,
     visible: bool,
     probe: Option<HWND>,
@@ -247,7 +254,9 @@ impl Player {
         ui: &Dashboard,
         path: &Path,
         media: &mut Option<MediaFoundation>,
-        start: Option<super::preview::PreviewPosition>,
+        start_progress: Option<f32>,
+        muted: bool,
+        volume: u8,
     ) -> Result<Self> {
         let parent = hwnd(ui)?;
         let probe = (clipp_protocol::scope()? != "app").then_some(parent);
@@ -273,17 +282,12 @@ impl Player {
             )?
         });
         Ok(Self {
-            playback: MediaPlayback::open(
-                path,
-                media,
-                Some(surface.0),
-                start.is_some_and(|p| p.muted),
-            )?,
-            start_progress: start.map(|p| p.progress),
-            edge: None,
+            playback: MediaPlayback::open(path, media, Some(surface.0), muted, volume)?,
+            start_progress,
+            edges: [None, None],
             surface,
             bounds: [0; 4],
-            cutout: None,
+            cutouts: [None, None],
             aspect: None,
             visible: false,
             probe,
@@ -338,8 +342,10 @@ impl Player {
             };
             self.bounds = bounds;
         }
-        let overlay = ui.get_video_overlay();
-        let cutout = if overlay.width > 0. {
+        let cutouts = [ui.get_video_overlay(), ui.get_player_volume_overlay()].map(|overlay| {
+            if overlay.width <= 0. {
+                return None;
+            }
             overlay_cutout(
                 bounds,
                 [overlay.x, overlay.y, overlay.width, overlay.height],
@@ -349,24 +355,25 @@ impl Player {
                 bounds,
                 diameter: (2.0 * overlay.radius * scale).round() as i32,
             })
-        } else {
-            None
-        };
-        let region_changed = self.cutout != cutout || (moved && cutout.is_some());
+        });
+        let region_changed =
+            self.cutouts != cutouts || (moved && cutouts.iter().any(Option::is_some));
         if region_changed {
-            // A GDI region has binary coverage. Let the compositor blend the
-            // outer pixels and keep the interactive controls in Slint.
-            self.edge = None;
-            let mut opening = cutout;
-            if ui.global::<crate::Store>().get_player_fullscreen()
-                && let Some(panel) = cutout
-                && let Ok(edge) = edge::create(ui, panel, x, y)
-            {
-                self.edge = Some(edge);
-                opening = Some(panel.inset());
+            let fullscreen = ui.global::<crate::Store>().get_player_fullscreen();
+            let mut openings = cutouts;
+            for (index, cutout) in cutouts.into_iter().enumerate() {
+                if moved || self.cutouts[index] != cutout {
+                    // The compositor blends the rim around the binary GDI region.
+                    self.edges[index] = cutout
+                        .filter(|_| fullscreen || index == 1)
+                        .and_then(|panel| edge::create(ui, panel, x, y).ok());
+                }
+                if self.edges[index].is_some() {
+                    openings[index] = cutout.map(OverlayCutout::inset);
+                }
             }
-            self.surface.set_cutout(width, height, opening)?;
-            self.cutout = cutout;
+            self.surface.set_cutouts(width, height, openings)?;
+            self.cutouts = cutouts;
         }
         if self.visible && (moved || region_changed) {
             repaint_exposed(ui, previous);
@@ -427,6 +434,8 @@ impl Player {
             unsafe {
                 let _ = ShowWindow(self.surface.0, SW_SHOWNA);
             }
+            ui.global::<crate::Store>()
+                .set_playback_has_audio(unsafe { self.playback.engine.HasAudio().as_bool() });
             ui.set_playback_ready(true);
         } else {
             self.resize(ui)?;
@@ -495,12 +504,19 @@ impl Player {
         Ok(())
     }
 
-    pub fn mute(&self) -> Result<bool> {
-        unsafe {
-            let muted = !self.playback.engine.GetMuted().as_bool();
-            self.playback.engine.SetMuted(muted)?;
-            Ok(muted)
-        }
+    pub fn set_muted(&self, muted: bool) -> Result<()> {
+        unsafe { self.playback.engine.SetMuted(muted)? };
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn volume_for_test(&self) -> f64 {
+        unsafe { self.playback.engine.GetVolume() }
+    }
+
+    pub fn set_volume(&self, volume: u8) -> Result<()> {
+        unsafe { self.playback.engine.SetVolume(f64::from(volume) / 100.0)? };
+        Ok(())
     }
 
     pub fn seek(&self, ratio: f32) -> Result<()> {

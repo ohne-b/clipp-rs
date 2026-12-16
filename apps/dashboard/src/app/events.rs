@@ -530,10 +530,13 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         app.borrow_mut().with_player(&ui, |player| player.toggle());
     });
     on!(on_mute_toggle, |app, ui| {
-        app.borrow_mut().with_player(&ui, |player| {
-            ui.set_muted(player.mute()?);
-            Ok(())
-        });
+        app.borrow_mut().toggle_playback_mute(&ui);
+    });
+    on!(on_change_playback_volume, |app, ui, volume| {
+        app.borrow_mut().change_playback_volume(&ui, volume);
+    });
+    on!(on_save_playback_volume, |app, ui| {
+        app.borrow_mut().save_playback_volume(&ui);
     });
     on!(on_seek, |app, ui, value| {
         app.borrow_mut().with_player(&ui, |player| {

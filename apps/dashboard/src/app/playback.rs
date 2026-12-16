@@ -4,6 +4,9 @@ use anyhow::Result;
 use slint::{ComponentHandle, TimerMode};
 use std::time::Duration;
 
+#[cfg(test)]
+mod tests;
+
 impl App {
     pub(super) fn start_player(
         &mut self,
@@ -15,10 +18,14 @@ impl App {
         if clip.kind == "screenshot" {
             return;
         }
-        match Player::open(ui, &clip.path, &mut self.media, start) {
+        let muted = ui.global::<crate::Store>().get_start_clips_muted()
+            || start.is_some_and(|position| position.muted);
+        let progress = start.map(|position| position.progress);
+        let volume = ui.global::<crate::Store>().get_playback_volume() as u8;
+        match Player::open(ui, &clip.path, &mut self.media, progress, muted, volume) {
             Ok(player) => {
                 self.player = Some(player);
-                ui.set_muted(start.is_some_and(|p| p.muted));
+                ui.set_muted(muted);
             }
             Err(error) => {
                 ui.set_playback_error(format!("{error:#}").into());
@@ -45,12 +52,16 @@ impl App {
     }
 
     fn clear_player(&mut self, ui: &Dashboard) {
+        if self.player.is_some() {
+            self.save_playback_volume(ui);
+        }
         self.player_timer.stop();
         ui.global::<crate::Store>().set_playback_rate(1.0);
         if let Some(player) = self.player.take() {
             player.hide(ui);
         }
         ui.set_playback_ready(false);
+        ui.global::<crate::Store>().set_playback_has_audio(false);
         ui.set_playback_error("".into());
         ui.set_playing(false);
         ui.set_muted(false);
@@ -78,6 +89,49 @@ impl App {
         {
             self.fail_player(ui, error);
         }
+    }
+
+    pub(super) fn change_playback_volume(&mut self, ui: &Dashboard, volume: i32) {
+        let volume = volume.clamp(0, 100) as u8;
+        let store = ui.global::<crate::Store>();
+        self.with_player(ui, |player| {
+            if store.get_playback_volume() != i32::from(volume) {
+                player.set_volume(volume)?;
+            }
+            if volume > 0 && ui.get_muted() {
+                player.set_muted(false)?;
+                ui.set_muted(false);
+            }
+            store.set_playback_volume(i32::from(volume));
+            Ok(())
+        });
+        if volume > 0 && store.get_playback_volume() == i32::from(volume) {
+            self.last_audible_volume = volume;
+        }
+    }
+
+    pub(super) fn save_playback_volume(&mut self, ui: &Dashboard) {
+        if let Some(base) = self.submitted_settings.as_ref().or(self.settings.as_ref())
+            && base.playback_volume.is_some()
+        {
+            let mut next = base.clone();
+            next.playback_volume = Some(ui.global::<crate::Store>().get_playback_volume() as u8);
+            self.submit_settings(ui, next);
+        }
+    }
+
+    pub(super) fn toggle_playback_mute(&mut self, ui: &Dashboard) {
+        if ui.global::<crate::Store>().get_playback_volume() == 0 {
+            self.change_playback_volume(ui, i32::from(self.last_audible_volume));
+            self.save_playback_volume(ui);
+            return;
+        }
+        self.with_player(ui, |player| {
+            let muted = !ui.get_muted();
+            player.set_muted(muted)?;
+            ui.set_muted(muted);
+            Ok(())
+        });
     }
 
     pub(super) fn jump_mark(&mut self, ui: &Dashboard) {
