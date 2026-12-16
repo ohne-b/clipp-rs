@@ -1,3 +1,4 @@
+import { CopyAction } from "copy-action.slint";
 import { Theme } from "../shared/tokens.slint";
 import { Store } from "../shared/models.slint";
 import { Action } from "../shared/controls.slint";
@@ -167,9 +168,9 @@ export component EditPanel inherits Rectangle {
                 symbol: @image-url("../../../../assets/icons/file-export.svg");
                 clicked => { root.focus-player(); Editor.export-mp4(); }
             }
-            Action {
-                label: "Copy file"; inset: 6px; icon-size: 16px; enabled: root.available; horizontal-stretch: 1;
-                symbol: @image-url("../../../../assets/icons/copy.svg"); hint: "Copy the selected range as an MP4";
+            CopyAction {
+                inset: 6px; icon-size: 16px; enabled: root.available; horizontal-stretch: 1;
+                hint: "Copy the selected range as an MP4";
                 clicked => { root.focus-player(); Editor.copy(); }
             }
         }

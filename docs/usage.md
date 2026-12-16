@@ -294,5 +294,8 @@ after you close the dashboard. Use **Cancel** while rendering to stop the job.
 
 For the whole file, use the two icons to the right of **Edit clip** in the
 player. The overlapping squares copy the file and the page with an arrow
-opens the export dialog.
-Both include every audio track in the original, even when playback is muted.
+opens the export dialog. Both include every audio track in the original,
+even when playback is muted.
+
+After a successful copy, the squares briefly turn into a checkmark. The
+same confirmation appears on **Copy file** in the editor.

@@ -26,6 +26,10 @@ export global Editor {
     in property <bool> saved;
     in property <bool> copy-ready;
 
+    in property <int> copy-sequence;
+    in property <bool> reduced-motion;
+    pure callback copy-frame(int) -> image;
+
     callback open;
     callback close;
     callback set-point(bool, float);

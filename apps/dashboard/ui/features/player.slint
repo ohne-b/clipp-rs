@@ -1,3 +1,4 @@
+import { CopyAction } from "copy-action.slint";
 import { ListView, ScrollView } from "std-widgets.slint";
 import { Theme } from "../shared/tokens.slint";
 import { Action } from "../shared/controls.slint";
@@ -131,7 +132,7 @@ export component Player inherits FocusScope {
             Action {
                 label: Store.selected-clip.favorite ? "Remove from favorites" : "Add to favorites";
                 symbol: Store.selected-clip.favorite ? @image-url("../../../../assets/icons/star-filled.svg") : @image-url("../../../../assets/icons/star.svg");
-                icon-only: true; quiet: true; icon-ink: Store.selected-clip.favorite ? Theme.accent : Theme.muted;
+                icon-only: true; quiet: true; client-tooltip: false; icon-ink: Store.selected-clip.favorite ? Theme.accent : Theme.muted;
                 enabled: Store.connected; clicked => { Store.favorite-clip(Store.selected-clip.id, !Store.selected-clip.favorite); }
             }
             if !Store.selected-screenshot: Action {
@@ -139,18 +140,17 @@ export component Player inherits FocusScope {
                 enabled: Store.connected && Store.playback-ready && Editor.supported;
                 clicked => { Editor.open(); root.focus(); }
             }
-            Action {
-                label: "Copy file"; quiet: true; icon-only: true; symbol: @image-url("../../../../assets/icons/copy.svg");
-                hint: Store.selected-screenshot ? "Copy original PNG" : "Copy original MP4 with all audio tracks";
+            CopyAction {
+                quiet: true; icon-only: true; client-tooltip: false;
                 clicked => { Editor.copy-original(); }
             }
             Action {
-                label: "Export"; quiet: true; icon-only: true; symbol: @image-url("../../../../assets/icons/file-export.svg");
+                label: "Export"; quiet: true; icon-only: true; client-tooltip: false; symbol: @image-url("../../../../assets/icons/file-export.svg");
                 enabled: Store.connected; clicked => { root.export-file(); }
             }
             Rectangle { width: 1phx; height: 16px; y: 8px; background: Theme.track; }
             Action {
-                label: "Move to trash"; icon-ink: self.hovered ? Theme.live : Theme.muted; icon-only: true; quiet: true; symbol: @image-url("../../../../assets/icons/trash.svg");
+                label: "Move to trash"; icon-ink: self.hovered ? Theme.live : Theme.muted; icon-only: true; quiet: true; client-tooltip: false; symbol: @image-url("../../../../assets/icons/trash.svg");
                 enabled: Store.connected; clicked => { root.trash-clip(); }
             }
         }
@@ -160,7 +160,7 @@ export component Player inherits FocusScope {
             enabled: Store.connected; clicked => { root.restore-clip(); }
         }
         if Store.selected-trashed: Action {
-            label: "Delete permanently"; quiet: true; icon-only: true; symbol: @image-url("../../../../assets/icons/trash.svg");
+            label: "Delete permanently"; quiet: true; icon-only: true; client-tooltip: false; symbol: @image-url("../../../../assets/icons/trash.svg");
             enabled: Store.connected; clicked => { root.delete-clip(); }
         }
     }

@@ -196,17 +196,22 @@ impl App {
         if copied {
             editor.set_result(Default::default());
             editor.set_error(false);
+            if editor.get_active() {
+                super::copy_tick::play(ui);
+            }
         } else {
             feedback(ui, "Couldn’t copy the file. Try again.", true);
         }
     }
 
     pub(super) fn copy_original(&self, ui: &Dashboard) {
-        if !self
+        if self
             .selected
             .as_ref()
             .is_some_and(|clip| !clip.trashed && copy_file(&clip.path))
         {
+            super::copy_tick::play(ui);
+        } else {
             message(
                 ui,
                 "Couldn’t copy the file. Check the original and try again.",

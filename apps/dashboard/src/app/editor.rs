@@ -1,3 +1,4 @@
+mod copy_tick;
 mod output;
 pub(super) use output::Output;
 
@@ -324,6 +325,7 @@ impl App {
 
 pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     let editor = ui.global::<Editor>();
+    editor.on_copy_frame(copy_tick::frame);
     editor.on_divisions(|span, max| {
         // Prefer whole seconds, then half-seconds, over an arbitrary split.
         for units in [1., 2., 10.] {
