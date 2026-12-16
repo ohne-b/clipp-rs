@@ -191,22 +191,22 @@ impl App {
 
     pub(super) fn copy_last(&mut self, ui: &Dashboard) {
         let copied = self.render.last_copy.as_deref().is_some_and(copy_file);
-        ui.global::<Editor>().set_copy_ready(!copied);
+        let editor = ui.global::<Editor>();
+        editor.set_copy_ready(!copied);
         if copied {
-            feedback(ui, "Copied MP4. Paste it into your chat.", false);
+            editor.set_result(Default::default());
+            editor.set_error(false);
         } else {
             feedback(ui, "Couldn’t copy the file. Try again.", true);
         }
     }
 
     pub(super) fn copy_original(&self, ui: &Dashboard) {
-        if self
+        if !self
             .selected
             .as_ref()
             .is_some_and(|clip| !clip.trashed && copy_file(&clip.path))
         {
-            message(ui, "Copied the original file. Paste it into your chat.");
-        } else {
             message(
                 ui,
                 "Couldn’t copy the file. Check the original and try again.",

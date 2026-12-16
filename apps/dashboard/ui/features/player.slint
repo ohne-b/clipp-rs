@@ -232,7 +232,11 @@ export component Player inherits FocusScope {
         HorizontalLayout {
             x: 14px; y: 0px; width: parent.width - 20px; height: 44px;
             Text { text: "Bookmarks"; color: Theme.text; font-size: 13px; font-weight: 650; vertical-alignment: center; horizontal-stretch: 1; }
-            Action { label: "Close bookmarks"; icon-only: true; quiet: true; icon-size: 14px; symbol: @image-url("../../../../assets/icons/x.svg"); clicked => { Store.bookmarks-open = false; bookmarks-button.focus(); } }
+            Action {
+                label: "Close bookmarks"; icon-only: true; quiet: true; client-tooltip: !root.fullscreen;
+                icon-size: 14px; symbol: @image-url("../../../../assets/icons/x.svg");
+                clicked => { Store.bookmarks-open = false; bookmarks-button.focus(); }
+            }
         }
         ListView {
             x: 6px; y: 44px; width: parent.width - 12px; height: parent.height - self.y;
@@ -282,6 +286,7 @@ export component Player inherits FocusScope {
                 enabled: Store.playback-ready; clicked => { if root.editing { Editor.step(-1); } else { scrub.skip(-5); } }
             }
             play := Action {
+                client-tooltip: !root.fullscreen;
                 label: Store.playing ? "Pause" : "Play"; hint: self.label + " (Space)";
                 symbol: Store.playing ? @image-url("../../../../assets/icons/player-pause.svg") : @image-url("../../../../assets/icons/player-play.svg");
                 icon-only: true; primary: true; icon-size: 17px; border-radius: self.height / 2;
@@ -318,12 +323,14 @@ export component Player inherits FocusScope {
             width: self.preferred-width; y: playback.y; height: playback.height;
             spacing: 6px;
             bookmarks-button := Action {
+                client-tooltip: !root.fullscreen;
                 visible: !Editor.active && Store.mark-options.length > 0; label: "Session bookmarks"; display-text: "Bookmarks";
                 icon-only: root.fullscreen; suffix: Store.mark-options.length; quiet: true; selected: Store.bookmarks-open;
                 symbol: @image-url("../../../../assets/icons/bookmark.svg");
                 clicked => { Store.bookmarks-open = !Store.bookmarks-open; }
             }
             speed := Action {
+                client-tooltip: !root.fullscreen;
                 visible: !root.editing && Store.playback-rate > 0; label: "Playback speed"; display-text: "\{Store.playback-rate}×";
                 hint: "Change playback speed"; quiet: true; width: 52px; inset: 4px;
                 enabled: Store.playback-ready; clicked => { Store.cycle-speed(); }
@@ -346,7 +353,7 @@ export component Player inherits FocusScope {
                 }
             }
             expand := Action {
-                icon-ink: Theme.text;
+                icon-ink: Theme.text; client-tooltip: !root.fullscreen;
                 label: Store.player-fullscreen ? "Exit fullscreen" : "Enter fullscreen"; quiet: true; icon-only: true;
                 symbol: Store.player-fullscreen ? @image-url("../../../../assets/icons/exit-fullscreen.svg") : @image-url("../../../../assets/icons/fullscreen.svg");
                 clicked => { Store.toggle-fullscreen(); }
