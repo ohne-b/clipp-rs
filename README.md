@@ -24,6 +24,12 @@ and the [installation guide](docs/installation.md).
 
 [Documentation](docs/README.md) covers recording, shortcuts, playback and backups.
 
+## More projects
+
+[crosshair-rs](https://github.com/ohne-b/crosshair-rs) is a customizable crosshair overlay for Windows.
+
+[See all my projects](https://ohne-b.github.io/)
+
 ## RAM usage
 
 <picture>
