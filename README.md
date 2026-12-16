@@ -26,7 +26,7 @@ and the [installation guide](docs/installation.md).
 
 ## More projects
 
-[crosshair-rs](https://github.com/ohne-b/crosshair-rs) is a customizable crosshair overlay for Windows.
+<a href="https://github.com/ohne-b/crosshair-rs"><img src="https://raw.githubusercontent.com/ohne-b/crosshair-rs/33c51bd4d65eea49f67f1fedc1fe254e5afe8279/assets/logo.svg" width="20" height="20" align="middle" alt="">&nbsp;crosshair-rs</a> is a customizable crosshair overlay for Windows.
 
 [See all my projects](https://ohne-b.github.io/)
 
