@@ -26,7 +26,7 @@ pub(super) fn valid_media_name(id: &str, filename: &str) -> bool {
         return false;
     };
     let extension = match prefix {
-        "Clip" | "Session" | "Import" => ".mp4",
+        "Clip" | "Session" | "Import" | "Edit" => ".mp4",
         "Screenshot" => ".png",
         _ => return false,
     };

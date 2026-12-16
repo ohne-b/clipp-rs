@@ -65,6 +65,7 @@ impl Engine {
             encoding: Some(encoding),
             capture,
             jobs: self.media.pending_jobs(),
+            render: Some(self.media.render_status()),
             library_revision: self.media.revision(),
             last_event: self.last.clone(),
             update: self.updates.status(),
@@ -350,6 +351,13 @@ impl Engine {
                 }
                 self.last = "Finalizing session".into();
             }
+            Command::Render { edit } => {
+                if let clipp_protocol::EditOutput::Export { path } = &edit.output {
+                    local_path(path)?;
+                }
+                return Ok(json!({"token": self.media.render(edit)?}));
+            }
+            Command::CancelRender { token } => self.media.cancel_render(token)?,
             job => {
                 if let Command::Import { path } | Command::Export { path, .. } = &job {
                     local_path(path)?;

@@ -1,3 +1,4 @@
+mod edit;
 mod files;
 mod ingest;
 mod queries;
@@ -197,7 +198,7 @@ impl Library {
         )?;
         checked(delete_managed(&media))?;
         checked(delete_managed(&thumb))?;
-        if id.starts_with("Session-") {
+        if id.starts_with("Session-") || id.starts_with("Edit-") {
             checked(delete_managed(&media.with_extension("bookmarks.json")))?;
         }
         checked(

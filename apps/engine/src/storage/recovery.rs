@@ -6,6 +6,7 @@ use std::fs;
 
 impl Library {
     pub fn recover(&self) -> Result<(), String> {
+        self.clean_share_cache();
         let media = self.root.join("media");
         let purges = {
             let mut query = checked(self.db.prepare("SELECT id FROM clips WHERE trashed=2"))?;
@@ -60,8 +61,9 @@ impl Library {
             }
             let name = file.file_name();
             let name = name.to_string_lossy();
-            if name.starts_with("Import-")
+            if (name.starts_with("Import-") || name.starts_with("Edit-"))
                 && let Some(id) = name.strip_suffix(".part")
+                && valid_media_name(id, &format!("{id}.mp4"))
                 && !self.has_clip(id)?
                 && let Err(error) = fs::remove_file(file.path())
             {

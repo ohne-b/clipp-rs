@@ -178,7 +178,7 @@ impl Library {
         let path = self.root.join("media").join(filename);
         let kind: String = row.get(3)?;
         let duration_ms = get_u64(row, 4)?;
-        let bookmarks_ms = if with_bookmarks && kind == "session" {
+        let bookmarks_ms = if with_bookmarks && (kind == "session" || id.starts_with("Edit-")) {
             read_bookmarks(&path, duration_ms)
         } else {
             Vec::new()
