@@ -431,6 +431,30 @@ fn edits_keep_sources_and_only_publish_verified_outputs() {
     assert_eq!(tracks.len(), 2);
     assert_eq!(tracks[0]["nb_read_frames"], "120");
     assert_eq!(tracks[1]["codec_name"], "aac");
+    // Only the second input (880 Hz) should be audible. Counting tracks alone
+    // would not detect accidentally retaining the default recording mix.
+    let samples = invoke(
+        media_command(&ffmpeg)
+            .args(["-nostdin", "-v", "error", "-ss", "1", "-i"])
+            .arg(&copy.path)
+            .args([
+                "-map", "0:a:0", "-t", "0.25", "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1",
+            ]),
+        "audio verification",
+        QUICK_JOB,
+    )
+    .unwrap();
+    let crossings = samples
+        .chunks_exact(2)
+        .map(|pair| i16::from_le_bytes([pair[0], pair[1]]) > 0)
+        .collect::<Vec<_>>()
+        .windows(2)
+        .filter(|pair| pair[0] != pair[1])
+        .count();
+    assert!(
+        (435..=445).contains(&crossings),
+        "unexpected tone: {crossings} crossings"
+    );
     edit.audio = None;
     edit.limit_mb = None;
     edit.quality = Quality::Compact;

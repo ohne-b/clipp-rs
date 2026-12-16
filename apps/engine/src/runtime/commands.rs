@@ -355,7 +355,7 @@ impl Engine {
                 if let clipp_protocol::EditOutput::Export { path } = &edit.output {
                     local_path(path)?;
                 }
-                return Ok(json!({"token": self.media.render(edit)?}));
+                return Ok(json!({"pid": std::process::id(), "token": self.media.render(edit)?}));
             }
             Command::CancelRender { token } => self.media.cancel_render(token)?,
             job => {

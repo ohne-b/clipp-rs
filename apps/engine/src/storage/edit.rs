@@ -35,7 +35,7 @@ impl Library {
                     || title.chars().count() > 120
                     || title.contains(char::is_control)
                 {
-                    return Err("Choose a clip title of 1?120 characters".into());
+                    return Err("Choose a clip title of 1–120 characters".into());
                 }
                 self.root.join("media").join(&filename)
             }
@@ -68,7 +68,11 @@ impl Library {
             )?;
             let output = self.probe(&staging)?;
             let duration = (edit.end_us - edit.start_us) / 1000;
-            if !output.h264 || !output.aac || output.duration_ms.abs_diff(duration) > 125 {
+            if !output.h264
+                || !output.aac
+                || output.audio_tracks != usize::from(edit.audio.is_some())
+                || output.duration_ms.abs_diff(duration) > 125
+            {
                 return Err(
                     "Could not verify the rendered clip. Try adjusting the selection.".into(),
                 );

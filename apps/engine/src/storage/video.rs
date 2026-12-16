@@ -50,6 +50,11 @@ impl Library {
                 .split(',')
                 .any(|name| name == "mov"),
             h264: video.codec_name == "h264" && video.pix_fmt.as_deref() == Some("yuv420p"),
+            audio_tracks: probed
+                .streams
+                .iter()
+                .filter(|s| s.codec_type == "audio")
+                .count(),
             aac: probed
                 .streams
                 .iter()
@@ -197,6 +202,7 @@ pub(super) struct VideoInfo {
     pub(super) mov: bool,
     pub(super) h264: bool,
     pub(super) aac: bool,
+    pub(super) audio_tracks: usize,
 }
 
 fn seconds(value: &str) -> Option<f64> {
