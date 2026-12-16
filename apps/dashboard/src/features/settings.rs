@@ -331,7 +331,7 @@ pub(crate) fn apply_edit(current: &mut Settings, before: &Settings, after: Setti
         }
     }
     copy_changes!(current, before, after; target, width, height, fps, bitrate_kbps, replay_seconds,
-        encoder, desktop_audio, microphone, replay_enabled, discord_presence, discord_game, start_clips_muted, playback_volume);
+        encoder, desktop_audio, microphone, replay_enabled, discord_presence, discord_game, start_clips_muted, playback_volume, theme);
     if let (Some(c), Some(b), Some(a)) = (&mut current.encoding, &before.encoding, after.encoding) {
         copy_changes!(c, b, a; format, performance, audio, suppress_mic_noise);
     }

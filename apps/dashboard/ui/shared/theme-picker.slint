@@ -1,0 +1,72 @@
+import { Theme, ThemePalette } from "tokens.slint";
+import { Store } from "models.slint";
+import { Action } from "controls.slint";
+
+component ThemePreview inherits Rectangle {
+    in property <ThemePalette> palette;
+    width: 100px; height: 56px;
+    background: palette.canvas; border-radius: 5px; clip: true;
+    Rectangle { y: 0px; height: 10px; background: root.palette.surface; }
+    Rectangle { x: 0px; width: 16px; background: root.palette.surface; }
+    Rectangle { x: 22px; y: 4px; width: 14px; height: 2px; background: root.palette.muted; }
+    for i in 2: Rectangle {
+        x: 86px + i * 6px; y: 4px; width: 3px; height: 2px; background: root.palette.muted;
+    }
+    Rectangle { x: 5px; y: 3px; width: 6px; height: 4px; border-radius: 1px; background: root.palette.accent; }
+    for i in 3: Rectangle {
+        x: 5px; y: 16px + i * 10px; width: 6px; height: 5px; border-radius: 1px;
+        background: i == 0 ? root.palette.accent : root.palette.muted;
+    }
+    Rectangle {
+        x: 22px; y: 16px; width: 37px; height: 34px; border-radius: 3px; background: root.palette.surface;
+        Rectangle { x: 5px; y: 5px; width: 16px; height: 3px; background: root.palette.text; }
+        Rectangle { x: 5px; y: 13px; width: 25px; height: 2px; background: root.palette.muted; }
+        Rectangle { x: 5px; y: 23px; width: 20px; height: 6px; border-radius: 2px; background: root.palette.accent; }
+    }
+    Rectangle {
+        x: 64px; y: 16px; width: 30px; height: 34px; border-radius: 3px; background: root.palette.surface;
+        for i in 3: Rectangle {
+            x: 5px; y: 8px + i * 8px; width: 20px; height: 2px; background: root.palette.border;
+            Rectangle {
+                x: i == 1 ? 12px : 4px; y: -1px; width: 4px; height: 4px; border-radius: 2px;
+                background: i == 0 ? root.palette.accent : root.palette.muted;
+            }
+        }
+    }
+}
+
+export component ThemePicker inherits HorizontalLayout {
+    accessible-role: radio-group;
+    accessible-label: "Theme";
+    spacing: 10px; alignment: start;
+    height: 90px; vertical-stretch: 0;
+    for option[index] in Theme.choices: Action {
+        property <bool> current: Theme.selected == index;
+        label: option.name;
+        accessible-role: radio-button; accessible-checkable: true; accessible-checked: self.current;
+        width: 108px; height: root.height;
+        enabled: Store.connected;
+        display-text: ""; background: transparent;
+        clicked => { if !self.current { Store.select-theme(index); } }
+        Rectangle {
+            x: (parent.width - self.width) / 2; y: 0px; width: 108px; height: 64px;
+            border-radius: Theme.radius;
+            border-width: parent.current || parent.focus-visible ? 2px : 1px;
+            border-color: parent.focus-visible ? Theme.text : parent.current ? Theme.accent
+                : parent.hovered ? Theme.muted : Theme.border;
+            ThemePreview { x: 4px; y: 4px; palette: option; }
+        }
+        HorizontalLayout {
+            y: 68px; height: parent.height - self.y; alignment: center; spacing: 4px;
+            if parent.current: Image {
+                width: 14px; height: 14px; y: (parent.height - self.height) / 2;
+                source: @image-url("../../../../assets/icons/check.svg"); colorize: Theme.accent;
+            }
+            Text {
+                text: option.name; font-size: 12px; vertical-alignment: center;
+                font-weight: Theme.selected == index ? 700 : 500;
+                color: Theme.selected == index ? Theme.text : Theme.muted;
+            }
+        }
+    }
+}

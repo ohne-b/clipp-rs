@@ -22,8 +22,8 @@ use windows::Win32::{
             DwmSetWindowAttribute,
         },
         Gdi::{
-            GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
-            ScreenToClient,
+            COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_WINDOW, COLOR_WINDOWTEXT, GetMonitorInfoW,
+            GetSysColor, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow, ScreenToClient,
         },
     },
     System::{
@@ -32,6 +32,7 @@ use windows::Win32::{
         Threading::CreateMutexW,
     },
     UI::{
+        Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW},
         Controls::MARGINS,
         HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi},
         Input::KeyboardAndMouse::{
@@ -394,6 +395,64 @@ fn drag_window(hwnd: HWND) {
     }
 }
 
+pub(crate) fn set_theme(ui: &Dashboard, choice: clipp_protocol::AppTheme) {
+    let theme = ui.global::<crate::Theme>();
+    if theme.get_selected() != choice as i32 {
+        theme.set_selected(choice as i32);
+        apply_colors(ui);
+    }
+}
+
+fn apply_colors(ui: &Dashboard) {
+    let theme = ui.global::<crate::Theme>();
+    let Ok(hwnd) = hwnd(ui) else {
+        return;
+    };
+    slint::private_unstable_api::re_exports::WindowInner::from_pub(ui.window())
+        .context()
+        .set_accent_color(theme.get_accent());
+    let border = theme.get_border();
+    let value = u32::from_le_bytes([border.red(), border.green(), border.blue(), 0]);
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_BORDER_COLOR,
+            (&value as *const u32).cast(),
+            size_of::<u32>() as u32,
+        );
+    }
+}
+
+fn refresh_colors(ui: &Dashboard) {
+    let mut contrast = HIGHCONTRASTW {
+        cbSize: size_of::<HIGHCONTRASTW>() as u32,
+        ..Default::default()
+    };
+    let enabled = unsafe {
+        SystemParametersInfoW(
+            SPI_GETHIGHCONTRAST,
+            contrast.cbSize,
+            Some((&mut contrast as *mut HIGHCONTRASTW).cast()),
+            Default::default(),
+        )
+        .is_ok()
+            && contrast.dwFlags.contains(HCF_HIGHCONTRASTON)
+    };
+    let theme = ui.global::<crate::Theme>();
+    if enabled {
+        let color = |index| {
+            let [r, g, b, _] = unsafe { GetSysColor(index) }.to_le_bytes();
+            slint::Color::from_rgb_u8(r, g, b)
+        };
+        theme.set_system_background(color(COLOR_WINDOW));
+        theme.set_system_text(color(COLOR_WINDOWTEXT));
+        theme.set_system_accent(color(COLOR_HIGHLIGHT));
+        theme.set_system_on_accent(color(COLOR_HIGHLIGHTTEXT));
+    }
+    theme.set_high_contrast(enabled);
+    apply_colors(ui);
+}
+
 impl InstanceWindow {
     pub fn attach(ui: &Dashboard, marker: Vec<u16>) -> Result<Self> {
         let hwnd = hwnd(ui)?;
@@ -442,7 +501,6 @@ impl InstanceWindow {
             for (attribute, value) in [
                 (DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND.0),
                 (DWMWA_USE_IMMERSIVE_DARK_MODE, 1),
-                (DWMWA_BORDER_COLOR, 0x303030),
             ] {
                 let _ = DwmSetWindowAttribute(
                     hwnd,
@@ -451,6 +509,7 @@ impl InstanceWindow {
                     size_of::<i32>() as u32,
                 );
             }
+            refresh_colors(ui);
             let _ = DwmExtendFrameIntoClientArea(
                 hwnd,
                 &MARGINS {
@@ -563,6 +622,9 @@ unsafe extern "system" fn instance_message(
     unsafe {
         let hit = wparam.0 as u32;
         match message {
+            WM_SETTINGCHANGE | WM_SYSCOLORCHANGE | WM_THEMECHANGED => {
+                let _ = state.ui.upgrade_in_event_loop(|ui| refresh_colors(&ui));
+            }
             WM_NCCALCSIZE | WM_NCPAINT => return LRESULT(0),
             WM_NCACTIVATE if !IsIconic(hwnd).as_bool() => {
                 return DefSubclassProc(hwnd, message, wparam, LPARAM(-1));

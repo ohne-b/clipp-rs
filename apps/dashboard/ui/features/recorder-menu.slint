@@ -10,11 +10,11 @@ component LinkRow inherits Action {
     quiet: true; align-left: true; horizontal-stretch: 1; height: 38px; icon-size: 15px;
     Text {
         x: 152px; width: parent.width - self.x - (root.navigates ? 30px : 12px); height: parent.height;
-        text: root.value; color: Theme.soft; font-size: 12px; vertical-alignment: center; horizontal-alignment: right; overflow: elide;
+        text: root.value; color: Theme.muted; font-size: 12px; vertical-alignment: center; horizontal-alignment: right; overflow: elide;
     }
     if root.navigates: Text {
         x: parent.width - 22px; width: 12px; height: parent.height;
-        text: "›"; color: Theme.soft; font-size: 15px; vertical-alignment: center; horizontal-alignment: center;
+        text: "›"; color: Theme.muted; font-size: 15px; vertical-alignment: center; horizontal-alignment: center;
     }
 }
 
@@ -32,13 +32,13 @@ export component RecorderMenu inherits Rectangle {
     callback screenshot;
     callback pick-mic(int);
     out property <length> menu-height: content.preferred-height;
-    background: Theme.surface; border-color: Theme.line; border-width: 1px; border-radius: Theme.workspace-radius;
+    background: Theme.surface; border-color: Theme.border; border-width: 1px; border-radius: Theme.workspace-radius;
     TouchArea {}
     content := VerticalLayout {
         padding: 10px; spacing: 4px;
         HorizontalLayout {
             padding-left: 8px; height: 34px;
-            Text { text: "REPLAY RECORDING"; font-size: 11px; font-weight: 650; color: Theme.soft; vertical-alignment: center; horizontal-stretch: 1; }
+            Text { text: "REPLAY RECORDING"; font-size: 11px; font-weight: 650; color: Theme.muted; vertical-alignment: center; horizontal-stretch: 1; }
             ReplaySwitch {
                 checked: root.replay-enabled; enabled: Store.connected && !root.recording;
                 clicked => { root.toggle-replay(); }
@@ -59,8 +59,8 @@ export component RecorderMenu inherits Rectangle {
                 }
                 VerticalLayout {
                     alignment: center; spacing: 3px; horizontal-stretch: 1;
-                    Text { text: root.window-source && Store.detected-game != "" ? Store.detected-game : root.source-name; color: Theme.ink; font-size: 14px; font-weight: 600; overflow: elide; }
-                    if !Store.automatic-game: Text { text: root.window-source ? (Store.detected-game == "" ? "Window capture" : "Game capture") : Store.detected-game != "" ? "Desktop · " + Store.detected-game : "Desktop capture"; color: Theme.soft; font-size: 12px; }
+                    Text { text: root.window-source && Store.detected-game != "" ? Store.detected-game : root.source-name; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
+                    if !Store.automatic-game: Text { text: root.window-source ? (Store.detected-game == "" ? "Window capture" : "Game capture") : Store.detected-game != "" ? "Desktop · " + Store.detected-game : "Desktop capture"; color: Theme.muted; font-size: 12px; }
                 }
                 if Store.supports-games && Store.detected-game == "": Rectangle {
                     width: 32px;
@@ -73,17 +73,17 @@ export component RecorderMenu inherits Rectangle {
         LinkRow { label: "Recording quality"; value: Store.recording-quality; symbol: @image-url("../../../../assets/icons/movie.svg"); clicked => { root.quality(); } }
         HorizontalLayout {
             padding-left: 10px; padding-right: 6px; height: 38px; spacing: 10px;
-            Text { text: "Microphone"; color: Theme.ink; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
+            Text { text: "Microphone"; color: Theme.text; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
             if !root.recording && Store.preset-mic-label == "": DropDown {
                 y: (parent.height - self.height) / 2; width: 162px; model: Store.mic-options; current-index: Store.active-microphone;
                 menu-top: root.absolute-position.y + 6px; menu-bottom: root.absolute-position.y + root.height - 6px;
                 menu-right: root.absolute-position.x + root.width - 6px;
                 accessible-label: "Recorder microphone"; selected(index) => { root.pick-mic(index); }
             }
-            if root.recording || Store.preset-mic-label != "": Text { width: 162px; text: Store.preset-mic-label != "" ? Store.preset-mic-label : Store.mic-options[Store.active-microphone]; color: Theme.soft; font-size: 12px; overflow: elide; vertical-alignment: center; horizontal-alignment: right; }
+            if root.recording || Store.preset-mic-label != "": Text { width: 162px; text: Store.preset-mic-label != "" ? Store.preset-mic-label : Store.mic-options[Store.active-microphone]; color: Theme.muted; font-size: 12px; overflow: elide; vertical-alignment: center; horizontal-alignment: right; }
         }
         LinkRow { label: "System audio"; value: Store.preset-system-label != "" ? Store.preset-system-label : Store.active-system-audio; symbol: @image-url("../../../../assets/icons/volume.svg"); clicked => { root.audio(); } }
-        Rectangle { height: 1px; background: Theme.line; }
+        Rectangle { height: 1px; background: Theme.border; }
         if Store.has-screenshot-support: LinkRow {
             label: "Take screenshot"; navigates: false;
             value: Store.saved-shortcuts.screenshot != "" ? Store.saved-shortcuts.screenshot : "Unassigned";

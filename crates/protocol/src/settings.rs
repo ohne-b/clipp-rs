@@ -1,5 +1,14 @@
 use serde::{Deserialize, Serialize};
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AppTheme {
+    #[default]
+    Default,
+    OhneB,
+    Oled,
+}
+
 pub const AUTO_GAME: &str = "game:auto";
 pub const DEFAULT_SCREENSHOT_HOTKEY: &str = "F7";
 
@@ -87,6 +96,8 @@ pub struct Settings {
     pub start_clips_muted: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub playback_volume: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub theme: Option<AppTheme>,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -113,6 +124,7 @@ impl Default for Settings {
             discord_game: None,
             start_clips_muted: None,
             playback_volume: None,
+            theme: None,
         }
     }
 }
@@ -238,6 +250,28 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_settings_omit_theme_and_saved_choices_round_trip() {
+        let mut settings: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(settings.theme, None);
+        assert!(
+            serde_json::to_value(&settings)
+                .unwrap()
+                .get("theme")
+                .is_none()
+        );
+        for (theme, name) in [
+            (AppTheme::Default, "default"),
+            (AppTheme::OhneB, "ohneb"),
+            (AppTheme::Oled, "oled"),
+        ] {
+            settings.theme = Some(theme);
+            let saved = serde_json::to_value(&settings).unwrap();
+            assert_eq!(saved["theme"], name);
+            assert_eq!(serde_json::from_value::<Settings>(saved).unwrap(), settings);
+        }
+    }
 
     #[test]
     fn old_settings_keep_unity_gain_and_native_cursor_behavior() {

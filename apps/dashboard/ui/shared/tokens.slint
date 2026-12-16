@@ -1,18 +1,84 @@
+export struct ThemePalette {
+    name: string,
+    canvas: color,
+    preview: color,
+    surface: color,
+    field: color,
+    raised: color,
+    hover: color,
+    raised-hover: color,
+    track: color,
+    focus-fill: color,
+    seek-track: color,
+    border: color,
+    text: color,
+    muted: color,
+    accent: color,
+    on-accent: color,
+    accent-hover: color,
+}
+
 export global Theme {
-    out property <brush> canvas: #171717;
-    out property <brush> surface: #1e1e1e;
-    out property <brush> field: #252525;
-    out property <brush> raised: #292929;
-    out property <brush> hover: #252525;
-    out property <brush> raised-hover: #2e2e2e;
-    out property <brush> track: #333333;
-    out property <brush> focus-fill: #505054;
-    out property <brush> line: #303030;
-    out property <brush> ink: #f4f4f5;
-    out property <brush> soft: #a1a1aa;
-    out property <brush> accent: #3dd68c;
-    out property <brush> accent-hover: #48dd96;
-    out property <brush> live: #f18b8b;
+    in-out property <int> selected;
+    out property <[ThemePalette]> choices: [
+        {
+            name: "Default",
+            canvas: #171717, preview: #141414, surface: #1e1e1e,
+            field: #252525, raised: #292929, hover: #252525,
+            raised-hover: #2e2e2e, track: #333333, focus-fill: #505054, seek-track: #454549,
+            border: #303030, text: #f4f4f5, muted: #a1a1aa,
+            accent: #3dd68c, accent-hover: #48dd96, on-accent: #101915,
+        },
+        {
+            name: "OhneB",
+            canvas: #1d1a18, preview: #181513, surface: #25211e,
+            field: #302925, raised: #352c27, hover: #3b302b,
+            raised-hover: #40332d, track: #4a3930, focus-fill: #604838, seek-track: #67544a,
+            border: #4d3d35, text: #f2ebe6, muted: #b7a79d,
+            accent: #df783c, accent-hover: #ef9056, on-accent: #1d130d,
+        },
+        {
+            name: "OLED",
+            canvas: #000000, preview: #000000, surface: #0c0c0c,
+            field: #161616, raised: #1c1c1c, hover: #242424,
+            raised-hover: #292929, track: #303030, focus-fill: #424246, seek-track: #454549,
+            border: #292929, text: #f4f4f5, muted: #aaaab1,
+            accent: #3dd68c, accent-hover: #48dd96, on-accent: #080808,
+        },
+    ];
+
+    private property <ThemePalette> palette: choices[selected];
+
+    // Windows contrast colors take precedence without changing the saved selection.
+    in-out property <bool> high-contrast;
+    in property <color> system-background;
+    in property <color> system-text;
+    in property <color> system-accent;
+    in property <color> system-on-accent;
+
+    out property <color> canvas: high-contrast ? system-background : palette.canvas;
+    out property <color> preview: high-contrast ? system-background : palette.preview;
+    out property <color> surface: high-contrast ? system-background : palette.surface;
+    out property <color> field: high-contrast ? system-background : palette.field;
+    out property <color> raised: high-contrast ? system-background : palette.raised;
+    out property <color> hover: high-contrast ? system-background : palette.hover;
+    out property <color> raised-hover: high-contrast ? system-background : palette.raised-hover;
+    out property <color> track: high-contrast ? system-text : palette.track;
+    out property <color> focus-fill: high-contrast ? system-background : palette.focus-fill;
+    out property <color> seek-track: high-contrast ? system-text : palette.seek-track;
+    out property <color> border: high-contrast ? system-text : palette.border;
+    out property <color> text: high-contrast ? system-text : palette.text;
+    out property <color> muted: high-contrast ? system-text : palette.muted;
+    out property <color> accent: high-contrast ? system-accent : palette.accent;
+    out property <color> on-accent: high-contrast ? system-on-accent : palette.on-accent;
+    out property <color> accent-hover: high-contrast ? system-accent : palette.accent-hover;
+    out property <color> live: high-contrast ? system-text : #f18b8b;
+    out property <color> media-overlay: high-contrast ? system-background : #12121688;
+    out property <color> media-hover: high-contrast ? system-background : #242428bb;
+    out property <color> media-pressed: high-contrast ? system-background : #101014df;
+    out property <color> media-focus: high-contrast ? system-background : #353539eb;
+    out property <color> media-badge: high-contrast ? system-background : #101013a8;
+    out property <color> player: high-contrast ? system-background : #0c0c0d;
 
     out property <length> radius: 8px;
     out property <length> group-radius: 10px;

@@ -321,6 +321,7 @@ fn status() -> Result<Status> {
     status.settings.discord_presence = status.discord_presence;
     status.settings.start_clips_muted = status.start_clips_muted;
     status.settings.playback_volume = status.playback_volume;
+    status.settings.theme = status.theme;
     status.settings.preferences = status.preferences.take();
     status.settings.recording_options = status.recording_options;
     status.settings.encoding = status.encoding;

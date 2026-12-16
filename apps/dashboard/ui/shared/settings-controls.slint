@@ -12,23 +12,23 @@ export component SettingRow inherits Rectangle {
     HorizontalLayout {
         y: (parent.height - 32px) / 2; height: 32px; spacing: 16px;
         Text {
-            text: root.label; color: Theme.ink; font-size: 12px; horizontal-stretch: 1;
+            text: root.label; color: Theme.text; font-size: 12px; horizontal-stretch: 1;
             vertical-alignment: center; overflow: elide; min-width: 0px;
         }
         Rectangle { width: root.control-width; @children }
     }
-    if !root.last: Rectangle { x: 0px; y: parent.height - 1px; height: 1px; background: Theme.line; }
+    if !root.last: Rectangle { x: 0px; y: parent.height - 1px; height: 1px; background: Theme.border; }
 }
 
 export component SettingsGroup inherits Rectangle {
     height: rows.preferred-height;
     vertical-stretch: 0;
-    border-radius: Theme.group-radius; border-width: 1px; border-color: Theme.line; background: Theme.surface;
+    border-radius: Theme.group-radius; border-width: 1px; border-color: Theme.border; background: Theme.surface;
     rows := VerticalLayout { padding-left: 16px; padding-right: 16px; @children }
 }
 
 export component GroupLabel inherits Text {
-    color: Theme.soft; font-size: 11px; font-weight: 600;
+    color: Theme.muted; font-size: 11px; font-weight: 600;
     height: 36px; vertical-alignment: center;
 }
 
@@ -43,12 +43,12 @@ export component SettingSwitch inherits Action {
     accessible-role: switch; accessible-checked: root.checked;
     Rectangle {
         y: (parent.height - self.height) / 2; width: 34px; height: 20px; border-radius: 10px;
-        border-width: 1px; border-color: root.focus-visible ? Theme.ink : transparent;
-        background: root.checked ? Theme.accent : root.hovered ? #393939 : Theme.line;
+        border-width: 1px; border-color: root.focus-visible ? Theme.text : transparent;
+        background: root.checked ? Theme.accent : root.hovered && !Theme.high-contrast ? Theme.raised-hover : Theme.border;
         animate background { duration: 120ms; easing: ease-out; }
         Rectangle {
             x: root.checked ? 17px : 3px; y: 3px; width: 14px; height: 14px; border-radius: 7px;
-            background: root.checked ? Theme.canvas : Theme.soft;
+            background: root.checked ? Theme.on-accent : Theme.high-contrast ? Theme.canvas : Theme.muted;
             animate x, background { duration: 120ms; easing: ease-out; }
         }
     }

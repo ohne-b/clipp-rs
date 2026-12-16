@@ -11,17 +11,17 @@ export component StorageSettings inherits VerticalLayout {
         VerticalLayout {
             padding-top: 16px; padding-bottom: 16px; spacing: 12px;
             Text {
-                text: "Current library"; color: Theme.ink; font-size: 13px; font-weight: 600;
+                text: "Current library"; color: Theme.text; font-size: 13px; font-weight: 600;
             }
             if Store.library-path != "": Text {
-                text: Store.library-path; color: Theme.soft; font-size: 12px; wrap: char-wrap;
+                text: Store.library-path; color: Theme.muted; font-size: 12px; wrap: char-wrap;
             }
             if Store.storage-usage != "": StorageUsage {}
             if Store.storage-warning != "": Text {
                 text: Store.storage-warning; color: Theme.live; font-size: 12px; wrap: word-wrap;
             }
         }
-        Rectangle { height: 1px; background: Theme.line; }
+        Rectangle { height: 1px; background: Theme.border; }
         SettingRow {
             label: "Selected folder"; control-width: folder-actions.preferred-width; last: true;
             folder-actions := HorizontalLayout {
@@ -37,11 +37,11 @@ export component StorageSettings inherits VerticalLayout {
             padding-bottom: 16px; spacing: 6px;
             Text {
                 text: Store.storage-folder == "" ? "Default library folder" : Store.storage-folder;
-                color: Theme.ink; font-size: 12px; wrap: char-wrap;
+                color: Theme.text; font-size: 12px; wrap: char-wrap;
             }
             Text {
                 text: "Folder changes take effect when the recorder restarts. Existing clips stay where they are.";
-                color: Theme.soft; font-size: 12px; wrap: word-wrap;
+                color: Theme.muted; font-size: 12px; wrap: word-wrap;
             }
         }
     }
@@ -58,6 +58,6 @@ export component StorageSettings inherits VerticalLayout {
     }
     if Store.budget-index > 0: Text {
         text: "After each save, the recorder permanently deletes the oldest recordings as needed. Favorites, imports and the latest save are protected.";
-        color: Theme.soft; font-size: 12px; wrap: word-wrap;
+        color: Theme.muted; font-size: 12px; wrap: word-wrap;
     }
 }

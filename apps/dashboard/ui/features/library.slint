@@ -20,10 +20,10 @@ component GameFilter inherits Action {
         close-policy:close-on-click-outside;
         forward-focus:search;
         Rectangle {
-            border-radius:Theme.group-radius;border-width:1px;border-color:Theme.line;background:Theme.surface;
+            border-radius:Theme.group-radius;border-width:1px;border-color:Theme.border;background:Theme.surface;
             VerticalLayout {padding:8px;spacing:5px;
                 search := SearchField {hint:"Search games";value <=> root.query;}
-                if root.matches.length==0: Text {text:"No matching games";color:Theme.soft;font-size:12px;vertical-alignment:center;}
+                if root.matches.length==0: Text {text:"No matching games";color:Theme.muted;font-size:12px;vertical-alignment:center;}
                 if root.matches.length>0: ListView {horizontal-scrollbar-policy:always-off;
                     for idx in root.matches: Action {
                         property <image> art:Store.game-art(Store.library-path,Store.game-options[idx]);
@@ -74,10 +74,10 @@ component SelectedGames inherits Rectangle {
 component CardButton inherits Action {
     width: 32px; height: 32px; icon-size: 18px; icon-only: true;
     border-radius: Theme.radius; border-width: self.focus-visible ? 1px : 0px;
-    border-color: Theme.ink;
-    background: self.pressed ? #101014df : self.focus-visible ? #353539eb : self.hovered ? #242428bb : #12121688;
+    border-color: Theme.text;
+    background: self.pressed ? Theme.media-pressed : self.focus-visible ? Theme.media-focus : self.hovered ? Theme.media-hover : Theme.media-overlay;
     opacity: 1;
-    icon-ink: self.enabled ? Theme.ink : #a1a1aa;
+    icon-ink: self.enabled ? Theme.text : Theme.muted;
 }
 
 component ClipMenu inherits Action {
@@ -87,7 +87,7 @@ component ClipMenu inherits Action {
     symbol: @image-url("../../../../assets/icons/dots.svg");
     opacity: root.reveal || self.hovered || self.focus-visible || menu.is-open ? 1 : 0;
     background: transparent;
-    icon-ink: menu.is-open || self.focus-visible ? Theme.accent : self.hovered ? Theme.ink : Theme.soft;
+    icon-ink: menu.is-open || self.focus-visible ? Theme.accent : self.hovered ? Theme.text : Theme.muted;
     clicked => { menu.show(); }
     menu := PopupWindow {
         width: 140px; height: 76px;
@@ -95,7 +95,7 @@ component ClipMenu inherits Action {
         close-policy: close-on-click-outside;
         Rectangle {
             background: Theme.surface; border-radius: Theme.group-radius;
-            border-color: Theme.line; border-width: 1px;
+            border-color: Theme.border; border-width: 1px;
             VerticalLayout {
                 padding: 6px;
                 Action {
@@ -147,7 +147,7 @@ component Tile inherits Rectangle {
             spacing: 0px;
             Rectangle {
                 vertical-stretch: 1;
-                background: #141414;
+                background: Theme.preview;
                 clip: true;
                 if root.card.has-thumbnail && root.preview-opacity < 1: Image {
                     x: 0px;
@@ -172,7 +172,7 @@ component Tile inherits Rectangle {
                     width: 28px; height: 28px;
                     source: root.card.duration == "" ? @image-url("../../../../assets/icons/photo-video.svg")
                         : @image-url("../../../../assets/icons/player-play.svg");
-                    colorize: Theme.soft;
+                    colorize: Theme.muted;
                 }
                 if root.previewing: Rectangle {
                     x: 0px; y: parent.height - self.height; width: parent.width; height: 2px; background: #00000066;
@@ -186,10 +186,10 @@ component Tile inherits Rectangle {
                     width: time.preferred-width + 18px;
                     height: 23px;
                     border-radius: self.height / 2;
-                    background: #101013a8;
+                    background: Theme.media-badge;
                     time := Text {
                         text: root.card.duration;
-                        color: Theme.ink;
+                        color: Theme.text;
                         font-size: 12px; font-weight: 600;
                         horizontal-alignment: center;
                         vertical-alignment: center;
@@ -201,8 +201,8 @@ component Tile inherits Rectangle {
                     label: (root.checked ? "Deselect " : "Select ") + root.card.title;
                     symbol: root.checked ? @image-url("../../../../assets/icons/check.svg") : @image-url("../../../../assets/icons/square.svg");
                     accessible-checkable: true; accessible-checked: root.checked;
-                    background: root.checked ? Theme.accent : self.hovered ? #232327dd : #12121688;
-                    icon-ink: root.checked ? #101915 : Theme.ink;
+                    background: root.checked ? Theme.accent : self.hovered ? Theme.media-hover : Theme.media-overlay;
+                    icon-ink: root.checked ? Theme.on-accent : Theme.text;
                     clicked => { Store.toggle-selection(root.card.id); }
                 }
                 sound := CardButton {
@@ -224,7 +224,7 @@ component Tile inherits Rectangle {
                     opacity: root.card.favorite || root.reveal || self.hovered || self.focus-visible ? 1 : 0;
                     label: root.card.favorite ? "Remove from favorites" : "Add to favorites";
                     symbol: root.card.favorite ? @image-url("../../../../assets/icons/star-filled.svg") : @image-url("../../../../assets/icons/star.svg");
-                    icon-ink: root.card.favorite ? Theme.accent : Theme.ink;
+                    icon-ink: root.card.favorite ? Theme.accent : Theme.text;
                     clicked => { Store.favorite-clip(root.card.id,!root.card.favorite); }
                 }
             }
@@ -248,18 +248,18 @@ component Tile inherits Rectangle {
                     spacing: 3px;
                     Text {
                         text: root.card.title;
-                        color: Theme.ink;
+                        color: Theme.text;
                         font-size: 13px;
                         font-weight: 600;
                         overflow: elide;
                     }
                     if Store.page == 5: Text {
-                        text: root.card.subtitle; color: Theme.soft; font-size: 12px; overflow: elide;
+                        text: root.card.subtitle; color: Theme.muted; font-size: 12px; overflow: elide;
                     }
                 }
                 if Store.page != 5 && root.width >= 220px && root.card.file-size != "": Text {
                     horizontal-stretch: 0; min-width: self.preferred-width;
-                    text: root.card.file-size; color: Theme.soft; font-size: 11px; vertical-alignment: center;
+                    text: root.card.file-size; color: Theme.muted; font-size: 11px; vertical-alignment: center;
                 }
                 Rectangle { horizontal-stretch: 1; }
                 if Store.supports-selection && Store.connected && !root.selecting && Store.page != 5 && Store.page != 2: ClipMenu {
@@ -271,7 +271,7 @@ component Tile inherits Rectangle {
 
         Rectangle {
             border-radius: root.border-radius; border-width: 1phx;
-            border-color: root.checked ? Theme.accent : Theme.line;
+            border-color: root.checked ? Theme.accent : Theme.border;
         }
     }
     focus := FocusScope {
@@ -329,11 +329,11 @@ component EmptyLibrary inherits Rectangle {
             }
         }
         Text {
-            text: root.title; color: Theme.ink; font-size: 16px; font-weight: 600;
+            text: root.title; color: Theme.text; font-size: 16px; font-weight: 600;
             horizontal-alignment: center;
         }
         if Store.library-ready && !root.filtered: Text {
-            text: root.guidance; color: Theme.soft; font-size: 12px; horizontal-alignment: center;
+            text: root.guidance; color: Theme.muted; font-size: 12px; horizontal-alignment: center;
         }
         if root.filtered: HorizontalLayout {
             alignment: center;
@@ -367,7 +367,7 @@ export component Library inherits Rectangle {
         x: sidebar.width; y: 0px; width: parent.width - self.x; height: 44px;
         if Store.selected-ids.length > 0: HorizontalLayout {
             y: 6px; height: 32px; padding-left: Theme.edge; padding-right: Theme.edge; spacing: 8px;
-            Text { text: "\{Store.selected-ids.length} selected"; color: Theme.ink; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+            Text { text: "\{Store.selected-ids.length} selected"; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
             Rectangle { horizontal-stretch: 1; }
             Action { label: "Cancel"; quiet: true; clicked => { Store.selected-ids = []; } }
             Action { label: "Move to trash"; symbol: @image-url("../../../../assets/icons/trash.svg"); enabled: Store.connected;
@@ -421,10 +421,10 @@ export component Library inherits Rectangle {
     sidebar := Rectangle {
         x: 0px; y: 0px; width: Store.library-collapsed ? 56px : Theme.sidebar-width;
         height: parent.height; background: Theme.surface; border-top-left-radius: Theme.workspace-radius;
-        Rectangle { x: parent.width - 1px; width: 1px; height: parent.height; background: Theme.line; }
+        Rectangle { x: parent.width - 1px; width: 1px; height: parent.height; background: Theme.border; }
         if !Store.library-collapsed: Text {
             x: Theme.edge; y: 0px; height: toolbar.height; text: "Library";
-            color: Theme.ink; font-size: 14px; font-weight: 600; vertical-alignment: center;
+            color: Theme.text; font-size: 14px; font-weight: 600; vertical-alignment: center;
         }
         VerticalLayout {
             y: toolbar.height; height: parent.height - self.y;
@@ -501,7 +501,7 @@ export component Library inherits Rectangle {
                     pure function snap(value: length) -> length { return round(value / 1phx) * 1phx; }
                     property <length> header-height: group.heading == "" ? 0px : 26px;
                     height: self.header-height + ceil(group.cards.length / self.columns) * (self.tile-height + self.gap);
-                    if group.heading != "": Text { x: 0px; y: 0px; height: 22px; text: group.heading; font-size: 12px; font-weight: 600; color: Theme.soft; vertical-alignment: center; }
+                    if group.heading != "": Text { x: 0px; y: 0px; height: 22px; text: group.heading; font-size: 12px; font-weight: 600; color: Theme.muted; vertical-alignment: center; }
                     for card[index] in group.cards: Tile {
                         property <length> left: mod(index, grid.columns) * (grid.column + grid.gap);
                         x: grid.snap(self.left);
@@ -515,7 +515,7 @@ export component Library inherits Rectangle {
                 padding-right: Theme.edge; height: 32px;
                 spacing: 8px;
                 Rectangle { horizontal-stretch: 1; }
-                Text { text: Store.page-label; color: Theme.soft; font-size: 12px; vertical-alignment: center; }
+                Text { text: Store.page-label; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
                 Action { label: "Previous"; enabled: Store.connected && Store.previous-page; clicked => { root.change-page(false); } }
                 Action { label: "Next"; enabled: Store.connected && Store.next-page; clicked => { root.change-page(true); } }
             }
