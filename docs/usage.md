@@ -258,8 +258,9 @@ to reopen it in place.
 
 ## Trim and share a clip
 
-Open a video and choose **Edit clip**. Drag the white handles to keep the part
-between them. Click the filmstrip to move the green playhead. Use **Set start**
+Open a video and choose **Edit clip**. The sidebar shows the selection duration
+beside **Selection**. Drag the white handles to keep the part between them.
+Click the filmstrip to move the playhead. Use **Set start**
 (**I**) and **Set end** (**O**) to trim at that position. The end marks the
 first frame to leave out.
 
@@ -291,5 +292,7 @@ for 1–4096 MB. If the selection cannot fit, shorten it or raise the limit.
 The editor leaves the original intact. The recorder can finish saving or exporting
 after you close the dashboard. Use **Cancel** while rendering to stop the job.
 
-For the whole file, use **Copy file** or **Export** in the regular player.
+For the whole file, use the two icons to the right of **Edit clip** in the
+player. The overlapping squares copy the file and the page with an arrow
+opens the export dialog.
 Both include every audio track in the original, even when playback is muted.

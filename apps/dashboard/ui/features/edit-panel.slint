@@ -54,28 +54,34 @@ export component EditPanel inherits Rectangle {
     callback focus-player;
     background: Theme.surface;
     private property <bool> available: Editor.ready && Store.connected && !Editor.rendering;
-    private property <bool> compact: root.height < 575px;
+    private property <bool> compact: root.height < 627px;
     Rectangle { x: 0px; width: 1phx; background: Theme.border; }
     VerticalLayout {
         padding: root.compact ? 14px : 18px;
+        padding-top: 10px;
         spacing: root.compact ? 8px : 12px;
         HorizontalLayout {
-            height: 28px; spacing: 9px;
+            height: 32px; spacing: 6px;
             Text {
                 text: "Selection"; font-weight: 650; color: Theme.text; font-size: 15px;
                 vertical-alignment: center; horizontal-stretch: 0;
             }
             Text {
                 text: Editor.selection; color: Theme.accent; font-weight: 600; font-size: 12px;
-                vertical-alignment: center; horizontal-stretch: 1;
+                vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; overflow: elide;
             }
             Action {
                 label: "Reset trim"; hint: "Reset trim and zoom";
                 symbol: @image-url("../../../../assets/icons/reset-trim.svg");
-                icon-only: true; quiet: true; icon-size: 16px; height: 28px;
+                icon-only: true; quiet: true; icon-size: 16px;
                 enabled: Editor.ready && (Editor.start > 0 || Editor.end < Editor.duration
                     || Editor.view-start > 0 || Editor.view-end < Editor.duration);
                 clicked => { root.focus-player(); Editor.reset(); }
+            }
+            Action {
+                label: "Close editor"; hint: "Close editor (Esc)"; symbol: @image-url("../../../../assets/icons/x.svg");
+                icon-only: true; quiet: true; icon-size: 20px;
+                clicked => { root.focus-player(); Editor.close(); }
             }
         }
         HorizontalLayout {

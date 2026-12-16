@@ -101,7 +101,7 @@ export component Player inherits FocusScope {
     }
 
     if !Store.player-fullscreen: HorizontalLayout {
-        x: Theme.edge; y: (root.video-top - self.height) / 2; width: root.width - 2 * self.x; height: 32px;
+        x: Theme.edge; y: (root.video-top - self.height) / 2; width: (root.editing ? stage.width : root.width) - 2 * self.x; height: 32px;
         spacing: 12px;
         if Store.selected-clip.game != "": Image {
             width: 24px; height: 24px; y: 4px; image-fit: contain;
@@ -126,34 +126,33 @@ export component Player inherits FocusScope {
             label: root.actual-size ? "Fit to window" : "Actual size";
             clicked => { root.actual-size = !root.actual-size; }
         }
-        if root.editing: Action {
-            label: "Close editor"; hint: "Close editor (Esc)"; symbol: @image-url("../../../../assets/icons/x.svg");
-            icon-only: true; quiet: true; icon-size: 20px;
-            clicked => { Editor.close(); root.focus(); }
-        }
-        if !root.editing && !Store.selected-trashed: Action {
-            label: Store.selected-clip.favorite ? "Remove from favorites" : "Add to favorites";
-            symbol: Store.selected-clip.favorite ? @image-url("../../../../assets/icons/star-filled.svg") : @image-url("../../../../assets/icons/star.svg");
-            icon-only: true; quiet: true; icon-ink: Store.selected-clip.favorite ? Theme.accent : Theme.muted;
-            enabled: Store.connected; clicked => { Store.favorite-clip(Store.selected-clip.id, !Store.selected-clip.favorite); }
-        }
-        if !root.editing && !Store.selected-trashed && !Store.selected-screenshot: Action {
-            label: "Edit clip"; icon-size: 16px; symbol: @image-url("../../../../assets/icons/scissors.svg");
-            enabled: Store.connected && Store.playback-ready && Editor.supported;
-            clicked => { Editor.open(); root.focus(); }
-        }
-        if !root.editing && !Store.selected-trashed: Action {
-            label: "Copy file"; icon-size: 16px; symbol: @image-url("../../../../assets/icons/copy.svg");
-            hint: Store.selected-screenshot ? "Copy original PNG" : "Copy original MP4 with all audio tracks";
-            clicked => { Editor.copy-original(); }
-        }
-        if !root.editing && !Store.selected-trashed: Action {
-            label: "Export"; inset: 12px; icon-size: 16px; symbol: @image-url("../../../../assets/icons/file-export.svg");
-            enabled: Store.connected; clicked => { root.export-file(); }
-        }
-        if !root.editing && !Store.selected-trashed: Action {
-            label: "Move to trash"; icon-ink: self.hovered ? Theme.live : Theme.muted; icon-only: true; quiet: true; symbol: @image-url("../../../../assets/icons/trash.svg");
-            enabled: Store.connected; clicked => { root.trash-clip(); }
+        if !root.editing && !Store.selected-trashed: HorizontalLayout {
+            spacing: 6px; horizontal-stretch: 0;
+            Action {
+                label: Store.selected-clip.favorite ? "Remove from favorites" : "Add to favorites";
+                symbol: Store.selected-clip.favorite ? @image-url("../../../../assets/icons/star-filled.svg") : @image-url("../../../../assets/icons/star.svg");
+                icon-only: true; quiet: true; icon-ink: Store.selected-clip.favorite ? Theme.accent : Theme.muted;
+                enabled: Store.connected; clicked => { Store.favorite-clip(Store.selected-clip.id, !Store.selected-clip.favorite); }
+            }
+            if !Store.selected-screenshot: Action {
+                label: "Edit clip"; symbol: @image-url("../../../../assets/icons/edit-timeline.svg");
+                enabled: Store.connected && Store.playback-ready && Editor.supported;
+                clicked => { Editor.open(); root.focus(); }
+            }
+            Action {
+                label: "Copy file"; quiet: true; icon-only: true; symbol: @image-url("../../../../assets/icons/copy.svg");
+                hint: Store.selected-screenshot ? "Copy original PNG" : "Copy original MP4 with all audio tracks";
+                clicked => { Editor.copy-original(); }
+            }
+            Action {
+                label: "Export"; quiet: true; icon-only: true; symbol: @image-url("../../../../assets/icons/file-export.svg");
+                enabled: Store.connected; clicked => { root.export-file(); }
+            }
+            Rectangle { width: 1phx; height: 16px; y: 8px; background: Theme.track; }
+            Action {
+                label: "Move to trash"; icon-ink: self.hovered ? Theme.live : Theme.muted; icon-only: true; quiet: true; symbol: @image-url("../../../../assets/icons/trash.svg");
+                enabled: Store.connected; clicked => { root.trash-clip(); }
+            }
         }
         if Store.selected-trashed: Action {
             label: Store.selected-screenshot ? "Restore screenshot" : "Restore clip";
@@ -248,7 +247,7 @@ export component Player inherits FocusScope {
 
     if root.editing: EditPanel {
         focus-player => { root.focus(); }
-        x: stage.width; y: stage.y; width: root.width - self.x; height: root.height - self.y;
+        x: stage.width; y: 0px; width: root.width - self.x; height: root.height;
     }
     if root.editing: EditTimeline {
         x: 0px; y: root.height - self.height; width: stage.width;
