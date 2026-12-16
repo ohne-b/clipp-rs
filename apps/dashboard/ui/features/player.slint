@@ -127,12 +127,9 @@ export component Player inherits FocusScope {
             clicked => { root.actual-size = !root.actual-size; }
         }
         if root.editing: Action {
-            label: "Reset trim"; quiet: true; icon-size: 15px; symbol: @image-url("../../../../assets/icons/refresh.svg");
-            enabled: Editor.ready; clicked => { Editor.reset(); }
-        }
-        if root.editing: Action {
             label: "Close editor"; hint: "Close editor (Esc)"; symbol: @image-url("../../../../assets/icons/x.svg");
-            icon-size: 14px; clicked => { Editor.close(); root.focus(); }
+            icon-only: true; quiet: true; icon-size: 20px;
+            clicked => { Editor.close(); root.focus(); }
         }
         if !root.editing && !Store.selected-trashed: Action {
             label: Store.selected-clip.favorite ? "Remove from favorites" : "Add to favorites";

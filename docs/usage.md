@@ -265,8 +265,9 @@ first frame to leave out.
   The plus and minus buttons beside **Start** and **End** adjust that boundary
   by one frame. For variable frame rate videos, steps use the average frame rate.
 - Zoom in at the playhead with **+** below the video. The arrows beside the zoom
-  controls move to adjacent parts of a long recording. **Reset trim** restores the
-  full range. **Close editor** discards the selection.
+  controls move to adjacent parts of a long recording. The **Reset trim** arrow
+  beside **Selection** restores the full range and zoom. Click **×** in the top
+  right or press **Esc** to close the editor and discard the selection.
 - Choose one audio track or **No audio**. Use **System and applications** to
   leave out the microphone if you recorded separate tracks. Voices already
   mixed into a single track cannot be separated. The playback volume and mute

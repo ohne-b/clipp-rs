@@ -60,11 +60,22 @@ export component EditPanel inherits Rectangle {
         padding: root.compact ? 14px : 18px;
         spacing: root.compact ? 8px : 12px;
         HorizontalLayout {
-            height: 22px;
-            Text { text: "Selection"; font-weight: 650; color: Theme.ink; font-size: 15px; vertical-alignment: center; }
+            height: 28px; spacing: 9px;
             Text {
-                text: Editor.selection; color: Theme.accent; font-weight: 650; font-size: 13px;
-                vertical-alignment: center; horizontal-alignment: right;
+                text: "Selection"; font-weight: 650; color: Theme.ink; font-size: 15px;
+                vertical-alignment: center; horizontal-stretch: 0;
+            }
+            Text {
+                text: Editor.selection; color: Theme.accent; font-weight: 600; font-size: 12px;
+                vertical-alignment: center; horizontal-stretch: 1;
+            }
+            Action {
+                label: "Reset trim"; hint: "Reset trim and zoom";
+                symbol: @image-url("../../../../assets/icons/reset-trim.svg");
+                icon-only: true; quiet: true; icon-size: 16px; height: 28px;
+                enabled: Editor.ready && (Editor.start > 0 || Editor.end < Editor.duration
+                    || Editor.view-start > 0 || Editor.view-end < Editor.duration);
+                clicked => { root.focus-player(); Editor.reset(); }
             }
         }
         HorizontalLayout {
