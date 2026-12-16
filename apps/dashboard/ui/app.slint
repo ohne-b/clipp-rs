@@ -7,6 +7,8 @@ import { SettingsSection, Store, UpdateAction } from "shared/models.slint";
 import { TitleBar } from "shell/titlebar.slint";
 import { Navigation, SectionHeader } from "shell/navigation.slint";
 import { Library } from "features/library.slint";
+import { Editor } from "features/editor-model.slint";
+export { Editor }
 import { Player, VideoOverlay } from "features/player.slint";
 import { Keybinds } from "features/keybinds.slint";
 import { Settings } from "features/settings.slint";
@@ -59,11 +61,12 @@ export component Dashboard inherits Window {
     private property <length> content-y: root.immersive ? 0px : root.caption-height + 1px;
     private property <bool> shortcuts-page: page == 3 && !player-open && settings-section == SettingsSection.shortcuts;
     private property <length> section-height: 48px;
-    private property <length> bookmark-width: Store.bookmarks-open && mark-options.length > 0 ? clamp(root.width * 0.19, 186px, 250px) : 0px;
+    private property <length> editor-width: Editor.active && !root.immersive ? clamp(root.width * 0.235, 248px, 304px) : 0px;
+    private property <length> bookmark-width: !Editor.active && Store.bookmarks-open && mark-options.length > 0 ? clamp(root.width * 0.19, 186px, 250px) : 0px;
     out property <length> video-x: root.content-x;
     out property <length> video-y: root.content-y + (root.immersive ? 0px : 52px);
-    out property <length> video-width: root.immersive ? root.width : root.width - root.content-x - root.bookmark-width;
-    out property <length> video-height: root.immersive ? root.height : max(1px, root.height - root.video-y - (Store.selected-screenshot ? 0px : 56px));
+    out property <length> video-width: root.immersive ? root.width : root.width - root.content-x - root.bookmark-width - root.editor-width;
+    out property <length> video-height: root.immersive ? root.height : max(1px, root.height - root.video-y - (Store.selected-screenshot ? 0px : Editor.active ? 176px : 56px));
 
     // Window and recorder controls
     in property window-is-maximized <=> titlebar.window-is-maximized;

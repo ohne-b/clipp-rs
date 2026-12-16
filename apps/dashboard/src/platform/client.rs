@@ -17,6 +17,7 @@ pub enum Job {
     Preset(Command),
     SaveShortcuts(Shortcuts),
     Request(Command),
+    Render(Box<clipp_protocol::ClipEdit>),
     TrashSelection(Vec<String>),
     Updater(Command),
     Sources,
@@ -47,6 +48,7 @@ pub struct Page {
 
 pub enum Update {
     Connecting,
+    Render(Result<(u32, u64), String>),
     Favorite(String, Result<(), String>),
     Offline(String),
     Status(Box<Status>),
@@ -91,6 +93,9 @@ fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
         let job = if connected {
             let interval = if status_before.as_ref().is_some_and(|status| {
                 matches!(
+                    status.render.as_ref().map(|r| &r.state),
+                    Some(clipp_protocol::RenderState::Running(_))
+                ) || matches!(
                     status.update.phase,
                     UpdatePhase::Checking | UpdatePhase::Downloading | UpdatePhase::Installing
                 )
@@ -171,6 +176,15 @@ fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
                     )));
                 }
                 revision = None;
+            }
+            Some(Job::Render(edit)) => {
+                let result = request(&Command::Render { edit }).and_then(|reply| {
+                    Ok((
+                        reply["pid"].as_u64().context("Missing recorder PID")? as u32,
+                        reply["token"].as_u64().context("Missing render token")?,
+                    ))
+                });
+                send(Update::Render(result.map_err(|e| e.to_string())));
             }
             Some(Job::Request(command)) => {
                 if let Err(e) = request(&command) {
@@ -308,6 +322,7 @@ fn same_status(old: &Status, new: &Status) -> bool {
         && old.last_event == new.last_event
         && old.library_revision == new.library_revision
         && old.jobs == new.jobs
+        && old.render == new.render
         && old.update == new.update
 }
 

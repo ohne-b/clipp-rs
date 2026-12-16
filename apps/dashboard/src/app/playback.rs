@@ -32,13 +32,20 @@ impl App {
                 return;
             }
         }
+        self.player_interval(ui, 125);
+    }
+
+    pub(super) fn player_interval(&self, ui: &Dashboard, millis: u64) {
         let weak = ui.as_weak();
-        self.player_timer
-            .start(TimerMode::Repeated, Duration::from_millis(125), move || {
+        self.player_timer.start(
+            TimerMode::Repeated,
+            Duration::from_millis(millis),
+            move || {
                 if let Some(ui) = weak.upgrade() {
                     ui.invoke_dispatch();
                 }
-            });
+            },
+        );
     }
 
     pub(super) fn stop_player(&mut self, ui: &Dashboard) {
@@ -52,6 +59,7 @@ impl App {
     }
 
     fn clear_player(&mut self, ui: &Dashboard) {
+        self.close_editor(ui);
         if self.player.is_some() {
             self.save_playback_volume(ui);
         }
@@ -147,6 +155,7 @@ impl App {
     }
 
     pub(super) fn tick_player(&mut self, ui: &Dashboard) {
+        self.tick_editor(ui);
         if let Some(player) = &mut self.player
             && let Err(error) = player.tick(ui)
         {

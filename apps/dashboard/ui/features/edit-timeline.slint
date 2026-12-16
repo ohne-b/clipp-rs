@@ -1,0 +1,147 @@
+import { Theme } from "../shared/tokens.slint";
+import { Store } from "../shared/models.slint";
+import { Editor } from "editor-model.slint";
+
+component Grip inherits FocusScope {
+    in property <bool> start;
+    in property <bool> hover;
+    in property <bool> dragging;
+    width: 14px; height: 60px;
+    accessible-role: slider;
+    accessible-label: root.start ? "Selection start" : "Selection end";
+    accessible-value: root.start ? Editor.start : Editor.end;
+    accessible-value-minimum: root.start ? 0 : Editor.start;
+    accessible-value-maximum: root.start ? Editor.end : Editor.duration;
+    accessible-action-increment => { Editor.nudge(root.start, 1); }
+    accessible-action-decrement => { Editor.nudge(root.start, -1); }
+    accessible-action-set-value(seconds) => {
+        if seconds.is-float() { Editor.set-point(root.start, seconds.to-float()); }
+    }
+    key-pressed(event) => {
+        if event.text == Key.LeftArrow || event.text == Key.RightArrow {
+            Editor.nudge(root.start, event.text == Key.LeftArrow ? -1 : 1);
+            return accept;
+        }
+        return reject;
+    }
+    Rectangle {
+        background: root.hover || root.dragging || root.has-focus ? Theme.accent : Theme.ink;
+        border-top-left-radius: root.start ? 6px : 0px;
+        border-bottom-left-radius: root.start ? 6px : 0px;
+        border-top-right-radius: root.start ? 0px : 6px;
+        border-bottom-right-radius: root.start ? 0px : 6px;
+        Rectangle {
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            width: 2px; height: 13px; border-radius: 1px; background: Theme.canvas;
+        }
+    }
+}
+
+export component EditTimeline inherits Rectangle {
+    in property <float> position;
+    height: 120px;
+    background: Theme.canvas;
+    private property <float> span: max(0.000001, Editor.view-end - Editor.view-start);
+    private property <length> left: 32px;
+    private property <length> extent: root.width - 2 * root.left;
+    private property <length> film-y: 42px;
+    private property <length> start-x: root.at(Editor.start);
+    private property <length> end-x: root.at(Editor.end);
+    private property <length> head-x: root.at(root.position * Editor.duration);
+    private property <int> divisions: Editor.divisions(root.span, clamp(floor(root.extent / 86px), 4, 12));
+    private property <int> drag;
+    private property <length> offset;
+    private property <int> target: mouse.mouse-y < root.film-y - 4px ? 0 :
+        mouse.mouse-x >= root.start-x - 18px && mouse.mouse-x <= root.start-x ? 1 :
+        mouse.mouse-x >= root.end-x && mouse.mouse-x <= root.end-x + 18px ? 2 : 0;
+    pure function at(t: float) -> length {
+        return root.left + (t - Editor.view-start) / root.span * root.extent;
+    }
+    pure function value(x: length) -> float {
+        return Editor.view-start + clamp((x - root.left) / root.extent, 0, 1) * root.span;
+    }
+    timeline-keys := FocusScope {
+        width: 0px; height: 0px; focus-on-click: false;
+    }
+    function move-to(x: length) {
+        if root.drag == 0 { Editor.scrub(root.value(x)); }
+        else { Editor.set-point(root.drag == 1, root.value(x - root.offset)); }
+    }
+
+    for i in root.divisions + 1: Text {
+        x: clamp(root.left + root.extent * i / root.divisions - self.width / 2, 4px, root.width - self.width - 4px);
+        y: 6px; height: 16px; width: self.preferred-width;
+        color: Theme.soft; font-size: 11px; font-weight: 550; horizontal-alignment: center;
+        property <float> seconds: Editor.view-start + root.span * i / root.divisions;
+        text: abs(self.seconds - round(self.seconds)) < 0.0005 ? Store.playback-time(round(self.seconds)) : Editor.timecode(self.seconds);
+    }
+    for i in 5 * root.divisions + 1: Rectangle {
+        x: root.left + root.extent * i / (5 * root.divisions); y: 34px - self.height;
+        width: 1phx; height: mod(i, 5) == 0 ? 8px : 4px;
+        background: mod(i, 5) == 0 ? Theme.soft : Theme.focus-fill;
+    }
+    film := Rectangle {
+        x: root.left; y: root.film-y; width: root.extent; height: 60px;
+        clip: true; background: Theme.raised;
+        for frame[index] in Editor.frames: Image {
+            x: index * film.width / max(Editor.frames.length, 1); y: 0px;
+            width: film.width / max(Editor.frames.length, 1) + 1phx; height: film.height;
+            source: frame; image-fit: cover;
+        }
+        Rectangle {
+            x: 0px; y: 0px; width: clamp(root.start-x - root.left, 0px, film.width);
+            background: #070709bc;
+        }
+        Rectangle {
+            x: clamp(root.end-x - root.left, 0px, film.width); y: 0px; width: film.width - self.x;
+            background: #070709bc;
+        }
+        for i in 2: Rectangle {
+            x: max(0px, root.start-x - root.left); y: i * (film.height - self.height);
+            width: max(0px, min(film.width, root.end-x - root.left) - self.x); height: 2px; background: Theme.ink;
+        }
+        for mark in Store.bookmark-seconds: Rectangle {
+            x: root.at(mark) - root.left - self.width / 2; y: 2px; width: 4px; height: 10px;
+            background: #ffce75; border-bottom-left-radius: 2px; border-bottom-right-radius: 2px;
+        }
+    }
+    first := Grip {
+        visible: Editor.start >= Editor.view-start && Editor.start <= Editor.view-end;
+        x: root.start-x - self.width; y: root.film-y; start: true;
+        hover: mouse.has-hover && root.target == 1; dragging: mouse.pressed && root.drag == 1;
+    }
+    last := Grip {
+        visible: Editor.end >= Editor.view-start && Editor.end <= Editor.view-end;
+        x: root.end-x; y: root.film-y;
+        hover: mouse.has-hover && root.target == 2; dragging: mouse.pressed && root.drag == 2;
+    }
+    if mouse.has-hover && !mouse.pressed && root.target == 0: Rectangle {
+        x: clamp(mouse.mouse-x, root.left, root.left + root.extent); y: root.film-y;
+        width: 1px; height: film.height; background: #ffffffa0;
+    }
+    if root.head-x >= root.left && root.head-x <= root.left + root.extent: Rectangle {
+        x: root.head-x - 1px; y: 28px; width: 2px; height: 78px;
+        background: Theme.accent;
+        Rectangle {
+            x: -4px; y: -3px; width: 10px; height: 10px;
+            background: Theme.accent; border-radius: 2px;
+        }
+    }
+    mouse := TouchArea {
+        enabled: Editor.ready;
+        mouse-cursor: (self.pressed ? root.drag : root.target) == 0 ? pointer : ew-resize;
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left {
+                if event.kind == PointerEventKind.down {
+                    root.drag = root.target;
+                    root.offset = self.mouse-x - (root.drag == 1 ? root.start-x : root.end-x);
+                    if root.drag == 1 { first.focus(); }
+                    else if root.drag == 2 { last.focus(); }
+                    else { timeline-keys.focus(); root.move-to(self.mouse-x); }
+                }
+                if event.kind == PointerEventKind.up { root.move-to(self.mouse-x); }
+            }
+        }
+        moved => { if self.pressed { root.move-to(self.mouse-x); } }
+    }
+}

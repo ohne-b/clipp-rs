@@ -2,6 +2,9 @@ import { ListView, ScrollView } from "std-widgets.slint";
 import { Theme } from "../shared/tokens.slint";
 import { Action } from "../shared/controls.slint";
 import { Store } from "../shared/models.slint";
+import { Editor } from "editor-model.slint";
+import { EditTimeline } from "edit-timeline.slint";
+import { EditPanel } from "edit-panel.slint";
 import { SeekBar } from "seek-bar.slint";
 import { PlaybackVolume } from "playback-volume.slint";
 
@@ -25,12 +28,13 @@ export component Player inherits FocusScope {
     callback jump-mark;
     callback overlay-changed(VideoOverlay);
     private property <bool> fullscreen: Store.player-fullscreen;
+    private property <bool> editing: Editor.active && !root.fullscreen;
     private property <bool> awake: true;
     private property <bool> pin-controls: !Store.playback-ready || !Store.playing || Store.bookmarks-open || transport.has-hover
         || scrub.scrubbing || scrub.focus-visible || play.focus-visible || mute.focus-visible
         || speed.focus-visible || bookmarks-button.focus-visible || expand.focus-visible || volume-open;
     private property <bool> volume-open;
-    private property <bool> volume-enabled: Store.playback-ready && Store.playback-has-audio;
+    private property <bool> volume-enabled: Store.playback-ready && Store.playback-has-audio && (!Editor.active || Editor.track < Editor.tracks.length - 1);
     private property <bool> volume-engaged: root.volume-enabled
         && (mute.hovered || mute.focus-visible || volume.hovered || volume.dragging || volume.focus-visible);
     changed volume-engaged => { if root.volume-engaged { root.volume-open = true; } }
@@ -79,6 +83,12 @@ export component Player inherits FocusScope {
     }
     capture-key-pressed(event) => { root.wake-controls(); return reject; }
     key-pressed(event) => {
+        if root.editing {
+            if event.text == Key.Escape { Editor.close(); return accept; }
+            if event.text == "i" || event.text == "o" { Editor.set-point(event.text == "i", -1); return accept; }
+            if event.text == "," || event.text == Key.LeftArrow { Editor.step(-1); return accept; }
+            if event.text == "." || event.text == Key.RightArrow { Editor.step(1); return accept; }
+        }
         if Store.playback-ready && (event.text == Key.LeftArrow || event.text == Key.RightArrow) {
             scrub.skip(event.text == Key.LeftArrow ? -5 : 5);
             return accept;
@@ -116,17 +126,35 @@ export component Player inherits FocusScope {
             label: root.actual-size ? "Fit to window" : "Actual size";
             clicked => { root.actual-size = !root.actual-size; }
         }
-        if !Store.selected-trashed: Action {
+        if root.editing: Action {
+            label: "Reset trim"; quiet: true; icon-size: 15px; symbol: @image-url("../../../../assets/icons/refresh.svg");
+            enabled: Editor.ready; clicked => { Editor.reset(); }
+        }
+        if root.editing: Action {
+            label: "Close editor"; hint: "Close editor (Esc)"; symbol: @image-url("../../../../assets/icons/x.svg");
+            icon-size: 14px; clicked => { Editor.close(); root.focus(); }
+        }
+        if !root.editing && !Store.selected-trashed: Action {
             label: Store.selected-clip.favorite ? "Remove from favorites" : "Add to favorites";
             symbol: Store.selected-clip.favorite ? @image-url("../../../../assets/icons/star-filled.svg") : @image-url("../../../../assets/icons/star.svg");
             icon-only: true; quiet: true; icon-ink: Store.selected-clip.favorite ? Theme.accent : Theme.soft;
             enabled: Store.connected; clicked => { Store.favorite-clip(Store.selected-clip.id, !Store.selected-clip.favorite); }
         }
-        if !Store.selected-trashed: Action {
+        if !root.editing && !Store.selected-trashed && !Store.selected-screenshot: Action {
+            label: "Edit clip"; icon-size: 16px; symbol: @image-url("../../../../assets/icons/scissors.svg");
+            enabled: Store.connected && Store.playback-ready && Editor.supported;
+            clicked => { Editor.open(); root.focus(); }
+        }
+        if !root.editing && !Store.selected-trashed: Action {
+            label: "Copy file"; icon-size: 16px; symbol: @image-url("../../../../assets/icons/copy.svg");
+            hint: Store.selected-screenshot ? "Copy original PNG" : "Copy original MP4 with all audio tracks";
+            clicked => { Editor.copy-original(); }
+        }
+        if !root.editing && !Store.selected-trashed: Action {
             label: "Export"; inset: 12px; icon-size: 16px; symbol: @image-url("../../../../assets/icons/file-export.svg");
             enabled: Store.connected; clicked => { root.export-file(); }
         }
-        if !Store.selected-trashed: Action {
+        if !root.editing && !Store.selected-trashed: Action {
             label: "Move to trash"; icon-ink: self.hovered ? Theme.live : Theme.soft; icon-only: true; quiet: true; symbol: @image-url("../../../../assets/icons/trash.svg");
             enabled: Store.connected; clicked => { root.trash-clip(); }
         }
@@ -221,19 +249,27 @@ export component Player inherits FocusScope {
         }
     }
 
+    if root.editing: EditPanel {
+        x: stage.width; y: stage.y; width: root.width - self.x; height: root.height - self.y;
+    }
+    if root.editing: EditTimeline {
+        x: 0px; y: root.height - self.height; width: stage.width;
+        position: Store.play-position;
+    }
     transport := TouchArea {
         visible: !Store.selected-screenshot && (!root.fullscreen || floating.visible);
         x: root.fullscreen ? floating.x : stage.x;
         y: root.fullscreen ? floating.y + floating.height - self.height : stage.y + stage.height;
-        width: root.fullscreen ? floating.width : root.width;
+        width: root.fullscreen ? floating.width : root.editing ? stage.width : root.width;
         height: root.fullscreen ? 48px : 56px;
         if !root.fullscreen: Rectangle {
             background: Theme.surface;
         }
         scrub := SeekBar {
+            visible: !root.editing;
             x: clock.x + clock.width + 6px;
             y: (parent.height - self.height) / 2;
-            width: tools.x - self.x - 6px;
+            width: max(0px, tools.x - self.x - 6px);
             height: 24px;
             marks: Store.bookmark-seconds;
             duration: Store.clip-duration; position: Store.play-position; enabled: Store.playback-ready;
@@ -244,9 +280,9 @@ export component Player inherits FocusScope {
             y: (parent.height - self.height) / 2; height: 32px;
             width: root.fullscreen ? 32px : 116px; spacing: 10px;
             if !root.fullscreen: Action {
-                label: "Back 5 seconds"; hint: "Back 5 seconds (←)"; icon-only: true; quiet: true; icon-size: 20px;
-                symbol: @image-url("../../../../assets/icons/skip-back.svg");
-                enabled: Store.playback-ready; clicked => { scrub.skip(-5); }
+                label: root.editing ? "Previous frame" : "Back 5 seconds"; hint: self.label + " (←)"; icon-only: true; quiet: true; icon-size: 20px;
+                symbol: root.editing ? @image-url("../../../../assets/icons/frame-back.svg") : @image-url("../../../../assets/icons/skip-back.svg");
+                enabled: Store.playback-ready; clicked => { if root.editing { Editor.step(-1); } else { scrub.skip(-5); } }
             }
             play := Action {
                 label: Store.playing ? "Pause" : "Play"; hint: self.label + " (Space)";
@@ -255,30 +291,43 @@ export component Player inherits FocusScope {
                 enabled: Store.playback-ready; clicked => { root.play-toggle(); }
             }
             if !root.fullscreen: Action {
-                label: "Forward 5 seconds"; hint: "Forward 5 seconds (→)"; icon-only: true; quiet: true; icon-size: 20px;
-                symbol: @image-url("../../../../assets/icons/skip-forward.svg");
-                enabled: Store.playback-ready; clicked => { scrub.skip(5); }
+                label: root.editing ? "Next frame" : "Forward 5 seconds"; hint: self.label + " (→)"; icon-only: true; quiet: true; icon-size: 20px;
+                symbol: root.editing ? @image-url("../../../../assets/icons/frame-forward.svg") : @image-url("../../../../assets/icons/skip-forward.svg");
+                enabled: Store.playback-ready; clicked => { if root.editing { Editor.step(1); } else { scrub.skip(5); } }
             }
         }
         clock := Text {
             x: playback.x + playback.width + 12px;
-            y: playback.y; height: playback.height; width: Store.clip-duration >= 3600 ? 116px : 76px;
-            text: scrub.previewing ? Store.playback-time(scrub.pointer-position * Store.clip-duration) + " / " + Store.playback-time(Store.clip-duration) : Store.time-label;
+            y: playback.y; height: playback.height; width: root.editing && Store.clip-duration >= 3600 ? 92px : Store.clip-duration >= 3600 ? 116px : 76px;
+            text: root.editing ? Editor.clock : scrub.previewing ? Store.playback-time(scrub.pointer-position * Store.clip-duration) + " / " + Store.playback-time(Store.clip-duration) : Store.time-label;
             accessible-role: text; accessible-label: "Playback time " + self.text;
             color: scrub.previewing ? Theme.accent : Theme.ink; font-size: 12px; font-weight: 550; vertical-alignment: center;
+        }
+        if root.editing: HorizontalLayout {
+            x: clock.x + clock.width + 2px; y: playback.y; width: self.preferred-width; height: playback.height; spacing: 6px;
+            Action {
+                label: "Set start"; hint: "Set start at playhead (I)"; icon-only: stage.width < 730px;
+                symbol: @image-url("../../../../assets/icons/bracket-start.svg");
+                enabled: Editor.ready; clicked => { Editor.set-point(true, -1); }
+            }
+            Action {
+                label: "Set end"; hint: "Set end at playhead (O)"; icon-only: stage.width < 730px;
+                symbol: @image-url("../../../../assets/icons/bracket-end.svg");
+                enabled: Editor.ready; clicked => { Editor.set-point(false, -1); }
+            }
         }
         tools := HorizontalLayout {
             x: parent.width - self.width - (root.fullscreen ? 8px : 12px);
             width: self.preferred-width; y: playback.y; height: playback.height;
             spacing: 6px;
             bookmarks-button := Action {
-                visible: Store.mark-options.length > 0; label: "Session bookmarks"; display-text: "Bookmarks";
+                visible: !Editor.active && Store.mark-options.length > 0; label: "Session bookmarks"; display-text: "Bookmarks";
                 icon-only: root.fullscreen; suffix: Store.mark-options.length; quiet: true; selected: Store.bookmarks-open;
                 symbol: @image-url("../../../../assets/icons/bookmark.svg");
                 clicked => { Store.bookmarks-open = !Store.bookmarks-open; }
             }
             speed := Action {
-                visible: Store.playback-rate > 0; label: "Playback speed"; display-text: "\{Store.playback-rate}×";
+                visible: !root.editing && Store.playback-rate > 0; label: "Playback speed"; display-text: "\{Store.playback-rate}×";
                 hint: "Change playback speed"; quiet: true; width: 52px; inset: 4px;
                 enabled: Store.playback-ready; clicked => { Store.cycle-speed(); }
             }
@@ -305,6 +354,28 @@ export component Player inherits FocusScope {
                 symbol: Store.player-fullscreen ? @image-url("../../../../assets/icons/exit-fullscreen.svg") : @image-url("../../../../assets/icons/fullscreen.svg");
                 clicked => { Store.toggle-fullscreen(); }
             }
+        }
+        if root.editing: HorizontalLayout {
+            x: parent.width - self.width - 100px;
+            width: self.preferred-width; y: playback.y; height: playback.height; spacing: 6px;
+            if Editor.view-end - Editor.view-start < Editor.duration: Action {
+                label: "Previous part"; quiet: true; icon-only: true; enabled: Editor.view-start > 0;
+                symbol: @image-url("../../../../assets/icons/arrow-left.svg"); clicked => { Editor.page(-1); }
+            }
+            Action {
+                label: "Zoom out"; quiet: true; icon-only: true;
+                enabled: Editor.ready && Editor.view-end - Editor.view-start < Editor.duration;
+                symbol: @image-url("../../../../assets/icons/minus.svg"); clicked => { Editor.zoom(-1); }
+            }
+            Action {
+                label: "Zoom in at playhead"; quiet: true; icon-only: true; enabled: Editor.ready && Editor.can-zoom;
+                symbol: @image-url("../../../../assets/icons/plus.svg"); clicked => { Editor.zoom(1); }
+            }
+            if Editor.view-end - Editor.view-start < Editor.duration: Action {
+                label: "Next part"; quiet: true; icon-only: true; enabled: Editor.view-end < Editor.duration;
+                symbol: @image-url("../../../../assets/icons/arrow-right.svg"); clicked => { Editor.page(1); }
+            }
+            Rectangle { width: 1phx; y: 7px; height: 18px; background: Theme.track; }
         }
     }
 }

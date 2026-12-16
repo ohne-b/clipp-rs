@@ -29,6 +29,7 @@ fn export_clip(app: &RefCell<App>, ui: &Dashboard, clip: clipp_protocol::Clip) {
 pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     use slint::{Model, ModelRc, VecModel};
     super::presets::attach(ui, app);
+    super::editor::attach(ui, app);
     fn add_app(ui: &Dashboard, p: &std::path::Path) {
         let store = ui.global::<crate::Store>();
         let mut apps: Vec<_> = store.get_audio_apps().iter().collect();
@@ -527,7 +528,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         }
     });
     on!(on_play_toggle, |app, ui| {
-        app.borrow_mut().with_player(&ui, |player| player.toggle());
+        app.borrow_mut().toggle_player(&ui);
     });
     on!(on_mute_toggle, |app, ui| {
         app.borrow_mut().toggle_playback_mute(&ui);
@@ -539,11 +540,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         app.borrow_mut().save_playback_volume(&ui);
     });
     on!(on_seek, |app, ui, value| {
-        app.borrow_mut().with_player(&ui, |player| {
-            player.seek(value)?;
-            ui.set_play_position(value.clamp(0.0, 1.0));
-            Ok(())
-        });
+        app.borrow_mut().seek_player(&ui, value);
     });
     on!(on_jump_mark, |app, ui| {
         app.borrow_mut().jump_mark(&ui);
@@ -566,6 +563,7 @@ impl App {
     fn dispatch(&mut self, ui: &Dashboard) {
         while let Ok(update) = self.updates.try_recv() {
             match update {
+                Update::Render(result) => self.render_accepted(ui, result),
                 Update::Connecting => {
                     ui.set_connecting(true);
                     ui.set_status_title("Connecting to recorder".into());

@@ -1,3 +1,4 @@
+mod editor;
 mod events;
 mod library;
 mod navigation;
@@ -58,6 +59,8 @@ struct App {
     next_detail: u64,
     requested_clip: Option<DetailRequest>,
     selected: Option<Clip>,
+    editor: Option<editor::Session>,
+    render: editor::Output,
     player: Option<Player>,
     last_audible_volume: u8,
     player_timer: Timer,
@@ -178,6 +181,8 @@ fn attach(ui: &Dashboard, pending_clip: Option<String>) -> Result<Rc<RefCell<App
         next_detail: 0,
         requested_clip: None,
         selected: None,
+        editor: None,
+        render: Default::default(),
         player: None,
         last_audible_volume: 100,
         audible_preview: None,

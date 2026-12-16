@@ -1,5 +1,6 @@
 pub(crate) mod client;
 pub(crate) mod dialogs;
+pub(crate) mod filmstrip;
 pub(crate) mod frame;
 pub(crate) mod player;
 pub(crate) mod preview;

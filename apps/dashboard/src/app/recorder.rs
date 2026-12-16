@@ -148,6 +148,7 @@ impl App {
         if let Some(warning) = new_storage_warning {
             message(ui, warning);
         }
+        self.render_status(ui, status.pid, status.render);
         self.last_event = status.last_event;
         self.show_update(ui, status.update, fresh);
 
