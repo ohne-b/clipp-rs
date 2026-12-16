@@ -18,11 +18,11 @@ component BindingRow inherits Rectangle {
             horizontal-stretch: 1;
             Text {
                 x: 12px; width: parent.width - 24px;
-                text: root.action-name; color: Theme.ink; font-size: 12px;
+                text: root.action-name; color: Theme.text; font-size: 12px;
                 vertical-alignment: center; overflow: elide;
             }
         }
-        Rectangle { width: 1px; background: Theme.line; }
+        Rectangle { width: 1px; background: Theme.border; }
         Rectangle {
             width: 254px;
             record := Action {
@@ -41,7 +41,7 @@ component BindingRow inherits Rectangle {
                 }
             }
         }
-        Rectangle { width: 1px; background: Theme.line; }
+        Rectangle { width: 1px; background: Theme.border; }
         Rectangle {
             width: 52px;
             Action {
@@ -55,7 +55,7 @@ component BindingRow inherits Rectangle {
             }
         }
     }
-    Rectangle { x: 0px; y: 0px; width: root.width; height: 1px; background: Theme.line; }
+    Rectangle { x: 0px; y: 0px; width: root.width; height: 1px; background: Theme.border; }
 }
 
 export component Keybinds inherits Rectangle {
@@ -65,7 +65,7 @@ export component Keybinds inherits Rectangle {
         VerticalLayout {
             padding: 24px; spacing: 12px; alignment: start;
             HorizontalLayout {
-                Text { text: "Keybinds"; color: Theme.ink; font-size: 15px; font-weight: 600; }
+                Text { text: "Keybinds"; color: Theme.text; font-size: 15px; font-weight: 600; }
                 Rectangle { horizontal-stretch: 1; }
                 help-button := Action {
                     icon-only: true; quiet: true; label: "Shortcut help";
@@ -75,12 +75,12 @@ export component Keybinds inherits Rectangle {
                         x: parent.width - self.width; y: parent.height + 4px; width: 306px;
                         close-policy: close-on-click-outside;
                         Rectangle {
-                            background: Theme.surface; border-radius: Theme.radius; border-width: 1px; border-color: Theme.line;
+                            background: Theme.surface; border-radius: Theme.radius; border-width: 1px; border-color: Theme.border;
                             VerticalLayout {
                                 padding: 12px; spacing: 8px;
                                 Text {
                                     text: "Select a shortcut and press a letter, digit or function key (except F12). You can hold Ctrl, Alt, Shift or Win. Esc cancels recording. Clear a shortcut to turn it off. Changes apply immediately.";
-                                    wrap: word-wrap; color: Theme.ink; font-size: 12px;
+                                    wrap: word-wrap; color: Theme.text; font-size: 12px;
                                 }
                                 Action { label: "Restore defaults"; enabled: Store.connected && !Store.shortcuts-pending; clicked => { Store.default-shortcuts(); Store.save-shortcuts(); help.close(); help-button.focus(); } }
                             }
@@ -90,23 +90,23 @@ export component Keybinds inherits Rectangle {
             }
             Text {
                 text: "ACTIONS · RECORDER"; accessible-label: "Recording shortcuts";
-                color: Theme.soft; font-size: 11px; font-weight: 600;
+                color: Theme.muted; font-size: 11px; font-weight: 600;
                 height: 36px; vertical-stretch: 0; vertical-alignment: center;
             }
             Rectangle {
                 vertical-stretch: 0; border-radius: Theme.group-radius; clip: true;
-                background: Theme.surface; border-width: 1px; border-color: Theme.line;
+                background: Theme.surface; border-width: 1px; border-color: Theme.border;
                 VerticalLayout {
                     padding: 1px; spacing: 0px;
                     Rectangle {
-                        height: 40px; vertical-stretch: 0; background: #141414;
+                        height: 40px; vertical-stretch: 0; background: Theme.preview;
                         border-top-left-radius: Theme.group-radius - 1px; border-top-right-radius: Theme.group-radius - 1px;
                         HorizontalLayout {
                             spacing: 0px;
-                            Rectangle { horizontal-stretch: 1; Text { x: 12px; width: parent.width - 24px; text: "Action"; color: Theme.soft; font-size: 11px; vertical-alignment: center; } }
-                            Rectangle { width: 1px; background: Theme.line; }
-                            Text { width: 254px; text: "Keyboard"; color: Theme.soft; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
-                            Rectangle { width: 1px; background: Theme.line; }
+                            Rectangle { horizontal-stretch: 1; Text { x: 12px; width: parent.width - 24px; text: "Action"; color: Theme.muted; font-size: 11px; vertical-alignment: center; } }
+                            Rectangle { width: 1px; background: Theme.border; }
+                            Text { width: 254px; text: "Keyboard"; color: Theme.muted; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
+                            Rectangle { width: 1px; background: Theme.border; }
                             Rectangle { width: 52px; }
                         }
                     }

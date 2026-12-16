@@ -45,12 +45,12 @@ export component PlaybackVolume inherits Rectangle {
         x: (parent.width - self.width) / 2;
         y: track.y + track.height * (100 - root.level) / 100 - self.height / 2;
         width: 12px; height: self.width; border-radius: self.width / 2;
-        background: root.focus-visible ? Theme.ink : Theme.accent;
+        background: root.focus-visible ? Theme.text : Theme.accent;
     }
     readout := TouchArea {
         y: mouse.height; height: parent.height - self.y;
         Text {
-            text: root.level + "%"; color: Theme.ink; font-size: 12px; font-weight: 600;
+            text: root.level + "%"; color: Theme.text; font-size: 12px; font-weight: 600;
             horizontal-alignment: center; vertical-alignment: center;
             accessible-role: none;
         }

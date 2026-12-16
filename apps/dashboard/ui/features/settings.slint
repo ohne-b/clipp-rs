@@ -3,6 +3,7 @@ import { AudioSettings } from "audio-settings.slint";
 import { StorageSettings } from "storage-settings.slint";
 import { GroupLabel, SettingChoice, SettingRow, SettingsGroup, SettingSwitch } from "../shared/settings-controls.slint";
 import { Theme } from "../shared/tokens.slint";
+import { ThemePicker } from "../shared/theme-picker.slint";
 import { Action } from "../shared/controls.slint";
 import { DropDown } from "../shared/dropdown.slint";
 import { SettingsSection, Store, UpdateAction } from "../shared/models.slint";
@@ -34,7 +35,7 @@ export component Settings inherits Rectangle {
 
     sidebar := Rectangle {
         x: 0px; y: 0px; width: Theme.sidebar-width; height: parent.height; background: Theme.surface;
-        Rectangle { x: parent.width - 1px; width: 1px; height: parent.height; background: Theme.line; }
+        Rectangle { x: parent.width - 1px; width: 1px; height: parent.height; background: Theme.border; }
         VerticalLayout {
             padding: 12px; spacing: 4px; alignment: start;
             Action {
@@ -90,10 +91,10 @@ export component Settings inherits Rectangle {
             alignment: start;
             if root.presets && Store.preset-path == "": VerticalLayout {
                 spacing: 12px;
-                Text { text: "Game presets"; color: Theme.ink; font-size: 19px; font-weight: 650; }
+                Text { text: "Game presets"; color: Theme.text; font-size: 19px; font-weight: 650; }
                 Text {
                     text: "Choose how each game records in Game or Window capture. Other games use your defaults.";
-                    color: Theme.soft; font-size: 12px; wrap: word-wrap;
+                    color: Theme.muted; font-size: 12px; wrap: word-wrap;
                 }
                 HorizontalLayout {
                     spacing: 8px; alignment: start;
@@ -109,7 +110,7 @@ export component Settings inherits Rectangle {
                         label: p.name; last: i == Store.preset-items.length - 1;
                         HorizontalLayout {
                             spacing: 10px;
-                            Text { text: p.mode; color: Theme.soft; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; horizontal-stretch: 1; }
+                            Text { text: p.mode; color: Theme.muted; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; horizontal-stretch: 1; }
                             Action { label: "Edit " + p.name; display-text: "Edit"; hint: p.path; clicked => { Store.edit-preset(p.path,p.name); } }
                         }
                     }
@@ -117,8 +118,8 @@ export component Settings inherits Rectangle {
             }
             if root.presets && Store.preset-path != "": VerticalLayout {
                 spacing: 10px;
-                Text { text: "Game preset"; color: Theme.ink; font-size: 19px; font-weight: 650; }
-                Text { text: Store.preset-path; color: Theme.soft; font-size: 12px; overflow: elide; }
+                Text { text: "Game preset"; color: Theme.text; font-size: 19px; font-weight: 650; }
+                Text { text: Store.preset-path; color: Theme.muted; font-size: 12px; overflow: elide; }
                 SettingsGroup {
                     SettingRow {
                         label: "Game name"; last: true;
@@ -128,7 +129,7 @@ export component Settings inherits Rectangle {
                                 x: 10px; width: parent.width - 20px; height: parent.height; vertical-alignment: center;
                                 accepted => { Store.submit-preset(false); }
                                 changed has-focus => { if !self.has-focus { Store.submit-preset(false); } }
-                                text <=> Store.preset-name; single-line: true; color: Theme.ink; font-size: 12px; accessible-label: "Preset game name";
+                                text <=> Store.preset-name; single-line: true; color: Theme.text; font-size: 12px; accessible-label: "Preset game name";
                             }
                         }
                     }
@@ -148,7 +149,7 @@ export component Settings inherits Rectangle {
                 }
                 Text {
                     text: "With replay on, Full session records from game launch to exit. Off disables video recording for this game.";
-                    color: Theme.soft; font-size: 12px; wrap: word-wrap;
+                    color: Theme.muted; font-size: 12px; wrap: word-wrap;
                 }
             }
             if root.capture: GroupLabel { text: "GAME, WINDOW OR DISPLAY"; }
@@ -163,7 +164,7 @@ export component Settings inherits Rectangle {
                         model: Store.mode-targets; current-index <=> Store.mode-index; accessible-label: "Capture target";
                         selected => { Store.target-index = Store.mode-indices[self.current-index]; Store.save-settings(); }
                     }
-                    if Store.mode-targets.length == 0: Text {text:Store.source-mode == 1 ? "Open a game or add it below" : "No available windows"; color:Theme.soft;vertical-alignment:center;}
+                    if Store.mode-targets.length == 0: Text {text:Store.source-mode == 1 ? "Open a game or add it below" : "No available windows"; color:Theme.muted;vertical-alignment:center;}
                 }
                 if Store.supports-games: SettingRow {
                     label: "Game recognition"; control-width: add-game.preferred-width;
@@ -195,7 +196,7 @@ export component Settings inherits Rectangle {
                 text: Store.format-index >= 3
                     ? "Use HDR with an HDR source and Windows HDR enabled. Playback requires a compatible decoder and display."
                     : "Playback requires a compatible Windows decoder. Choose H.264 for wider compatibility.";
-                color: Theme.soft; font-size: 12px; wrap: word-wrap;
+                color: Theme.muted; font-size: 12px; wrap: word-wrap;
             }
 
             if root.quality && Store.has-preferences: GroupLabel { text: "SECOND REPLAY SHORTCUT"; }
@@ -204,6 +205,8 @@ export component Settings inherits Rectangle {
                 SettingRow { label: "Save the last"; last:true; SettingChoice { model:["15 seconds","30 seconds","60 seconds","2 minutes","3 minutes","5 minutes"]; current-index <=> Store.alternate-index; } }
             }
             if root.storage: StorageSettings {}
+            if root.alerts && Store.has-theme: GroupLabel { text: "THEME"; }
+            if root.alerts && Store.has-theme: ThemePicker {}
             if root.alerts && Store.has-start-clips-muted: GroupLabel { text: "PLAYBACK"; }
             if root.alerts && Store.has-start-clips-muted: SettingsGroup {
                 SettingRow {
@@ -244,7 +247,7 @@ export component Settings inherits Rectangle {
                 text: Store.has-discord-game
                     ? "Discord can show which game you clip or record, even when the dashboard is closed."
                     : "Show when you use clipp-rs or record on your Discord profile, even when the dashboard is closed.";
-                color: Theme.soft; font-size: 12px; wrap: word-wrap;
+                color: Theme.muted; font-size: 12px; wrap: word-wrap;
             }
             if root.about: GroupLabel { text: "ABOUT"; }
             if root.about: SettingsGroup {
@@ -271,14 +274,14 @@ export component Settings inherits Rectangle {
                             clicked => { Store.copy-diagnostics(); }
                         }
                         Text {
-                            text: Store.diagnostic-feedback; color: Theme.soft; font-size: 13px;
+                            text: Store.diagnostic-feedback; color: Theme.muted; font-size: 13px;
                             horizontal-stretch: 1; vertical-alignment: center; wrap: word-wrap;
                         }
                         Action { label: "Close"; quiet: true; clicked => { Store.close-diagnostics(); } }
                     }
                     Text {
                         text: Store.diagnostics-busy ? "Reading diagnostics..." : Store.diagnostic-text;
-                        color: Theme.ink; font-size: 13px; wrap: word-wrap;
+                        color: Theme.text; font-size: 13px; wrap: word-wrap;
                     }
                 }
             }
@@ -313,7 +316,7 @@ export component Settings inherits Rectangle {
                             horizontal-stretch: 0; alignment: center;
                             Rectangle {
                                 width: current-version.preferred-width + 16px;
-                                height: 26px; border-radius: 6px; background: #30a46c24;
+                                height: 26px; border-radius: 6px; background: Theme.accent.with-alpha(0.12);
                                 current-version := Text {
                                     text: "v" + Store.app-version; color: Theme.accent; font-size: 12px; font-weight: 650;
                                     vertical-alignment: center; horizontal-alignment: center;
@@ -328,14 +331,14 @@ export component Settings inherits Rectangle {
                         }
                         Text {
                             text: Store.connected ? Store.update.status : "Recorder offline";
-                            color: Store.connected && Store.update.failed ? Theme.live : Theme.soft;
+                            color: Store.connected && Store.update.failed ? Theme.live : Theme.muted;
                             font-size: 12px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1;
                         }
                         Action {
                             label: "Release notes"; display-text: ""; quiet: true; inset: 0px;
                             width: notes.preferred-width; clicked => { root.release-notes(); }
-                            notes := Text { text: parent.label; color: Theme.soft; font-size: 12px; vertical-alignment: center; }
-                            Rectangle { y: (parent.height + notes.preferred-height) / 2 - 1px; height: 1px; background: Theme.soft; }
+                            notes := Text { text: parent.label; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+                            Rectangle { y: (parent.height + notes.preferred-height) / 2 - 1px; height: 1px; background: Theme.muted; }
                         }
                         Action {
                             label: "About application updates"; quiet: true; icon-only: true;
@@ -345,8 +348,8 @@ export component Settings inherits Rectangle {
                                 x: parent.width - self.width; y: parent.height + 4px; width: 290px; height: text.preferred-height + 28px;
                                 close-policy: close-on-click-outside;
                                 Rectangle {
-                                    background: Theme.raised; border-radius: Theme.group-radius; border-width: 1px; border-color: Theme.line;
-                                    text := Text { x: 14px; y: 14px; width: parent.width - 28px; color: Theme.ink; font-size: 12px; wrap: word-wrap;
+                                    background: Theme.raised; border-radius: Theme.group-radius; border-width: 1px; border-color: Theme.border;
+                                    text := Text { x: 14px; y: 14px; width: parent.width - 28px; color: Theme.text; font-size: 12px; wrap: word-wrap;
                                         text: Store.update.installed ? "Check for a new release, then choose when to download and install it. Installing finishes any active recording." : "This portable copy updates manually. Download the next portable ZIP from Release notes.";
                                     }
                                 }
@@ -354,7 +357,7 @@ export component Settings inherits Rectangle {
                         }
                     }
                     if Store.connected && Store.update.details != "": Text {
-                        text: Store.update.details; color: Store.update.failed ? Theme.live : Theme.soft;
+                        text: Store.update.details; color: Store.update.failed ? Theme.live : Theme.muted;
                         font-size: 12px; wrap: word-wrap;
                     }
                     if Store.update-error != "": Text {
@@ -383,7 +386,7 @@ export component Settings inherits Rectangle {
                         }
                         if root.downloading && Store.update.progress >= 0: Rectangle {
                             y: (parent.height - self.height) / 2; height: 6px; border-radius: 3px;
-                            horizontal-stretch: 1; vertical-stretch: 0; min-width: 0px; background: Theme.line;
+                            horizontal-stretch: 1; vertical-stretch: 0; min-width: 0px; background: Theme.border;
                             accessible-role: progress-indicator;
                             accessible-label: "Update download";
                             accessible-value: clamp(Store.update.progress, 0, 1) * 100;
@@ -396,7 +399,7 @@ export component Settings inherits Rectangle {
                         }
                         if !root.downloading || Store.update.progress < 0: Rectangle { horizontal-stretch: 1; }
                         if root.downloading: Text {
-                            text: Store.update.progress-text; color: Theme.soft; font-size: 11px;
+                            text: Store.update.progress-text; color: Theme.muted; font-size: 11px;
                             horizontal-stretch: 0; min-width: self.preferred-width; vertical-alignment: center;
                         }
                     }
@@ -408,7 +411,7 @@ export component Settings inherits Rectangle {
                 HorizontalLayout {
                     padding-top: 9px; padding-bottom: 9px; spacing: 12px;
                     Text {
-                        text: "Remove clipp-rs from this PC"; color: Theme.ink; font-size: 13px;
+                        text: "Remove clipp-rs from this PC"; color: Theme.text; font-size: 13px;
                         vertical-alignment: center; horizontal-stretch: 1;
                     }
                     Action {

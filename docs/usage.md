@@ -128,7 +128,12 @@ stopping a session and taking a screenshot each need their own shortcut.
 | Video & replay | Choose resolution, frame rate, bitrate, encoder, format, encoding priority and replay length. Choose a second duration and assign its key in **Shortcuts** to save either length from the same buffer. |
 | Audio | Choose an output and microphone, adjust levels or test the selected mic for five seconds. Choose **Specific applications** to include named executables and their child processes. Add an app from **Apps playing sound** or choose its executable. Each entry has its own gain. **Include game audio** follows the recognized game at its own level. |
 | Storage | **Current library** shows where clips are saved now. Use **Choose folder** or **Use default** to change the selected folder. The change takes effect when the recorder restarts. Existing clips stay where they are. |
-| General | Play a cue on session start and after a recording is saved, or turn Discord Rich Presence on or off. |
+| General | Choose a theme, start clips muted, play recording sounds or change Discord Rich Presence. |
+
+In **Settings > General > Theme**, select **Default** for charcoal, **OhneB**
+for warm brown and copper, or **OLED** for a black background with green controls.
+The dashboard changes immediately and remembers your choice. A Windows contrast
+theme takes priority while it is active. Recordings and exports keep their original colors.
 
 In [Settings > General](images/discord-presence.png), both Discord switches start on.
 **Show game name and icon** displays the game you’re clipping or recording.

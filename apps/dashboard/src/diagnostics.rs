@@ -219,20 +219,7 @@ mod tests {
 
 #[test]
 fn diagnostics_are_closed_by_default_and_cleared_on_navigation() -> anyhow::Result<()> {
-    use slint::platform::{
-        Platform, PlatformError, WindowAdapter,
-        software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
-    };
-    use std::rc::Rc;
-    struct Headless(Rc<MinimalSoftwareWindow>);
-    impl Platform for Headless {
-        fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
-            Ok(self.0.clone())
-        }
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(Headless(window))).unwrap();
-    let ui = Dashboard::new()?;
+    let ui = crate::test_dashboard()?;
     let store = ui.global::<Store>();
     store.set_page(3);
     store.set_settings_section(crate::SettingsSection::About);

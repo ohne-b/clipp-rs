@@ -32,7 +32,7 @@ export component SeekBar inherits Rectangle {
     track := Rectangle {
         x: 6px; y: (parent.height - self.height) / 2;
         width: parent.width - 12px; height: mouse.has-hover || keys.has-focus ? 5px : 3px;
-        border-radius: self.height / 2; background: #454549;
+        border-radius: self.height / 2; background: Theme.seek-track;
         Rectangle {
             x: 0px; y: 0px; width: root.display-position * parent.width; height: parent.height;
             border-radius: self.height / 2; background: Theme.accent;
@@ -42,7 +42,7 @@ export component SeekBar inherits Rectangle {
         visible: root.duration > 0 && seconds >= 0 && seconds <= root.duration;
         x: track.x + seconds / max(0.001, root.duration) * track.width - self.width / 2;
         y: (parent.height - self.height) / 2;
-        width: 3px; height: 10px; border-radius: 1.5px; background: Theme.ink;
+        width: 3px; height: 10px; border-radius: 1.5px; background: Theme.text;
     }
     if root.previewing && !mouse.pressed: Rectangle {
         x: track.x + root.pointer-position * track.width - self.width / 2;
@@ -53,7 +53,7 @@ export component SeekBar inherits Rectangle {
         x: track.x + root.display-position * track.width - self.width / 2;
         y: (parent.height - self.height) / 2;
         width: mouse.has-hover || keys.has-focus ? 12px : 8px; height: self.width;
-        border-radius: self.width / 2; background: keys.has-focus ? Theme.ink : Theme.accent;
+        border-radius: self.width / 2; background: keys.has-focus ? Theme.text : Theme.accent;
         visible: root.enabled;
     }
     mouse := TouchArea {

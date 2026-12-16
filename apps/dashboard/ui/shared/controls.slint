@@ -19,7 +19,7 @@ export component Action inherits Rectangle {
     in property <bool> enabled: true;
     in property <length> icon-size: 18px;
     in property <length> inset: 10px;
-    in property <brush> icon-ink: root.primary ? #101915 : root.selected ? Theme.accent : Theme.soft;
+    in property <brush> icon-ink: root.primary ? Theme.on-accent : root.selected ? Theme.accent : Theme.muted;
     in property <string> hint;
     in property <bool> client-tooltip: true;
     out property <bool> hovered: mouse.has-hover;
@@ -34,7 +34,9 @@ export component Action inherits Rectangle {
     horizontal-stretch: 0;
     vertical-stretch: 0;
     border-radius: Theme.radius;
-    background: !root.enabled ? transparent : root.focus-visible ? (root.primary ? Theme.ink : Theme.focus-fill)
+    border-width: Theme.high-contrast && (root.selected || root.focus-visible) ? 1px : 0px;
+    border-color: Theme.text;
+    background: !root.enabled ? transparent : root.focus-visible && !Theme.high-contrast ? (root.primary ? Theme.text : Theme.focus-fill)
         : root.primary ? (mouse.has-hover ? Theme.accent-hover : Theme.accent)
         : root.selected || !root.quiet ? (mouse.has-hover ? Theme.raised-hover : Theme.raised)
         : mouse.has-hover ? Theme.hover : transparent;
@@ -65,20 +67,20 @@ export component Action inherits Rectangle {
                 Rectangle {
                     width: parent.width; height: 32px; y: (parent.height - self.height) / 2;
                     border-radius: Theme.radius; background: Theme.raised;
-                    key-label := Text { text: key; color: Theme.ink; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                    key-label := Text { text: key; color: Theme.text; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
                 }
             }
         }
         if !root.icon-only: Text {
             text: root.display-text;
-            color: root.primary ? #101915 : Theme.ink;
+            color: root.primary ? Theme.on-accent : Theme.text;
             max-width: root.max-text-width; overflow: elide;
             font-size: root.prominent-label ? 13px : 12px;
             font-weight: root.primary || root.prominent-label ? 600 : 500;
             vertical-alignment: center;
         }
         if root.suffix != "": Text {
-            text: root.suffix; color: root.focus-visible ? Theme.ink : root.selected ? Theme.accent : Theme.soft;
+            text: root.suffix; color: root.focus-visible ? Theme.text : root.selected ? Theme.accent : Theme.muted;
             font-size: 11px; font-weight: 700; vertical-alignment: center;
         }
     }
@@ -86,7 +88,7 @@ export component Action inherits Rectangle {
         width: 14px; height: 14px;
         x: parent.width - root.inset - self.width; y: (parent.height - self.height) / 2;
         source: root.trailing-icon;
-        colorize: root.focus-visible ? Theme.ink : root.selected ? Theme.accent : Theme.soft;
+        colorize: root.focus-visible ? Theme.text : root.selected ? Theme.accent : Theme.muted;
     }
     mouse := TouchArea {
         enabled: root.enabled;
@@ -129,11 +131,11 @@ export component SearchField inherits Rectangle {
     border-color: input.has-focus ? Theme.accent.with-alpha(0.55) : transparent;
     if root.show-icon: Image {
         x: 11px; y: (parent.height - self.height) / 2; width: 15px; height: 15px;
-        source: @image-url("../../../../assets/icons/search.svg"); colorize: Theme.soft;
+        source: @image-url("../../../../assets/icons/search.svg"); colorize: Theme.muted;
     }
     if root.value == "": Text {
         x: root.text-left; width: parent.width - self.x - 9px; height: parent.height; overflow: elide;
-        text: root.hint; font-size: 12px; color: Theme.soft; vertical-alignment: center;
+        text: root.hint; font-size: 12px; color: Theme.muted; vertical-alignment: center;
     }
     FocusScope {
         focus-on-click: false;
@@ -146,9 +148,9 @@ export component SearchField inherits Rectangle {
         }
         input := TextInput {
             x: root.text-left; width: parent.width - self.x - (root.value == "" ? 9px : 34px); height: parent.height;
-            single-line: true; color: Theme.ink; font-size: 12px; vertical-alignment: center;
+            single-line: true; color: Theme.text; font-size: 12px; vertical-alignment: center;
             accessible-label: root.hint;
-            selection-background-color: Theme.accent; selection-foreground-color: Theme.canvas;
+            selection-background-color: Theme.accent; selection-foreground-color: Theme.on-accent;
             edited => { root.edited(self.text); }
         }
     }

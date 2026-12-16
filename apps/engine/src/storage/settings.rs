@@ -38,3 +38,17 @@ pub(crate) fn store_settings(root: &Path, settings: &Settings) -> Result<()> {
     fs::rename(tmp, root.join("settings.json"))?;
     Ok(())
 }
+
+#[test]
+fn theme_survives_a_restart_and_can_be_reset() -> Result<()> {
+    use clipp_protocol::AppTheme;
+
+    let root = tempfile::tempdir()?;
+    let mut settings = load_settings(root.path())?;
+    for theme in [Some(AppTheme::OhneB), Some(AppTheme::Oled), None] {
+        settings.theme = theme;
+        store_settings(root.path(), &settings)?;
+        assert_eq!(load_settings(root.path())?, settings);
+    }
+    Ok(())
+}
