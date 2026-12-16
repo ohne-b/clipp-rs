@@ -121,9 +121,6 @@ pub(crate) fn run() -> Result<()> {
             && let Some(marker) = marker.take()
             && let Some(ui) = weak.upgrade()
         {
-            slint::private_unstable_api::re_exports::WindowInner::from_pub(window)
-                .context()
-                .set_accent_color(slint::Color::from_rgb_u8(0x30, 0xA4, 0x6C));
             match frame::InstanceWindow::attach(&ui, marker) {
                 Ok(window) => instance = Some(window),
                 Err(error) => ui.set_message(error.to_string().into()),
@@ -146,6 +143,18 @@ pub(crate) fn run() -> Result<()> {
 
 fn attach(ui: &Dashboard, pending_clip: Option<String>) -> Result<Rc<RefCell<App>>> {
     let (jobs, updates, client_thread) = client::start(ui.as_weak())?;
+    let app = bind_dashboard(ui, pending_clip, jobs, updates);
+    app.borrow_mut().client_thread = Some(client_thread);
+    app.borrow().connect(ui);
+    Ok(app)
+}
+
+fn bind_dashboard(
+    ui: &Dashboard,
+    pending_clip: Option<String>,
+    jobs: SyncSender<Job>,
+    updates: Receiver<Update>,
+) -> Rc<RefCell<App>> {
     let executable = std::env::current_exe()
         .and_then(|path| path.canonicalize())
         .ok();
@@ -159,7 +168,7 @@ fn attach(ui: &Dashboard, pending_clip: Option<String>) -> Result<Rc<RefCell<App
     let app = Rc::new(RefCell::new(App {
         jobs,
         updates,
-        client_thread: Some(client_thread),
+        client_thread: None,
         settings: None,
         submitted_settings: None,
         pending_settings: 0,
@@ -198,8 +207,7 @@ fn attach(ui: &Dashboard, pending_clip: Option<String>) -> Result<Rc<RefCell<App
 
     ui.set_app_version(env!("CARGO_PKG_VERSION").into());
     events::attach(ui, &app);
-    app.borrow().connect(ui);
-    Ok(app)
+    app
 }
 
 impl App {

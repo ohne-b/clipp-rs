@@ -5,7 +5,7 @@ import { DropDown } from "../shared/dropdown.slint";
 import { Editor } from "editor-model.slint";
 
 component Label inherits Text {
-    font-size: 12px; font-weight: 550; color: Theme.soft; vertical-alignment: center;
+    font-size: 12px; font-weight: 550; color: Theme.muted; vertical-alignment: center;
     height: 18px;
 }
 
@@ -15,13 +15,13 @@ component Field inherits Rectangle {
     in property <bool> numeric;
     height: 34px; min-width: 0px;
     background: Theme.field; border-radius: Theme.radius;
-    border-width: 1px; border-color: input.has-focus ? Theme.accent : Theme.line;
+    border-width: 1px; border-color: input.has-focus ? Theme.accent : Theme.border;
     input := TextInput {
         x: 10px; y: 0px; width: parent.width - (root.numeric ? 40px : 20px); height: parent.height;
-        single-line: true; color: Theme.ink; font-size: 12px; vertical-alignment: center;
+        single-line: true; color: Theme.text; font-size: 12px; vertical-alignment: center;
         accessible-label: root.label; text <=> root.value;
         input-type: root.numeric ? number : text;
-        selection-background-color: Theme.accent; selection-foreground-color: Theme.canvas;
+        selection-background-color: Theme.accent; selection-foreground-color: Theme.on-accent;
     }
     if root.numeric: Label {
         x: parent.width - 29px; y: 8px; text: "MB";
@@ -38,7 +38,7 @@ component TimeButton inherits Rectangle {
     }
     Text {
         x: 10px; y: 23px; height: 20px; text: root.start ? Editor.start-label : Editor.end-label;
-        color: Theme.ink; font-weight: 600; font-size: 12px; vertical-alignment: center;
+        color: Theme.text; font-weight: 600; font-size: 12px; vertical-alignment: center;
     }
     for i in 2: Action {
         x: parent.width - 27px; y: i * 24px + 2px; height: 24px; width: 24px; min-width: 24px;
@@ -55,14 +55,14 @@ export component EditPanel inherits Rectangle {
     background: Theme.surface;
     private property <bool> available: Editor.ready && Store.connected && !Editor.rendering;
     private property <bool> compact: root.height < 575px;
-    Rectangle { x: 0px; width: 1phx; background: Theme.line; }
+    Rectangle { x: 0px; width: 1phx; background: Theme.border; }
     VerticalLayout {
         padding: root.compact ? 14px : 18px;
         spacing: root.compact ? 8px : 12px;
         HorizontalLayout {
             height: 28px; spacing: 9px;
             Text {
-                text: "Selection"; font-weight: 650; color: Theme.ink; font-size: 15px;
+                text: "Selection"; font-weight: 650; color: Theme.text; font-size: 15px;
                 vertical-alignment: center; horizontal-stretch: 0;
             }
             Text {
@@ -88,7 +88,7 @@ export component EditPanel inherits Rectangle {
             icon-size: 14px; enabled: Editor.ready; horizontal-stretch: 1;
             clicked => { root.focus-player(); Editor.preview(); }
         }
-        Rectangle { height: 1phx; background: Theme.line; }
+        Rectangle { height: 1phx; background: Theme.border; }
         VerticalLayout {
             spacing: 5px;
             Label { text: "Clip title"; }
@@ -142,7 +142,7 @@ export component EditPanel inherits Rectangle {
         if !Editor.rendering && Editor.result != "": HorizontalLayout {
             height: 32px; spacing: 4px;
             Text {
-                text: Editor.result; color: Editor.error ? Theme.live : Theme.soft;
+                text: Editor.result; color: Editor.error ? Theme.live : Theme.muted;
                 font-size: 11px; wrap: word-wrap; overflow: elide; vertical-alignment: center;
                 Tooltip { text: @markdown("\{Editor.result}"); }
             }

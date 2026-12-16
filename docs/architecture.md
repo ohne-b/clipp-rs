@@ -57,8 +57,8 @@ to the queue. Its result appears in recorder status.
 The engine advertises cursor, mixer and sound preferences in the optional
 top-level `recording_options` field of Status. The separate `encoding` block
 contains the video format, performance preference, AAC rate and microphone
-filter. Configure accepts both inside `settings`. Omitting either preserves
-the corresponding saved preferences.
+filter. The optional `theme` field identifies the dashboard palette. Configure
+accepts all three inside `settings`. Omitted fields keep their saved values.
 This keeps the strict `status.settings` schema readable by older dashboards.
 
 ## Capture and replay
@@ -153,8 +153,11 @@ it initiated. [Editor](../apps/dashboard/src/app/editor.rs) ·
 ## Dashboard
 
 The [Slint root](../apps/dashboard/ui/app.slint) composes the title bar, navigation
-and feature views. Shared controls and tokens live in `ui/shared`. The Rust
-application owns navigation, playback state and command dispatch. Windows-specific
+and feature views. Shared controls and tokens live in `ui/shared`.
+The theme picker and controls read the same palettes. The native frame uses
+the active border color, and Windows contrast colors override the palette
+until contrast mode ends. A theme-only save leaves capture and hotkeys running.
+The Rust application owns navigation, playback state and command dispatch. Windows-specific
 code in `src/platform` owns the native frame, file dialogs, pipe client and player.
 
 Win32 uses the Slint layout bounds to distinguish draggable caption space from

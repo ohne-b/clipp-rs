@@ -10,9 +10,25 @@ use slint::ComponentHandle;
 impl App {
     // Keep the latest queued choice visible across intermediate recorder replies.
     // Capture readiness and clip saving still follow confirmed status only.
-    fn sync_replay_switch(&self, ui: &Dashboard) {
+    fn sync_pending_settings(&self, ui: &Dashboard) {
         let selected = self.submitted_settings.as_ref().or(self.settings.as_ref());
         ui.set_buffer_active(ui.get_connected() && selected.is_some_and(|s| s.replay_enabled));
+        let theme = selected.and_then(|s| s.theme);
+        ui.global::<crate::Store>().set_has_theme(theme.is_some());
+        crate::platform::frame::set_theme(ui, theme.unwrap_or_default());
+    }
+
+    pub(super) fn select_theme(&mut self, ui: &Dashboard, index: i32) {
+        use clipp_protocol::AppTheme;
+        let choices = [AppTheme::Default, AppTheme::OhneB, AppTheme::Oled];
+        if let Some(&theme) = choices.get(index as usize)
+            && let Some(base) = self.submitted_settings.as_ref().or(self.settings.as_ref())
+            && base.theme.is_some()
+        {
+            let mut next = base.clone();
+            next.theme = Some(theme);
+            self.submit_settings(ui, next);
+        }
     }
 
     pub(super) fn toggle_buffer(&mut self, ui: &Dashboard) {
@@ -191,7 +207,7 @@ impl App {
         if let Some(q) = status.capture["effective_quality"].as_str() {
             store.set_recording_quality(q.into());
         }
-        self.sync_replay_switch(ui);
+        self.sync_pending_settings(ui);
     }
 
     pub(super) fn refresh_sources(&mut self, ui: &Dashboard, force: bool) {
@@ -230,7 +246,7 @@ impl App {
         } else if self.send(ui, Job::Settings(Box::new((base.clone(), next.clone())))) {
             self.pending_settings += 1;
             self.submitted_settings = Some(next);
-            self.sync_replay_switch(ui);
+            self.sync_pending_settings(ui);
             return;
         }
         settings::populate(ui, base, &mut self.sources);
@@ -240,7 +256,7 @@ impl App {
         self.pending_settings -= 1;
         if self.pending_settings == 0 {
             let submitted = self.submitted_settings.take();
-            self.sync_replay_switch(ui);
+            self.sync_pending_settings(ui);
             if let Some(current) = &self.settings
                 && (result.is_err() || Some(current) != submitted.as_ref())
             {
@@ -344,5 +360,75 @@ mod tests {
         assert_eq!(storage_fraction(Some(2), Some(6)), Some(0.25));
         assert_eq!(storage_fraction(Some(u64::MAX), Some(u64::MAX)), Some(0.5));
         assert_eq!(storage_fraction(Some(10), Some(0)), Some(1.0));
+    }
+
+    #[test]
+    fn theme_picker_keeps_the_latest_edit_and_rolls_back_a_failed_save() -> anyhow::Result<()> {
+        use super::{Job, settings};
+        use crate::{SettingsSection, Store, Theme, app};
+        use clipp_protocol::{AppTheme, Settings};
+        use slint::{
+            ComponentHandle,
+            platform::{Key, PointerEventButton, WindowEvent},
+        };
+        use std::sync::mpsc;
+
+        let ui = crate::test_dashboard()?;
+        let (tx, jobs) = mpsc::sync_channel(4);
+        let app = app::bind_dashboard(&ui, None, tx, mpsc::channel().1);
+        let store = ui.global::<Store>();
+        let theme = ui.global::<Theme>();
+        ui.window().set_size(slint::LogicalSize::new(1170., 760.));
+        ui.set_connected(true);
+        store.set_page(app::SETTINGS);
+        store.set_settings_section(SettingsSection::Alerts);
+        let base = Settings {
+            theme: Some(AppTheme::Default),
+            playback_volume: Some(33),
+            ..Default::default()
+        };
+        app.borrow_mut().settings = Some(base.clone());
+        app.borrow().sync_pending_settings(&ui);
+        ui.show()?;
+        ui.window().take_snapshot()?;
+        let position = slint::LogicalPosition::new(432., 192.);
+        let button = PointerEventButton::Left;
+        ui.window()
+            .dispatch_event(WindowEvent::PointerPressed { position, button });
+        ui.window()
+            .dispatch_event(WindowEvent::PointerReleased { position, button });
+        assert_eq!(theme.get_canvas(), slint::Color::from_rgb_u8(29, 26, 24));
+        for key in [Key::Tab, Key::Return] {
+            let text: slint::SharedString = key.into();
+            ui.window()
+                .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+            ui.window()
+                .dispatch_event(WindowEvent::KeyReleased { text });
+        }
+        assert_eq!(theme.get_canvas(), slint::Color::from_rgb_u8(0, 0, 0));
+        theme.set_system_background(slint::Color::from_rgb_u8(255, 255, 255));
+        theme.set_high_contrast(true);
+        assert_eq!(theme.get_canvas(), slint::Color::from_rgb_u8(255, 255, 255));
+        theme.set_high_contrast(false);
+        assert_eq!(theme.get_canvas(), slint::Color::from_rgb_u8(0, 0, 0));
+
+        for expected in [AppTheme::OhneB, AppTheme::Oled] {
+            let Job::Settings(edit) = jobs.try_recv()? else {
+                anyhow::bail!("Expected a settings edit")
+            };
+            let mut current = base.clone();
+            current.playback_volume = Some(75);
+            settings::apply_edit(&mut current, &edit.0, edit.1);
+            assert_eq!(current.theme, Some(expected));
+            assert_eq!(current.playback_volume, Some(75));
+        }
+        let mut app = app.borrow_mut();
+        app.settings.as_mut().unwrap().theme = Some(AppTheme::OhneB);
+        app.settings_result(&ui, Ok(()));
+        assert_eq!(theme.get_selected(), 2);
+        app.settings_result(&ui, Err("Write failed".into()));
+        assert_eq!(theme.get_selected(), 1);
+        assert_eq!(ui.get_message(), "Write failed");
+        Ok(())
     }
 }

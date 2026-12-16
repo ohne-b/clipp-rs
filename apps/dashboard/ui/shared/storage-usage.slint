@@ -19,11 +19,11 @@ export component StorageUsage inherits VerticalLayout {
     }
     HorizontalLayout {
         spacing: 4px;
-        Text { text: Store.storage-used; color: Theme.ink; font-size: root.compact ? 11px : 12px; }
+        Text { text: Store.storage-used; color: Theme.text; font-size: root.compact ? 11px : 12px; }
         Rectangle { horizontal-stretch: 1; }
         Text {
             text: Store.storage-free; font-size: root.compact ? 11px : 12px;
-            color: Store.storage-warning == "" ? Theme.soft : Theme.live;
+            color: Store.storage-warning == "" ? Theme.muted : Theme.live;
         }
     }
 }

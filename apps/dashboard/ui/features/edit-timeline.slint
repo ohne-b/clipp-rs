@@ -25,7 +25,7 @@ component Grip inherits FocusScope {
         return reject;
     }
     Rectangle {
-        background: root.hover || root.dragging || root.has-focus ? Theme.accent : Theme.ink;
+        background: root.hover || root.dragging || root.has-focus ? Theme.accent : Theme.text;
         border-top-left-radius: root.start ? 6px : 0px;
         border-bottom-left-radius: root.start ? 6px : 0px;
         border-top-right-radius: root.start ? 0px : 6px;
@@ -71,14 +71,14 @@ export component EditTimeline inherits Rectangle {
     for i in root.divisions + 1: Text {
         x: clamp(root.left + root.extent * i / root.divisions - self.width / 2, 4px, root.width - self.width - 4px);
         y: 6px; height: 16px; width: self.preferred-width;
-        color: Theme.soft; font-size: 11px; font-weight: 550; horizontal-alignment: center;
+        color: Theme.muted; font-size: 11px; font-weight: 550; horizontal-alignment: center;
         property <float> seconds: Editor.view-start + root.span * i / root.divisions;
         text: abs(self.seconds - round(self.seconds)) < 0.0005 ? Store.playback-time(round(self.seconds)) : Editor.timecode(self.seconds);
     }
     for i in 5 * root.divisions + 1: Rectangle {
         x: root.left + root.extent * i / (5 * root.divisions); y: 34px - self.height;
         width: 1phx; height: mod(i, 5) == 0 ? 8px : 4px;
-        background: mod(i, 5) == 0 ? Theme.soft : Theme.focus-fill;
+        background: mod(i, 5) == 0 ? Theme.muted : Theme.focus-fill;
     }
     film := Rectangle {
         x: root.left; y: root.film-y; width: root.extent; height: 60px;
@@ -98,7 +98,7 @@ export component EditTimeline inherits Rectangle {
         }
         for i in 2: Rectangle {
             x: max(0px, root.start-x - root.left); y: i * (film.height - self.height);
-            width: max(0px, min(film.width, root.end-x - root.left) - self.x); height: 2px; background: Theme.ink;
+            width: max(0px, min(film.width, root.end-x - root.left) - self.x); height: 2px; background: Theme.text;
         }
         for mark in Store.bookmark-seconds: Rectangle {
             x: root.at(mark) - root.left - self.width / 2; y: 2px; width: 4px; height: 10px;

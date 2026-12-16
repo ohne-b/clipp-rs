@@ -431,6 +431,13 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     });
     let weak = ui.as_weak();
     let state = app.clone();
+    ui.global::<crate::Store>().on_select_theme(move |index| {
+        if let Some(ui) = weak.upgrade() {
+            state.borrow_mut().select_theme(&ui, index);
+        }
+    });
+    let weak = ui.as_weak();
+    let state = app.clone();
     ui.global::<crate::Store>().on_save_settings(move || {
         if let Some(ui) = weak.upgrade() {
             state.borrow_mut().save_settings(&ui);

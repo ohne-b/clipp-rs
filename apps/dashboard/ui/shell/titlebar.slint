@@ -8,7 +8,7 @@ component HistoryButton inherits Action {
     label: forward ? "Go forward" : "Go back";
     symbol: forward ? @image-url("../../../../assets/icons/arrow-right.svg") : @image-url("../../../../assets/icons/arrow-left.svg");
     icon-only: true;
-    icon-ink: self.hovered || self.focus-visible ? Theme.ink : Theme.soft;
+    icon-ink: self.hovered || self.focus-visible ? Theme.text : Theme.muted;
     border-top-left-radius: forward ? 4px : Theme.group-radius;
     border-bottom-left-radius: self.border-top-left-radius;
     border-top-right-radius: forward ? Theme.group-radius : 4px;
@@ -26,13 +26,13 @@ component CaptionButton inherits Action {
     border-radius: 0px;
     background: self.hovered || self.native-hover ? (root.kind == 2 ? #c42b1c : Theme.hover)
         : self.focus-visible ? Theme.focus-fill : transparent;
-    if kind == 0: Rectangle { x: 18px; y: 24px; width: 10px; height: 1px; background: Theme.ink; }
+    if kind == 0: Rectangle { x: 18px; y: 24px; width: 10px; height: 1px; background: Theme.text; }
     if kind == 1: Rectangle {
         x: 18px; y: 19px; width: 10px; height: 10px;
-        if root.maximized: Rectangle { x: 2px; y: -2px; width: 10px; height: 10px; border-width: 1px; border-color: Theme.ink; }
-        Rectangle { width: 10px; height: 10px; border-width: 1px; border-color: Theme.ink; background: Theme.surface; }
+        if root.maximized: Rectangle { x: 2px; y: -2px; width: 10px; height: 10px; border-width: 1px; border-color: Theme.text; }
+        Rectangle { width: 10px; height: 10px; border-width: 1px; border-color: Theme.text; background: Theme.surface; }
     }
-    if kind == 2: Image { x: 15px; y: 16px; width: 16px; height: 16px; source: @image-url("../../../../assets/icons/x.svg"); colorize: Theme.ink; }
+    if kind == 2: Image { x: 15px; y: 16px; width: 16px; height: 16px; source: @image-url("../../../../assets/icons/x.svg"); colorize: Theme.text; }
 }
 
 export component TitleBar inherits Rectangle {
@@ -101,7 +101,7 @@ export component TitleBar inherits Rectangle {
             preserve-icon-colors: root.source-is-window && Store.detected-game-icon.width > 0;
             symbol: self.preserve-icon-colors ? Store.detected-game-icon
                 : Store.automatic-game ? @image-url("../../../../assets/icons/device-gamepad.svg") : root.source-is-window ? @image-url("../../../../assets/icons/app-window.svg") : @image-url("../../../../assets/icons/device-desktop.svg");
-            icon-ink: root.session-active ? Theme.live : root.can-save ? Theme.accent : Theme.soft;
+            icon-ink: root.session-active ? Theme.live : root.can-save ? Theme.accent : Theme.muted;
             hint: root.status-title + (Store.connected ? " · " + root.capture-source : "");
             enabled: !Store.connecting;
             clicked => {

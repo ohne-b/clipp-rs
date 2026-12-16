@@ -52,12 +52,12 @@ export component RecordingLevel inherits Rectangle {
             x: track.x + fill.width - self.width / 2;
             y: (parent.height - self.height) / 2;
             width: 22px; height: self.width; border-radius: self.width / 2;
-            background: mouse.pressed ? #3dd68c42 : root.active ? #3dd68c26 : transparent;
+            background: mouse.pressed ? Theme.accent.with-alpha(0.26) : root.active ? Theme.accent.with-alpha(0.15) : transparent;
             border-width: 1px; border-color: root.focused ? Theme.accent : transparent;
             animate background { duration: 100ms; easing: ease-out; }
             Rectangle {
                 width: root.active ? 14px : 12px; height: self.width;
-                border-radius: self.width / 2; background: Theme.ink;
+                border-radius: self.width / 2; background: Theme.text;
                 animate width { duration: 100ms; easing: ease-out; }
             }
         }
@@ -92,12 +92,12 @@ export component RecordingLevel inherits Rectangle {
     readout := Rectangle {
         x: parent.width - self.width;
         width: 50px; height: 26px; border-radius: 6px;
-        background: root.active ? #3dd68c18 : Theme.raised;
+        background: root.active ? Theme.accent.with-alpha(0.095) : Theme.raised;
         animate background { duration: 100ms; easing: ease-out; }
         Text {
             text: root.level + "%"; font-size: 12px; font-weight: 500;
             horizontal-alignment: center; vertical-alignment: center;
-            color: !Store.connected ? Theme.soft : root.active ? Theme.accent : Theme.ink;
+            color: !Store.connected ? Theme.muted : root.active ? Theme.accent : Theme.text;
         }
     }
 }

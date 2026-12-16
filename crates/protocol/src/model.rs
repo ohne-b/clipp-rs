@@ -84,6 +84,8 @@ pub struct Status {
     pub start_clips_muted: Option<bool>,
     #[serde(default)]
     pub playback_volume: Option<u8>,
+    #[serde(default)]
+    pub theme: Option<crate::AppTheme>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
