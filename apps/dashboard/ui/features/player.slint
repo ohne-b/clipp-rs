@@ -3,6 +3,7 @@ import { Theme } from "../shared/tokens.slint";
 import { Action } from "../shared/controls.slint";
 import { Store } from "../shared/models.slint";
 import { SeekBar } from "seek-bar.slint";
+import { PlaybackVolume } from "playback-volume.slint";
 
 export struct VideoOverlay { x: length, y: length, width: length, height: length, radius: length }
 
@@ -17,6 +18,9 @@ export component Player inherits FocusScope {
     callback delete-clip;
     callback play-toggle;
     callback mute-toggle;
+    callback change-playback-volume(int);
+    callback save-playback-volume;
+    callback volume-overlay-changed(VideoOverlay);
     callback seek(float);
     callback jump-mark;
     callback overlay-changed(VideoOverlay);
@@ -24,7 +28,23 @@ export component Player inherits FocusScope {
     private property <bool> awake: true;
     private property <bool> pin-controls: !Store.playback-ready || !Store.playing || Store.bookmarks-open || transport.has-hover
         || scrub.scrubbing || scrub.focus-visible || play.focus-visible || mute.focus-visible
-        || speed.focus-visible || bookmarks-button.focus-visible || expand.focus-visible;
+        || speed.focus-visible || bookmarks-button.focus-visible || expand.focus-visible || volume-open;
+    private property <bool> volume-open;
+    private property <bool> volume-enabled: Store.playback-ready && Store.playback-has-audio;
+    private property <bool> volume-engaged: root.volume-enabled
+        && (mute.hovered || mute.focus-visible || volume.hovered || volume.dragging || volume.focus-visible);
+    changed volume-engaged => { if root.volume-engaged { root.volume-open = true; } }
+    changed volume-enabled => { if !root.volume-enabled { root.volume-open = false; } }
+    volume-dismiss := Timer {
+        interval: 180ms; running: root.volume-open && !root.volume-engaged;
+        triggered => { root.volume-open = false; }
+    }
+    private property <VideoOverlay> volume-overlay: {
+        x: volume.absolute-position.x, y: volume.absolute-position.y,
+        width: root.volume-open && transport.visible ? volume.width : 0px,
+        height: volume.height, radius: volume.border-radius
+    };
+    changed volume-overlay => { root.volume-overlay-changed(root.volume-overlay); }
     private property <VideoOverlay> overlay: {
         x: floating.x, y: floating.y, width: floating.visible ? floating.width : 0px,
         height: floating.height, radius: floating.border-radius
@@ -262,11 +282,22 @@ export component Player inherits FocusScope {
                 hint: "Change playback speed"; quiet: true; width: 52px; inset: 4px;
                 enabled: Store.playback-ready; clicked => { Store.cycle-speed(); }
             }
-            mute := Action {
-                icon-ink: Theme.ink;
-                label: Store.muted ? "Unmute" : "Mute"; quiet: true; icon-only: true;
-                symbol: Store.muted ? @image-url("../../../../assets/icons/volume-off.svg") : @image-url("../../../../assets/icons/volume.svg");
-                enabled: Store.playback-ready; clicked => { root.mute-toggle(); }
+            Rectangle {
+                width: 32px; height: 32px;
+                mute := Action {
+                    width: parent.width;
+                    icon-ink: Theme.ink; client-tooltip: false;
+                    label: Store.muted || Store.playback-volume == 0 ? "Unmute" : "Mute"; quiet: true; icon-only: true;
+                    symbol: self.label == "Unmute" ? @image-url("../../../../assets/icons/volume-off.svg") : @image-url("../../../../assets/icons/volume.svg");
+                    enabled: root.volume-enabled; clicked => { root.mute-toggle(); }
+                }
+                volume := PlaybackVolume {
+                    visible: root.volume-open && transport.visible;
+                    x: (parent.width - self.width) / 2; y: -self.height - 4px;
+                    level: Store.playback-volume;
+                    adjust(value) => { root.change-playback-volume(value); }
+                    save => { root.save-playback-volume(); }
+                }
             }
             expand := Action {
                 icon-ink: Theme.ink;

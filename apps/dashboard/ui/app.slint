@@ -33,11 +33,18 @@ export component Dashboard inherits Window {
     out property <length> caption-height: Theme.caption-height;
     in-out property <bool> recorder-menu-open;
     changed video-overlay => { if root.playback-ready { root.refresh-player(); } }
+    changed player-volume-overlay => { if root.playback-ready { root.refresh-player(); } }
     callback refresh-player;
     changed page => { root.recorder-menu-open = false; Store.selected-ids = []; }
     changed immersive => { root.recorder-menu-open = false; }
     out property <brush> player-surface: Theme.surface;
     private property <VideoOverlay> fullscreen-overlay;
+    private property <VideoOverlay> volume-overlay;
+    out property <VideoOverlay> player-volume-overlay: {
+        x: root.volume-overlay.x, y: root.volume-overlay.y,
+        width: root.player-open ? root.volume-overlay.width : 0px,
+        height: root.volume-overlay.height, radius: root.volume-overlay.radius
+    };
     out property <VideoOverlay> video-overlay: root.immersive ? root.fullscreen-overlay : {
         x: menu.x, y: menu.y, width: root.recorder-menu-open ? menu.width : 0px,
         height: menu.height, radius: menu.border-radius
@@ -144,6 +151,8 @@ export component Dashboard inherits Window {
     callback delete-clip;
     callback play-toggle;
     callback mute-toggle;
+    callback change-playback-volume(int);
+    callback save-playback-volume;
     callback seek(float);
     callback jump-mark;
 
@@ -225,6 +234,7 @@ export component Dashboard inherits Window {
                 }
                 if root.player-open: Player {
                     overlay-changed(bounds) => { root.fullscreen-overlay = bounds; }
+                    volume-overlay-changed(bounds) => { root.volume-overlay = bounds; }
                     video-top: root.video-y - root.content-y;
                     bookmark-width: root.bookmark-width;
                     video-width: root.video-width;
@@ -235,6 +245,8 @@ export component Dashboard inherits Window {
                     delete-clip => { root.delete-clip(); }
                     play-toggle => { root.play-toggle(); }
                     mute-toggle => { root.mute-toggle(); }
+                    change-playback-volume(value) => { root.change-playback-volume(value); }
+                    save-playback-volume => { root.save-playback-volume(); }
                     seek(position) => { root.seek(position); }
                     jump-mark => { root.jump-mark(); }
                 }

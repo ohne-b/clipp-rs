@@ -85,6 +85,8 @@ pub struct Settings {
     pub discord_game: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub start_clips_muted: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub playback_volume: Option<u8>,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -110,6 +112,7 @@ impl Default for Settings {
             discord_presence: None,
             discord_game: None,
             start_clips_muted: None,
+            playback_volume: None,
         }
     }
 }
@@ -177,6 +180,10 @@ impl Settings {
                 "Choose a valid second replay length"
             );
         }
+        ensure!(
+            self.playback_volume.is_none_or(|volume| volume <= 100),
+            "Playback volume must be between 0 and 100 percent"
+        );
         if let Some(options) = self.recording_options {
             ensure!(
                 options.system_volume <= 100 && options.mic_volume <= 100,

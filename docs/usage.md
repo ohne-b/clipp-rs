@@ -230,6 +230,10 @@ Turn on **Start clips muted** in **Settings → General → Playback** to open v
 including when you open them directly in fullscreen. Use the player's audio button
 to unmute the current video. [Playback setting](images/start-clips-muted.png)
 
+Hover over the audio button to show the volume slider. With the button focused,
+press Tab to reach the slider, then use the arrow keys to change the volume.
+The player remembers the level for the next clip. [Playback volume](images/playback-volume.png)
+
 Hover over the seek bar to preview a timestamp. White marks show bookmarks.
 Click the bar to jump, or drag and release it to go to a particular time.
 With the seek bar focused, Left and Right move five seconds, Home returns to
