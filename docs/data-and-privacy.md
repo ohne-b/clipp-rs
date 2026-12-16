@@ -5,7 +5,8 @@ The installer and portable ZIP both use `%LOCALAPPDATA%\clipp-rs`.
 
 | Path | Contents |
 | --- | --- |
-| `media\` | Saved videos, screenshots and session bookmark files |
+| `media\` | Saved videos, screenshots and bookmark files |
+| `shares\` | Temporary MP4 files prepared by **Copy file** in the editor |
 | `thumbnails\` | Library previews |
 | `game-icons\` | Small icon images extracted from recognized executables |
 | `discord-games-v1.json` | Public game names, IDs, executable names and artwork references from Discord |
@@ -14,6 +15,12 @@ The installer and portable ZIP both use `%LOCALAPPDATA%\clipp-rs`.
 | `settings.json` | Capture target, audio devices, encoding settings and shortcuts |
 | `update-settings.json` | Launch checks and prerelease preference |
 | `spool\` | Recent encoded footage and unfinished saves |
+
+**Copy file** places a file reference on the Windows clipboard. Apps with
+clipboard access can read the file. The editor removes temporary copies at
+least 24 hours old the next time the library recovers or you prepare another
+copy. Copying an original uses the library file directly. ClippRS does not
+upload either file.
 
 ## Back up and restore
 
