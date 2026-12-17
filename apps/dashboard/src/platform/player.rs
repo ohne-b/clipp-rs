@@ -331,6 +331,15 @@ impl Player {
                     SWP_NOACTIVATE | SWP_NOZORDER,
                 )?;
             }
+            // Cover the vacated video margins before UpdateVideoStream can
+            // block on the decoder. The child clips the overlapping area.
+            if self.visible {
+                super::backdrop::fill(
+                    hwnd(ui)?,
+                    previous,
+                    ui.global::<crate::Theme>().get_player(),
+                );
+            }
             let rect = RECT {
                 left: 0,
                 top: 0,
