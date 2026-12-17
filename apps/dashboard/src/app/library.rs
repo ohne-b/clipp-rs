@@ -214,3 +214,49 @@ impl App {
         self.request(ui, command);
     }
 }
+
+// Preserve the top row's first clip and fractional offset across column changes.
+// Day headers do not scale with the thumbnail height.
+pub(super) fn grid_offset(
+    groups: ModelRc<crate::ClipGroup>,
+    offset: f32,
+    height: f32,
+    old_cols: i32,
+    old_step: f32,
+    cols: i32,
+    step: f32,
+) -> f32 {
+    let mut before = 0.;
+    let mut after = 0.;
+    let mut anchor = None;
+    for group in groups.iter() {
+        let header = if group.heading.is_empty() { 0. } else { 26. };
+        let count = group.cards.row_count();
+        let bottom = before + header + count.div_ceil(old_cols as usize) as f32 * old_step;
+        if anchor.is_none() && offset < bottom {
+            let row = (offset - before - header) / old_step;
+            anchor = Some(if row < 0. {
+                after + (offset - before)
+            } else {
+                let first = row.floor() as usize * old_cols as usize;
+                after + header + ((first / cols as usize) as f32 + row.fract()) * step
+            });
+        }
+        before = bottom;
+        after += header + count.div_ceil(cols as usize) as f32 * step;
+    }
+    anchor.unwrap_or(after).clamp(0., (after - height).max(0.))
+}
+
+#[test]
+fn grid_anchor_preserves_group_row_and_clamps_the_last_page() {
+    let group = |n| crate::ClipGroup {
+        heading: "Today".into(),
+        cards: ModelRc::new(VecModel::from(vec![crate::ClipCard::default(); n])),
+    };
+    let groups = ModelRc::new(VecModel::from(vec![group(4), group(12)]));
+    let offset = |y| grid_offset(groups.clone(), y, 300., 2, 400., 3, 260.);
+    assert_eq!(offset(836.), 556.);
+    assert_eq!(offset(1852.), 962.);
+    assert_eq!(offset(3100.), 1312.);
+}

@@ -239,6 +239,8 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
                     .collect::<Vec<_>>(),
             ))
         });
+    ui.global::<crate::Store>()
+        .on_grid_offset(super::library::grid_offset);
     ui.global::<crate::Store>().on_game_art(|folder, name| {
         if folder.is_empty() || name.is_empty() {
             return slint::Image::default();
