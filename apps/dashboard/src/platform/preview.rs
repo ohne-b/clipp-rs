@@ -36,6 +36,7 @@ pub struct PreviewPosition {
 pub struct Preview {
     playback: MediaPlayback,
     bitmap: Option<IWICBitmap>,
+    buffers: [Option<SharedPixelBuffer<Rgba8Pixel>>; 2],
 }
 
 impl Preview {
@@ -43,6 +44,7 @@ impl Preview {
         Ok(Self {
             playback: MediaPlayback::open(path, media, None, muted, 100)?,
             bitmap: None,
+            buffers: [None, None],
         })
     }
 
@@ -95,7 +97,11 @@ impl Preview {
                 bottom: height as i32,
             };
             engine.TransferVideoFrame(bitmap, None, &dest, None)?;
-            let mut frame = SharedPixelBuffer::<Rgba8Pixel>::new(width, height);
+            // The currently displayed image owns one buffer. Write into the
+            // previous one, relying on copy-on-write if a snapshot retained it.
+            self.buffers.swap(0, 1);
+            let frame =
+                self.buffers[0].get_or_insert_with(|| SharedPixelBuffer::new(width, height));
             bitmap.CopyPixels(std::ptr::null(), width * 4, frame.make_mut_bytes())?;
             for pixel in frame.make_mut_slice() {
                 std::mem::swap(&mut pixel.r, &mut pixel.b);
@@ -109,7 +115,7 @@ impl Preview {
                 0.
             };
             Ok(Some((
-                Image::from_rgba8(frame),
+                Image::from_rgba8(frame.clone()),
                 progress,
                 engine.HasAudio().as_bool(),
             )))
