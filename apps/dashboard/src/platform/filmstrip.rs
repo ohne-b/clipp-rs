@@ -24,6 +24,7 @@ pub struct Info {
 
 pub enum Sample {
     Info(Result<Info, String>),
+    Draft(usize, Vec<u8>),
     Frame(usize, Vec<u8>),
 }
 
@@ -58,11 +59,20 @@ impl Filmstrip {
                         return;
                     }
                 }
-                // Decode short views once, streaming the nearest midpoint of each
-                // cell. Bound work for long sessions and recover missing cells
-                // (including older media bundles without the fps filter) by seek.
+                // Populate a newly opened strip from cheap keyframes while
+                // the accurate midpoint samples are still decoding. Zoomed
+                // views already have overlapping frames to use as placeholders.
                 let mut filled = 0;
-                if span > 0 && span <= 30_000_000 && !stopped() {
+                for draft in [true, false] {
+                    if stopped() {
+                        return;
+                    }
+                    if draft && (!probe || !(8_000_000..=120_000_000).contains(&span)) {
+                        continue;
+                    }
+                    if !draft && !(1..=30_000_000).contains(&span) {
+                        break;
+                    }
                     let mut cmd = media_command(&media.join("ffmpeg.exe"));
                     cmd.args([
                         "-nostdin",
@@ -76,6 +86,8 @@ impl Filmstrip {
                         &format!("{start}us"),
                         "-t",
                         &format!("{span}us"),
+                        "-skip_frame",
+                        if draft { "nokey" } else { "default" },
                     ]);
                     file_input(&mut cmd, &path, "mov").args([
                         "-map",
@@ -86,7 +98,7 @@ impl Filmstrip {
                         "1",
                         "-vf",
                         &format!(
-                            "fps={}/{span}:round=near:eof_action=pass,{SCALE}",
+                            "fps={}/{span}:start_time=0:round=near:eof_action=pass,{SCALE}",
                             CELLS * 1_000_000
                         ),
                         "-pix_fmt",
@@ -105,15 +117,21 @@ impl Filmstrip {
                             for index in 0..CELLS {
                                 let mut pixels = vec![0; SIZE];
                                 out.read_exact(&mut pixels)?;
-                                if send.send(Sample::Frame(index, pixels)).is_err() {
+                                let sample = if draft {
+                                    Sample::Draft(index, pixels)
+                                } else {
+                                    filled += 1;
+                                    Sample::Frame(index, pixels)
+                                };
+                                if send.send(sample).is_err() {
                                     break;
                                 }
-                                filled += 1;
                             }
                             Ok(Vec::new())
                         },
                     );
                 }
+                // Long sessions and any missing samples use bounded input seeks.
                 for index in filled..CELLS {
                     if stopped() {
                         break;

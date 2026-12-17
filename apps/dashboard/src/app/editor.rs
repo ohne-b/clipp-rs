@@ -185,6 +185,9 @@ impl App {
         let editor = ui.global::<Editor>();
         for sample in edit.strip.iter().flat_map(|strip| strip.samples.try_iter()) {
             match sample {
+                Sample::Draft(index, pixels) => edit
+                    .frames
+                    .set_row_data(index, filmstrip::thumbnail(&pixels)),
                 Sample::Frame(index, pixels) => {
                     edit.frames
                         .set_row_data(index, filmstrip::thumbnail(&pixels));
