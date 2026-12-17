@@ -230,21 +230,26 @@ impl App {
         }
     }
 
-    fn scrub(&mut self, ui: &Dashboard, at: f32, commit: bool) {
+    fn scrub(&mut self, ui: &Dashboard, target: i32, at: f32, commit: bool) {
         let editor = ui.global::<Editor>();
         let Some(edit) = &mut self.editor else { return };
         if !editor.get_ready() {
             return;
         }
         let range = &mut edit.range;
-        let cursor = range
-            .offset(micros(at), 0)
-            .min(range.offset(range.duration, -1));
-        if cursor != range.cursor {
-            range.cursor = cursor;
-            range.show_cursor(&editor);
-            edit.pending_scrub = true;
+        let previous = range.cursor;
+        let point = range.offset(micros(at), 0);
+        if target == 0 {
+            range.cursor = point.min(range.offset(range.duration, -1));
+            if previous != range.cursor {
+                range.show_cursor(&editor);
+            }
+        } else {
+            range.set(target == 1, point);
+            range.show(&editor);
         }
+        let cursor = range.cursor;
+        edit.pending_scrub |= previous != cursor;
         // Always land on the release frame, even during an older preview seek.
         if commit {
             edit.pending_scrub = false;
@@ -421,9 +426,9 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         .borrow_mut()
         .move_cursor(&ui, |r| r.cursor =
             r.offset(r.cursor, steps).min(r.offset(r.duration, -1))));
-    on!(on_scrub, |app, ui, at, commit| app
+    on!(on_scrub, |app, ui, target, at, commit| app
         .borrow_mut()
-        .scrub(&ui, at, commit));
+        .scrub(&ui, target, at, commit));
     on!(on_reset, |app, ui| {
         let mut app = app.borrow_mut();
         app.move_cursor(&ui, |r| {
@@ -494,7 +499,7 @@ mod tests {
         editor.set_ready(true);
         let request = Rc::new(Cell::new((0., false)));
         let latest = request.clone();
-        editor.on_scrub(move |at, commit| latest.set((at, commit)));
+        editor.on_scrub(move |_, at, commit| latest.set((at, commit)));
         ui.show()?;
         ui.window().take_snapshot()?;
 

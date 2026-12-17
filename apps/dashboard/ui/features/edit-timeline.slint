@@ -65,8 +65,7 @@ export component EditTimeline inherits Rectangle {
         width: 0px; height: 0px; focus-on-click: false;
     }
     function move-to(x: length, commit: bool) {
-        if root.drag == 0 { Editor.scrub(root.value(x), commit); }
-        else { Editor.set-point(root.drag == 1, root.value(x - root.offset)); }
+        Editor.scrub(root.drag, root.value(root.drag == 0 ? x : x - root.offset), commit);
     }
 
     for i in root.divisions + 1: Text {
