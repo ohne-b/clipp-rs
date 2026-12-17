@@ -13,6 +13,8 @@ use std::{
 pub const CELLS: usize = 12;
 const WIDTH: u32 = 160;
 const HEIGHT: u32 = 90;
+const SIZE: usize = (WIDTH * HEIGHT * 3) as usize;
+const SCALE: &str = "scale=160:90:force_original_aspect_ratio=increase,crop=160:90";
 
 pub struct Info {
     pub frame_us: f64,
@@ -56,8 +58,63 @@ impl Filmstrip {
                         return;
                     }
                 }
-                // Separate input seeks keep long sessions bounded to twelve small decodes.
-                for index in 0..CELLS {
+                // Decode short views once, streaming the nearest midpoint of each
+                // cell. Bound work for long sessions and recover missing cells
+                // (including older media bundles without the fps filter) by seek.
+                let mut filled = 0;
+                if span > 0 && span <= 30_000_000 && !stopped() {
+                    let mut cmd = media_command(&media.join("ffmpeg.exe"));
+                    cmd.args([
+                        "-nostdin",
+                        "-v",
+                        "error",
+                        "-filter_threads",
+                        "1",
+                        "-threads",
+                        "2",
+                        "-ss",
+                        &format!("{start}us"),
+                        "-t",
+                        &format!("{span}us"),
+                    ]);
+                    file_input(&mut cmd, &path, "mov").args([
+                        "-map",
+                        "0:V:0",
+                        "-frames:v",
+                        &CELLS.to_string(),
+                        "-threads",
+                        "1",
+                        "-vf",
+                        &format!(
+                            "fps={}/{span}:round=near:eof_action=pass,{SCALE}",
+                            CELLS * 1_000_000
+                        ),
+                        "-pix_fmt",
+                        "rgb24",
+                        "-f",
+                        "rawvideo",
+                        "pipe:1",
+                    ]);
+                    let _ = run_media(
+                        &mut cmd,
+                        "Filmstrip",
+                        Duration::from_secs(8),
+                        stopped,
+                        |mut out| {
+                            use std::io::Read;
+                            for index in 0..CELLS {
+                                let mut pixels = vec![0; SIZE];
+                                out.read_exact(&mut pixels)?;
+                                if send.send(Sample::Frame(index, pixels)).is_err() {
+                                    break;
+                                }
+                                filled += 1;
+                            }
+                            Ok(Vec::new())
+                        },
+                    );
+                }
+                for index in filled..CELLS {
                     if stopped() {
                         break;
                     }
@@ -82,21 +139,20 @@ impl Filmstrip {
                         "-threads",
                         "1",
                         "-vf",
-                        "scale=160:90:force_original_aspect_ratio=increase,crop=160:90",
+                        SCALE,
                         "-pix_fmt",
                         "rgb24",
                         "-f",
                         "rawvideo",
                         "pipe:1",
                     ]);
-                    let size = (WIDTH * HEIGHT * 3) as usize;
                     if let Ok(pixels) = run_media(
                         &mut cmd,
                         "Filmstrip",
                         Duration::from_secs(8),
                         stopped,
-                        |out| read_limited(out, size),
-                    ) && pixels.len() == size
+                        |out| read_limited(out, SIZE),
+                    ) && pixels.len() == SIZE
                         && send.send(Sample::Frame(index, pixels)).is_err()
                     {
                         break;

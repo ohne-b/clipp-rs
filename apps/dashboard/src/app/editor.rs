@@ -11,8 +11,12 @@ use crate::{
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::{cell::RefCell, rc::Rc};
 
+type Frames = Rc<VecModel<slint::Image>>;
+
 pub(super) struct Session {
-    strip: Filmstrip,
+    strip: Option<Filmstrip>,
+    received: usize,
+    cache: std::collections::VecDeque<((u64, u64), Frames)>,
     frames: Rc<VecModel<slint::Image>>,
     info: Option<Info>,
     range: Range,
@@ -132,7 +136,9 @@ impl App {
         };
         range.show(&editor);
         let mut session = Session {
-            strip,
+            strip: Some(strip),
+            received: 0,
+            cache: Default::default(),
             range,
             pending_scrub: false,
             info: None,
@@ -177,11 +183,13 @@ impl App {
     pub(super) fn tick_editor(&mut self, ui: &Dashboard) {
         let Some(edit) = &mut self.editor else { return };
         let editor = ui.global::<Editor>();
-        for sample in edit.strip.samples.try_iter() {
+        for sample in edit.strip.iter().flat_map(|strip| strip.samples.try_iter()) {
             match sample {
-                Sample::Frame(index, pixels) => edit
-                    .frames
-                    .set_row_data(index, filmstrip::thumbnail(&pixels)),
+                Sample::Frame(index, pixels) => {
+                    edit.frames
+                        .set_row_data(index, filmstrip::thumbnail(&pixels));
+                    edit.received += 1;
+                }
                 Sample::Info(Err(e)) => {
                     editor.set_result(format!("Could not read the clip. {e}").into());
                     editor.set_error(true);
@@ -312,14 +320,45 @@ impl App {
         if edit.view == (start, start + span) {
             return;
         }
-        match Filmstrip::start(clip.path.clone(), start, span, false) {
-            Ok(strip) => {
-                edit.view = (start, start + span);
-                edit.strip = strip;
-                edit.reset_frames(ui);
-            }
-            Err(e) => message(ui, e.to_string()),
+        let next = (start, start + span);
+        let cached = edit
+            .cache
+            .iter()
+            .position(|(key, _)| *key == next)
+            .and_then(|i| edit.cache.remove(i));
+        let (strip, frames, received) = if let Some((_, frames)) = cached {
+            (None, frames, filmstrip::CELLS)
+        } else {
+            let strip = match Filmstrip::start(clip.path.clone(), start, span, false) {
+                Ok(strip) => strip,
+                Err(e) => return message(ui, e.to_string()),
+            };
+            let poster = ui.global::<Store>().get_selected_clip().thumbnail;
+            let cells = filmstrip::CELLS as u64;
+            let images = (0..cells)
+                .map(|i| {
+                    let t = start + span * (2 * i + 1) / (2 * cells);
+                    if (edit.view.0..edit.view.1).contains(&t) {
+                        let index = (t - edit.view.0) * cells / old;
+                        edit.frames
+                            .row_data(index as usize)
+                            .unwrap_or_else(|| poster.clone())
+                    } else {
+                        poster.clone()
+                    }
+                })
+                .collect::<Vec<_>>();
+            (Some(strip), Rc::new(VecModel::from(images)), 0)
+        };
+        if edit.received == filmstrip::CELLS {
+            edit.cache.push_front((edit.view, edit.frames.clone()));
+            edit.cache.truncate(4);
         }
+        edit.strip = strip;
+        edit.view = next;
+        edit.frames = frames;
+        edit.received = received;
+        edit.show_view(&ui.global::<Editor>());
     }
 
     fn preview_edit(&mut self, ui: &Dashboard, restart: bool) {
