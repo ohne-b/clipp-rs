@@ -123,7 +123,12 @@ component Tile inherits Rectangle {
     private property <bool> checked: root.selecting && Store.clip-is-selected(Store.selected-ids, root.card.id);
     function activate() { if root.selecting { Store.toggle-selection(root.card.id); } else if Store.page == 5 { Store.open-game(root.card.game); } else { root.opened(root.card.id, false); } }
     border-radius: Theme.group-radius;
-    background: root.checked || root.focus-visible ? Theme.focus-fill : mouse.has-hover ? Theme.hover : Theme.surface;
+    // Only the footer needs a fill. The poster covers the entire upper area.
+    Rectangle {
+        x: 0px; y: parent.height - self.height; width: parent.width; height: 44px;
+        border-bottom-left-radius: root.border-radius; border-bottom-right-radius: root.border-radius;
+        background: root.checked || root.focus-visible ? Theme.focus-fill : mouse.has-hover ? Theme.hover : Theme.surface;
+    }
     accessible-role: button;
     accessible-label: card.title + (card.game == "" ? "" : " · " + card.game);
     accessible-action-default => { if root.card.id != "" { root.activate(); } }
@@ -147,7 +152,7 @@ component Tile inherits Rectangle {
             spacing: 0px;
             Rectangle {
                 vertical-stretch: 1;
-                background: Theme.preview;
+                background: root.card.has-thumbnail ? transparent : Theme.preview;
                 clip: true;
                 if root.card.has-thumbnail && root.preview-opacity < 1: Image {
                     x: 0px;
@@ -516,7 +521,7 @@ export component Library inherits Rectangle {
                     property <length> gap: 12px;
                     property <int> columns: max(1, list.count);
                     property <length> column: (self.width - (self.columns - 1) * self.gap) / self.columns;
-                    property <length> tile-height: snap(self.column * 9 / 16 + 44px);
+                    property <length> tile-height: list.stride > 0px ? list.stride - self.gap : snap(self.column * 9 / 16 + 44px);
                     pure function snap(value: length) -> length { return round(value / 1phx) * 1phx; }
                     property <length> header-height: group.heading == "" ? 0px : 26px;
                     height: self.header-height + ceil(group.cards.length / self.columns) * (self.tile-height + self.gap);

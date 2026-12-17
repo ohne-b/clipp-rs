@@ -1,7 +1,7 @@
 //! Decode off the event loop. Each loader owns one worker and retains the
 //! current page only. Invalidating a batch also invalidates queued UI replies.
 use crate::{Dashboard, Store};
-use slint::{ComponentHandle, Image, Model, Rgba8Pixel, SharedPixelBuffer};
+use slint::{ComponentHandle, Image, Model, Rgb8Pixel, Rgba8Pixel, SharedPixelBuffer};
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -83,20 +83,44 @@ impl Target {
     }
 }
 
-type Pixels = SharedPixelBuffer<Rgba8Pixel>;
+// JPEG posters cover most of a resize repaint. Keep them opaque so the
+// software renderer can copy sampled pixels without per-pixel alpha work.
+#[derive(Clone)]
+enum Pixels {
+    Opaque(SharedPixelBuffer<Rgb8Pixel>),
+    Alpha(SharedPixelBuffer<Rgba8Pixel>),
+}
+
+impl Pixels {
+    fn image(self) -> Image {
+        match self {
+            Self::Opaque(data) => Image::from_rgb8(data),
+            Self::Alpha(data) => Image::from_rgba8(data),
+        }
+    }
+}
+
 fn decode(path: &Path) -> Option<Pixels> {
     let image = image::ImageReader::open(path)
         .ok()?
         .with_guessed_format()
         .ok()?
         .decode()
-        .ok()?
-        .into_rgba8();
-    Some(Pixels::clone_from_slice(
-        image.as_raw(),
-        image.width(),
-        image.height(),
-    ))
+        .ok()?;
+    let (width, height) = (image.width(), image.height());
+    Some(if image.color().has_alpha() {
+        Pixels::Alpha(SharedPixelBuffer::clone_from_slice(
+            image.into_rgba8().as_raw(),
+            width,
+            height,
+        ))
+    } else {
+        Pixels::Opaque(SharedPixelBuffer::clone_from_slice(
+            image.into_rgb8().as_raw(),
+            width,
+            height,
+        ))
+    })
 }
 
 struct Batch {
@@ -125,7 +149,7 @@ fn worker(rx: mpsc::Receiver<Batch>) {
                 .ui
                 .upgrade_in_event_loop(move |ui| {
                     if current.upgrade().is_some() {
-                        target.show(&ui, pixels.map(Image::from_rgba8));
+                        target.show(&ui, pixels.map(Pixels::image));
                     }
                 })
                 .is_err()
