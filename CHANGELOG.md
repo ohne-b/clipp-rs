@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- feat: Trim clips on a filmstrip, preview your selection and save it as a new clip while keeping the original intact. ([#59](https://github.com/ohne-b/clipp-rs/pull/59))
+- feat: Choose an audio track and file size limit, then export an MP4 or copy it to paste into a chat. ([#59](https://github.com/ohne-b/clipp-rs/pull/59))
+- feat: Adjust playback volume across clips or turn on **Start clips muted** in Settings. ([#55](https://github.com/ohne-b/clipp-rs/pull/55))
+- feat: Choose the warm brown and copper OhneB theme or the black OLED theme in Settings. ([#60](https://github.com/ohne-b/clipp-rs/pull/60))
+- perf: Browse large libraries and drag the editor playhead more smoothly. ([#59](https://github.com/ohne-b/clipp-rs/pull/59))
+- fix: Prevent transparent edges from flashing when resizing the library, player or editor. ([#59](https://github.com/ohne-b/clipp-rs/pull/59))
+
 ## [v0.1.0-alpha.5](https://github.com/ohne-b/clipp-rs/releases/tag/v0.1.0-alpha.5) 2026-12-15
 
 - feat: Try clipp-rs on Windows 10 22H2 x64 (build 19045). Windows 10 support is experimental. ([#51](https://github.com/ohne-b/clipp-rs/pull/51))
