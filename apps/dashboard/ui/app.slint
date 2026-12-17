@@ -105,6 +105,7 @@ export component Dashboard inherits Window {
     in property connected <=> Store.connected;
     in property connecting <=> Store.connecting;
     callback navigate(int);
+    callback open-discord <=> rail.open-discord;
     callback open-repository <=> rail.open-repository;
     in-out property <string> message;
     notice-timer := Timer {

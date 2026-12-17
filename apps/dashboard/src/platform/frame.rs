@@ -557,6 +557,8 @@ impl InstanceWindow {
                 ui.set_message("Windows could not open this link or document".into());
             }
         };
+        let open_discord = open.clone();
+        ui.on_open_discord(move || open_discord(OsStr::new("https://discord.gg/fX5yC8CduV")));
         let open_source = open.clone();
         ui.on_open_repository(move || open_source(OsStr::new(env!("CARGO_PKG_REPOSITORY"))));
         let open_releases = open.clone();
