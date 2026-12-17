@@ -63,6 +63,10 @@ Recording, playback, import and export work offline. The installed dashboard
 checks GitHub for new releases on launch unless you disable **Check for updates
 on launch** under **Settings > Updates**. Only selecting
 **Download** fetches an installer. Clips and library contents stay on your PC.
-The GitHub button opens the project page in your default browser. The recorder registers the
+
+[Join Discord](images/join-discord.png) opens the community invite in your default
+browser. The GitHub button below it opens the project page.
+
+The recorder registers the
 shortcuts you configure with Windows. A window recording targets the selected
 window. Display capture includes whatever appears on that display.
