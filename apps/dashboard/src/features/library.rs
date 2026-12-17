@@ -1,9 +1,12 @@
+mod images;
 use crate::{
     ClipCard, ClipGroup, Dashboard,
     platform::{client::Page, local_time},
 };
 use clipp_protocol::Clip;
 use heck::ToKebabCase;
+pub(crate) use images::Loader;
+use images::Target;
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 use windows::Win32::Foundation::SYSTEMTIME;
 
@@ -11,7 +14,8 @@ fn date(local: &SYSTEMTIME) -> String {
     format!("{:04}-{:02}-{:02}", local.wYear, local.wMonth, local.wDay)
 }
 
-pub(crate) fn render_page(ui: &Dashboard, page: &Page, view: i32) {
+pub(crate) fn render_page(ui: &Dashboard, page: &Page, view: i32, loader: &mut Loader) {
+    let mut jobs = Vec::new();
     let mut groups = Vec::new();
     let day_of = |clip: &Clip| {
         local_time(clip.created_ms)
@@ -24,11 +28,9 @@ pub(crate) fn render_page(ui: &Dashboard, page: &Page, view: i32) {
         let tiles: Vec<_> = page
             .catalog
             .iter()
-            .map(|g| {
-                let thumb = g
-                    .thumbnail
-                    .as_deref()
-                    .and_then(|p| Image::load_from_path(p).ok());
+            .enumerate()
+            .map(|(index, g)| {
+                jobs.extend(Target::card(0, index, &g.thumbnail, &g.icon));
                 ClipCard {
                     id: g.name.as_str().into(),
                     title: g.name.as_str().into(),
@@ -39,13 +41,6 @@ pub(crate) fn render_page(ui: &Dashboard, page: &Page, view: i32) {
                         if g.count == 1 { "clip" } else { "clips" }
                     )
                     .into(),
-                    game_icon: g
-                        .icon
-                        .as_deref()
-                        .and_then(|p| Image::load_from_path(p).ok())
-                        .unwrap_or_default(),
-                    has_thumbnail: thumb.is_some(),
-                    thumbnail: thumb.unwrap_or_default(),
                     ..Default::default()
                 }
             })
@@ -58,6 +53,14 @@ pub(crate) fn render_page(ui: &Dashboard, page: &Page, view: i32) {
         }
     } else {
         for day in page.clips.chunk_by(|a, b| day_of(a) == day_of(b)) {
+            for (index, clip) in day.iter().enumerate() {
+                jobs.extend(Target::card(
+                    groups.len(),
+                    index,
+                    &clip.thumbnail,
+                    &clip.game_icon,
+                ));
+            }
             groups.push(ClipGroup {
                 heading: day_of(&day[0]).into(),
                 cards: ModelRc::new(VecModel::from(day.iter().map(card).collect::<Vec<_>>())),
@@ -65,26 +68,37 @@ pub(crate) fn render_page(ui: &Dashboard, page: &Page, view: i32) {
         }
     }
     ui.set_clip_groups(ModelRc::new(VecModel::from(groups)));
+    loader.load(ui, jobs);
     ui.set_previous_page(page.number != 0);
     ui.set_next_page(page.has_next);
     ui.set_page_label(format!("Page {}", page.number + 1).into());
 }
 
-pub(crate) fn render_details(ui: &Dashboard, clip: &Clip, opening_frame: Option<Image>) {
+pub(crate) fn render_details(
+    ui: &Dashboard,
+    clip: &Clip,
+    opening_frame: Option<Image>,
+    loader: &mut Loader,
+) {
     let store = ui.global::<crate::Store>();
     let screenshot = clip.kind == "screenshot";
-    let image = if screenshot {
-        Image::load_from_path(&clip.path).ok()
-    } else {
-        None
-    };
     store.set_selected_screenshot(screenshot);
-    store.set_selected_image(image.unwrap_or_default());
+    store.set_selected_image(Default::default());
+    store.set_loading_image(screenshot);
     let mut selected = card(clip);
-    if let Some(frame) = opening_frame {
+    let mut jobs = Vec::new();
+    if screenshot {
+        jobs.push((clip.path.clone(), Target::Screenshot));
+    } else if let Some(frame) = opening_frame {
         selected.thumbnail = frame;
         selected.has_thumbnail = true;
+    } else if let Some(path) = &clip.thumbnail {
+        jobs.push((path.clone(), Target::Poster));
     }
+    if let Some(path) = &clip.game_icon {
+        jobs.push((path.clone(), Target::GameIcon));
+    }
+    loader.load(ui, jobs);
     store.set_selected_clip(selected);
     store.set_selected_when(
         local_time(clip.created_ms)
@@ -121,18 +135,9 @@ pub(crate) fn render_details(ui: &Dashboard, clip: &Clip, opening_frame: Option<
 }
 
 fn card(clip: &Clip) -> ClipCard {
-    let image = clip
-        .thumbnail
-        .as_ref()
-        .and_then(|path| Image::load_from_path(path).ok());
     ClipCard {
         favorite: clip.favorite,
         game: clip.game.as_deref().unwrap_or_default().into(),
-        game_icon: clip
-            .game_icon
-            .as_deref()
-            .and_then(|path| Image::load_from_path(path).ok())
-            .unwrap_or_default(),
         id: clip.id.as_str().into(),
         title: clip.title.as_str().into(),
         subtitle: Default::default(),
@@ -142,8 +147,7 @@ fn card(clip: &Clip) -> ClipCard {
         } else {
             timestamp(clip.duration_ms / 1000)
         },
-        has_thumbnail: image.is_some(),
-        thumbnail: image.unwrap_or_default(),
+        ..Default::default()
     }
 }
 

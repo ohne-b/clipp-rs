@@ -194,7 +194,7 @@ export component Player inherits FocusScope {
             }
         }
         if Store.selected-screenshot && root.image-width <= 0px: Text {
-            text: "Screenshot unavailable"; color: Theme.text; font-size: 17px;
+            text: Store.loading-image ? "Loading screenshot…" : "Screenshot unavailable"; color: Theme.text; font-size: 17px;
             horizontal-alignment: center; vertical-alignment: center;
         }
         if Store.selected-screenshot && root.image-width > 0px && !root.actual-size: Image {

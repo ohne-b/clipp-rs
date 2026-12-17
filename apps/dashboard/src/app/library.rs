@@ -36,7 +36,7 @@ impl App {
         }
         if self.browse.view == super::FAVORITES && !enabled {
             self.page.clips.retain(|c| c.id != id);
-            library::render_page(ui, &self.page, self.browse.view);
+            library::render_page(ui, &self.page, self.browse.view, &mut self.thumbnails);
         } else {
             for group in ui.get_clip_groups().iter() {
                 if let Some((index, mut card)) =
@@ -85,7 +85,7 @@ impl App {
             self.show_game_filter(ui);
             ui.set_library_ready(true);
             if changed {
-                library::render_page(ui, &self.page, self.browse.view);
+                library::render_page(ui, &self.page, self.browse.view, &mut self.thumbnails);
             }
         }
     }
