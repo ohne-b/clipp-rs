@@ -84,13 +84,30 @@ pub fn start(ui: slint::Weak<Dashboard>) -> Result<Client> {
     Ok((job_tx, update_rx, worker))
 }
 
+// Combine only adjacent reads. Never reorder writes, recorder commands or Stop.
+fn latest_browse(mut next: Browse, jobs: &Receiver<Job>, pending: &mut Option<Job>) -> Browse {
+    while let Ok(job) = jobs.try_recv() {
+        match job {
+            Job::Browse(newer) => next = newer,
+            other => {
+                *pending = Some(other);
+                break;
+            }
+        }
+    }
+    next
+}
+
 fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
+    let mut pending = None;
     let mut revision = None;
     let mut connected = false;
     let mut status_before: Option<Status> = None;
     let mut browse = Browse::default();
     loop {
-        let job = if connected {
+        let job = if pending.is_some() {
+            pending.take()
+        } else if connected {
             let interval = if status_before.as_ref().is_some_and(|status| {
                 matches!(
                     status.render.as_ref().map(|r| &r.state),
@@ -227,7 +244,7 @@ fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
                 Err(error) => send(Update::Message(error.to_string())),
             },
             Some(Job::Browse(next)) => {
-                browse = next;
+                browse = latest_browse(next, &jobs, &mut pending);
                 revision = None;
                 if let Some(current) = &status_before {
                     match read_page(&browse, current.screenshot_hotkey.is_some()) {
@@ -466,4 +483,20 @@ fn read_page(browse: &Browse, screenshot_support: bool) -> Result<Page> {
             catalog: Vec::new(),
         });
     }
+}
+
+#[test]
+fn rapid_browsing_stops_at_the_first_non_navigation_job() {
+    let (tx, rx) = mpsc::channel();
+    let page = |number| Browse {
+        number,
+        ..Default::default()
+    };
+    tx.send(Job::Browse(page(2))).unwrap();
+    tx.send(Job::Favorite("clip".into(), true)).unwrap();
+    tx.send(Job::Browse(page(3))).unwrap();
+    let mut pending = None;
+    assert_eq!(latest_browse(page(1), &rx, &mut pending).number, 2);
+    assert!(matches!(pending, Some(Job::Favorite(_, true))));
+    assert!(matches!(rx.try_recv(),Ok(Job::Browse(b)) if b.number==3));
 }
