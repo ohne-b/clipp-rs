@@ -17,10 +17,27 @@ export component Navigation inherits Rectangle {
     VerticalLayout {
         x: 8px; y: parent.height - self.height - 12px; width: 40px; height: self.preferred-height; spacing: 6px;
         Action { width: 40px; height: 38px; icon-only: true; quiet: true; label: "Settings"; symbol: @image-url("../../../../assets/icons/settings.svg"); selected: Store.page == 3 && Store.settings-section != SettingsSection.shortcuts; clicked => { root.visit-settings(SettingsSection.capture); } }
-        Action {
+        discord := Action {
             width: 40px; height: 38px; icon-only: true; quiet: true; label: "Join Discord";
             symbol: @image-url("../../../../assets/icons/brand-discord.svg");
             icon-ink: Theme.high-contrast ? Theme.muted : #5865F2;
+            // Crosshair RS uses the same fill for hover and keyboard focus.
+            background: !self.hovered && !self.focus-visible ? transparent
+                : Theme.selected == 0 && !Theme.high-contrast ? #333333 : Theme.hover;
+            client-tooltip: false;
+            Tooltip {
+                HorizontalLayout {
+                    padding: 2px;
+                    Rectangle {
+                        background: Theme.high-contrast ? Theme.raised : transparent;
+                        border-radius: 2px;
+                        HorizontalLayout {
+                            padding-left: 6px; padding-right: 6px; padding-top: 4px; padding-bottom: 4px;
+                            Text { text: discord.label; color: Theme.text; font-size: 11px; }
+                        }
+                    }
+                }
+            }
             clicked => { root.open-discord(); }
         }
         Action { width: 40px; height: 38px; icon-only: true; quiet: true; label: "GitHub repository"; symbol: @image-url("../../../../assets/icons/brand-github.svg"); clicked => { root.open-repository(); } }
