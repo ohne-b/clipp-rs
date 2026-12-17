@@ -1,3 +1,4 @@
+mod backdrop;
 pub(crate) mod client;
 pub(crate) mod dialogs;
 pub(crate) mod filmstrip;
