@@ -100,7 +100,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
 
                 state.preview_timer.start(
                     TimerMode::Repeated,
-                    Duration::from_millis(83),
+                    Duration::from_millis(41),
                     move || {
                         let (Some(ui), Some(owner)) = (weak.upgrade(), owner.upgrade()) else {
                             return;
