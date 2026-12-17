@@ -272,7 +272,8 @@ export component Player inherits FocusScope {
             width: max(0px, tools.x - self.x - 6px);
             height: 24px;
             marks: Store.bookmark-seconds;
-            duration: Store.clip-duration; position: Store.play-position; enabled: Store.playback-ready;
+            duration: Store.clip-duration; position: Store.play-position;
+            advancing: Store.playing && !root.editing && self.visible; rate: Store.playback-rate; enabled: Store.playback-ready;
             seek(ratio) => { root.seek(ratio); }
         }
         playback := HorizontalLayout {
