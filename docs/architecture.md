@@ -136,7 +136,12 @@ library files. Startup reconciles pending imports, captures and deletions.
 
 ### Clip editing
 
-The dashboard samples the filmstrip with bounded, local FFmpeg seeks. It sends
+The dashboard samples the filmstrip with bounded, local FFmpeg seeks. While
+scrubbing, the playhead follows the pointer directly. The player requests the
+latest preview frame when the previous seek finishes. Releasing the pointer
+seeks to the selected frame immediately.
+
+The dashboard sends
 the source ID, start and exclusive end in microseconds, audio choice, quality,
 optional size limit and destination to the engine. A single render can be queued
 or running. Its token and progress travel in Status independently of recorder

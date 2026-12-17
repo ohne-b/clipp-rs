@@ -4,6 +4,7 @@ export global Editor {
     in property <bool> ready;
     in property <[image]> frames;
     in property <float> duration;
+    in property <float> cursor;
     in property <float> start;
     in property <float> end;
     in property <float> view-start;
@@ -34,7 +35,7 @@ export global Editor {
     callback close;
     callback set-point(bool, float);
     callback nudge(bool, int);
-    callback scrub(float);
+    callback scrub(float, bool);
     callback step(int);
     callback reset;
     callback zoom(int);

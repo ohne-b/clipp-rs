@@ -16,6 +16,7 @@ pub(super) struct Session {
     frames: Rc<VecModel<slint::Image>>,
     info: Option<Info>,
     range: Range,
+    pending_scrub: bool,
     view: (u64, u64),
 }
 
@@ -65,6 +66,11 @@ impl Range {
         }
     }
 
+    fn show_cursor(&self, editor: &Editor) {
+        editor.set_cursor(seconds(self.cursor));
+        editor.set_clock(time(self.cursor));
+    }
+
     fn show(&self, editor: &Editor) {
         editor.set_duration(seconds(self.duration));
         editor.set_start(seconds(self.start));
@@ -72,7 +78,7 @@ impl Range {
         editor.set_start_label(time(self.start));
         editor.set_end_label(time(self.end));
         editor.set_selection(time(self.end - self.start));
-        editor.set_clock(time(self.cursor));
+        self.show_cursor(editor);
     }
 }
 
@@ -128,6 +134,7 @@ impl App {
         let mut session = Session {
             strip,
             range,
+            pending_scrub: false,
             info: None,
             frames: Default::default(),
             view: (0, duration),
@@ -194,6 +201,16 @@ impl App {
                 }
             }
         }
+        // A drag can deliver hundreds of moves per second. Submit only the
+        // latest frame when Media Foundation has finished the previous seek.
+        if edit.pending_scrub {
+            if self.player.as_ref().is_some_and(|p| !p.seeking()) {
+                edit.pending_scrub = false;
+                let cursor = edit.range.cursor;
+                self.with_player(ui, |p| p.seek_seconds(cursor as f64 / 1e6));
+            }
+            return;
+        }
         if let Some(player) = &self.player
             && !player.seeking()
             && player.playing()
@@ -206,10 +223,43 @@ impl App {
                     .pause()
                     .and_then(|_| player.seek_seconds(range.cursor as f64 / 1e6));
             }
-            editor.set_clock(time(range.cursor));
+            range.show_cursor(&editor);
             if range.cursor > edit.view.1 || range.cursor < edit.view.0 {
                 self.change_view(ui, View::Follow);
             }
+        }
+    }
+
+    fn scrub(&mut self, ui: &Dashboard, at: f32, commit: bool) {
+        let editor = ui.global::<Editor>();
+        let Some(edit) = &mut self.editor else { return };
+        if !editor.get_ready() {
+            return;
+        }
+        let range = &mut edit.range;
+        let cursor = range
+            .offset(micros(at), 0)
+            .min(range.offset(range.duration, -1));
+        if cursor != range.cursor {
+            range.cursor = cursor;
+            range.show_cursor(&editor);
+            edit.pending_scrub = true;
+        }
+        // Always land on the release frame, even during an older preview seek.
+        if commit {
+            edit.pending_scrub = false;
+        }
+        if ui.get_playing() || commit {
+            self.with_player(ui, |player| {
+                if player.playing() {
+                    player.pause()?;
+                }
+                if commit {
+                    player.seek_seconds(cursor as f64 / 1e6)?;
+                }
+                Ok(())
+            });
+            ui.set_playing(false);
         }
     }
 
@@ -218,6 +268,7 @@ impl App {
             return;
         }
         let Some(edit) = &mut self.editor else { return };
+        edit.pending_scrub = false;
         update(&mut edit.range);
         let cursor = edit.range.cursor;
         let outside = cursor < edit.view.0 || cursor > edit.view.1;
@@ -271,10 +322,12 @@ impl App {
         if edit.info.is_none() {
             return;
         }
+        edit.pending_scrub = false;
         let range = &mut edit.range;
         if restart || range.cursor < range.start || range.cursor >= range.offset(range.end, -1) {
             range.cursor = range.start;
         }
+        range.show_cursor(&ui.global::<Editor>());
         let seconds = range.cursor as f64 / 1e6;
         self.with_player(ui, |p| p.play_from(seconds));
     }
@@ -368,10 +421,9 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         .borrow_mut()
         .move_cursor(&ui, |r| r.cursor =
             r.offset(r.cursor, steps).min(r.offset(r.duration, -1))));
-    on!(on_scrub, |app, ui, at| app
+    on!(on_scrub, |app, ui, at, commit| app
         .borrow_mut()
-        .move_cursor(&ui, |r| r.cursor =
-            r.offset(micros(at), 0).min(r.offset(r.duration, -1))));
+        .scrub(&ui, at, commit));
     on!(on_reset, |app, ui| {
         let mut app = app.borrow_mut();
         app.move_cursor(&ui, |r| {
@@ -421,6 +473,58 @@ mod tests {
             end: 10_010_000,
             cursor: 0,
         }
+    }
+
+    #[test]
+    fn playhead_tracks_pointer_without_waiting_for_video() -> anyhow::Result<()> {
+        use slint::platform::{PointerEventButton, WindowEvent};
+        use std::{cell::Cell, sync::mpsc};
+
+        let ui = crate::test_dashboard()?;
+        let _app =
+            crate::app::bind_dashboard(&ui, None, mpsc::sync_channel(1).0, mpsc::channel().1);
+        ui.window().set_size(slint::LogicalSize::new(1186., 830.));
+        ui.set_player_open(true);
+        let editor = ui.global::<Editor>();
+        editor.set_duration(18.);
+        editor.set_view_start(3.);
+        editor.set_view_end(12.);
+        editor.set_end(18.);
+        editor.set_active(true);
+        editor.set_ready(true);
+        let request = Rc::new(Cell::new((0., false)));
+        let latest = request.clone();
+        editor.on_scrub(move |at, commit| latest.set((at, commit)));
+        ui.show()?;
+        ui.window().take_snapshot()?;
+
+        // Keep the decoder and editor clock frozen throughout this gesture.
+        let point = |x| slint::LogicalPosition::new(x, 780.);
+        let button = PointerEventButton::Left;
+        ui.window().dispatch_event(WindowEvent::PointerPressed {
+            position: point(260.),
+            button,
+        });
+        for x in [340, 620, 410] {
+            ui.window().dispatch_event(WindowEvent::PointerMoved {
+                position: point(x as f32),
+            });
+            let image = ui.window().take_snapshot()?;
+            let row = &image.as_bytes()[750 * 1186 * 4..][..1186 * 4];
+            assert!(
+                row[(x - 1) * 4..(x + 2) * 4]
+                    .chunks_exact(4)
+                    .any(|p| p[1] > 180 && p[0] < 100)
+            );
+            assert!(!request.get().1);
+        }
+        ui.window().dispatch_event(WindowEvent::PointerReleased {
+            position: point(410.),
+            button,
+        });
+        let (at, commit) = request.get();
+        assert!(commit && (at - 6.676).abs() < 0.02);
+        Ok(())
     }
 
     #[test]

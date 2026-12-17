@@ -260,7 +260,8 @@ to reopen it in place.
 
 Open a video and choose **Edit clip**. The sidebar shows the selection duration
 beside **Selection**. Drag the white handles to keep the part between them.
-Click the filmstrip to move the playhead. Use **Set start**
+Click or drag anywhere on the filmstrip to move the playhead. Release to
+land on the nearest frame. Use **Set start**
 (**I**) and **Set end** (**O**) to trim at that position. The end marks the
 first frame to leave out.
 

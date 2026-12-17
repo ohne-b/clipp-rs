@@ -255,7 +255,6 @@ export component Player inherits FocusScope {
     }
     if root.editing: EditTimeline {
         x: 0px; y: root.height - self.height; width: stage.width;
-        position: Store.play-position;
     }
     transport := TouchArea {
         visible: !Store.selected-screenshot && (!root.fullscreen || floating.visible);

@@ -38,7 +38,6 @@ component Grip inherits FocusScope {
 }
 
 export component EditTimeline inherits Rectangle {
-    in property <float> position;
     height: 120px;
     background: Theme.canvas;
     private property <float> span: max(0.000001, Editor.view-end - Editor.view-start);
@@ -47,7 +46,9 @@ export component EditTimeline inherits Rectangle {
     private property <length> film-y: 42px;
     private property <length> start-x: root.at(Editor.start);
     private property <length> end-x: root.at(Editor.end);
-    private property <length> head-x: root.at(root.position * Editor.duration);
+    // Keep pointer tracking independent of frame rounding and decoder latency.
+    private property <length> head-x: mouse.pressed && root.drag == 0
+        ? clamp(mouse.mouse-x, root.left, root.left + root.extent) : root.at(Editor.cursor);
     private property <int> divisions: Editor.divisions(root.span, clamp(floor(root.extent / 86px), 4, 12));
     private property <int> drag;
     private property <length> offset;
@@ -63,8 +64,8 @@ export component EditTimeline inherits Rectangle {
     timeline-keys := FocusScope {
         width: 0px; height: 0px; focus-on-click: false;
     }
-    function move-to(x: length) {
-        if root.drag == 0 { Editor.scrub(root.value(x)); }
+    function move-to(x: length, commit: bool) {
+        if root.drag == 0 { Editor.scrub(root.value(x), commit); }
         else { Editor.set-point(root.drag == 1, root.value(x - root.offset)); }
     }
 
@@ -115,16 +116,21 @@ export component EditTimeline inherits Rectangle {
         x: root.end-x; y: root.film-y;
         hover: mouse.has-hover && root.target == 2; dragging: mouse.pressed && root.drag == 2;
     }
-    if mouse.has-hover && !mouse.pressed && root.target == 0: Rectangle {
+    if mouse.has-hover && !mouse.pressed && root.target == 0 && abs(mouse.mouse-x - root.head-x) > 3px: Rectangle {
         x: clamp(mouse.mouse-x, root.left, root.left + root.extent); y: root.film-y;
         width: 1px; height: film.height; background: #ffffffa0;
     }
     if root.head-x >= root.left && root.head-x <= root.left + root.extent: Rectangle {
-        x: root.head-x - 1px; y: 28px; width: 2px; height: 78px;
-        background: Theme.accent;
+        x: root.head-x - self.width / 2; y: 34px;
+        width: 2px; height: film.y + film.height - self.y;
         Rectangle {
-            x: -4px; y: -3px; width: 10px; height: 10px;
-            background: Theme.accent; border-radius: 2px;
+            x: -1phx; y: film.y - parent.y; width: parent.width + 2phx;
+            height: film.height; background: #00000070;
+        }
+        Rectangle { background: Theme.accent; }
+        Image {
+            x: (parent.width - self.width) / 2; y: -8px; width: 12px; height: 10px;
+            source: @image-url("../../../../assets/icons/playhead.svg"); colorize: Theme.accent;
         }
     }
     mouse := TouchArea {
@@ -137,11 +143,11 @@ export component EditTimeline inherits Rectangle {
                     root.offset = self.mouse-x - (root.drag == 1 ? root.start-x : root.end-x);
                     if root.drag == 1 { first.focus(); }
                     else if root.drag == 2 { last.focus(); }
-                    else { timeline-keys.focus(); root.move-to(self.mouse-x); }
+                    else { timeline-keys.focus(); root.move-to(self.mouse-x, false); }
                 }
-                if event.kind == PointerEventKind.up { root.move-to(self.mouse-x); }
+                if event.kind == PointerEventKind.up { root.move-to(self.mouse-x, true); }
             }
         }
-        moved => { if self.pressed { root.move-to(self.mouse-x); } }
+        moved => { if self.pressed { root.move-to(self.mouse-x, false); } }
     }
 }
