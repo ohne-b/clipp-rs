@@ -158,17 +158,21 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
                     return;
                 };
                 let mut app = app.borrow_mut();
+                let error = app.meter.as_ref().and_then(|m| m.error());
                 let level = app.meter.as_ref().and_then(|m| m.level());
                 if ui.get_page() != super::SETTINGS
                     || ui.get_settings_section() != crate::SettingsSection::Audio
                     || index != ui.get_mic_index()
                     || start.elapsed().as_secs() >= 5
+                    || error.is_some()
                     || level.is_none()
                 {
                     app.meter.take();
                     store.set_testing_mic(false);
                     store.set_meter_level(0);
-                    if level.is_none() {
+                    if let Some(error) = error {
+                        message(&ui, format!("Microphone test: {error}"));
+                    } else if level.is_none() {
                         message(&ui, "The microphone disconnected");
                     }
                     app.mic_timer.stop();
