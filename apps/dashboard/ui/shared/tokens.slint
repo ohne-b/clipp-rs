@@ -1,5 +1,6 @@
 export struct ThemePalette {
     name: string,
+    black-player: bool,
     canvas: color,
     preview: color,
     surface: color,
@@ -22,7 +23,7 @@ export global Theme {
     in-out property <int> selected;
     out property <[ThemePalette]> choices: [
         {
-            name: "Default",
+            name: "Default", black-player: false,
             canvas: #171717, preview: #141414, surface: #1e1e1e,
             field: #252525, raised: #292929, hover: #252525,
             raised-hover: #2e2e2e, track: #333333, focus-fill: #505054, seek-track: #454549,
@@ -30,7 +31,7 @@ export global Theme {
             accent: #3dd68c, accent-hover: #48dd96, on-accent: #101915,
         },
         {
-            name: "OhneB",
+            name: "OhneB", black-player: false,
             canvas: #1d1a18, preview: #181513, surface: #25211e,
             field: #302925, raised: #352c27, hover: #3b302b,
             raised-hover: #40332d, track: #4a3930, focus-fill: #604838, seek-track: #67544a,
@@ -38,7 +39,7 @@ export global Theme {
             accent: #df783c, accent-hover: #ef9056, on-accent: #1d130d,
         },
         {
-            name: "OLED",
+            name: "OLED", black-player: true,
             canvas: #000000, preview: #000000, surface: #0c0c0c,
             field: #161616, raised: #1c1c1c, hover: #242424,
             raised-hover: #292929, track: #303030, focus-fill: #424246, seek-track: #454549,
@@ -78,7 +79,10 @@ export global Theme {
     out property <color> media-pressed: high-contrast ? system-background : #101014df;
     out property <color> media-focus: high-contrast ? system-background : #353539eb;
     out property <color> media-badge: high-contrast ? system-background : #101013a8;
-    out property <color> player: high-contrast ? system-background : #0c0c0d;
+    out property <bool> black-player: palette.black-player && !high-contrast;
+    out property <color> player: high-contrast || black-player ? canvas : #0c0c0d;
+    out property <color> player-controls: black-player ? canvas : surface;
+    out property <color> trim: black-player ? muted : text;
 
     out property <length> radius: 8px;
     out property <length> group-radius: 10px;

@@ -25,7 +25,7 @@ component Grip inherits FocusScope {
         return reject;
     }
     Rectangle {
-        background: root.hover || root.dragging || root.has-focus ? Theme.accent : Theme.text;
+        background: root.hover || root.dragging || root.has-focus ? Theme.accent : Theme.trim;
         border-top-left-radius: root.start ? 6px : 0px;
         border-bottom-left-radius: root.start ? 6px : 0px;
         border-top-right-radius: root.start ? 0px : 6px;
@@ -99,7 +99,8 @@ export component EditTimeline inherits Rectangle {
         }
         for i in 2: Rectangle {
             x: max(0px, root.start-x - root.left); y: i * (film.height - self.height);
-            width: max(0px, min(film.width, root.end-x - root.left) - self.x); height: 2px; background: Theme.text;
+            width: max(0px, min(film.width, root.end-x - root.left) - self.x);
+            height: Theme.black-player ? 1phx : 2px; background: Theme.trim;
         }
         for mark in Store.bookmark-seconds: Rectangle {
             x: root.at(mark) - root.left - self.width / 2; y: 2px; width: 4px; height: 10px;

@@ -132,6 +132,8 @@ stopping a session and taking a screenshot each need their own shortcut.
 
 In **Settings > General > Theme**, select **Default** for charcoal, **OhneB**
 for warm brown and copper, or **OLED** for a black background with green controls.
+In the [OLED editor](images/clip-editor-oled.png), the space around the video,
+playback controls and timeline share a pure black background.
 The dashboard changes immediately and remembers your choice. A Windows contrast
 theme takes priority while it is active. Recordings and exports keep their original colors.
 
@@ -259,7 +261,7 @@ to reopen it in place.
 ## Trim and share a clip
 
 Open a video and choose **Edit clip**. The sidebar shows the selection duration
-beside **Selection**. Drag the white handles to keep the part between them.
+beside **Selection**. Drag the handles at either end of the filmstrip to keep the part between them.
 Click or drag anywhere on the filmstrip to move the playhead. Release to
 land on the nearest frame. Use **Set start**
 (**I**) and **Set end** (**O**) to trim at that position. The end marks the

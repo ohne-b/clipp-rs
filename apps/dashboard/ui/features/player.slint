@@ -263,7 +263,7 @@ export component Player inherits FocusScope {
         width: root.fullscreen ? floating.width : root.editing ? stage.width : root.width;
         height: root.fullscreen ? 48px : 56px;
         if !root.fullscreen: Rectangle {
-            background: Theme.surface;
+            background: Theme.player-controls;
         }
         scrub := SeekBar {
             visible: !root.editing;
