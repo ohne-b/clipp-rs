@@ -123,7 +123,12 @@ component Tile inherits Rectangle {
     private property <bool> checked: root.selecting && Store.clip-is-selected(Store.selected-ids, root.card.id);
     function activate() { if root.selecting { Store.toggle-selection(root.card.id); } else if Store.page == 5 { Store.open-game(root.card.game); } else { root.opened(root.card.id, false); } }
     border-radius: Theme.group-radius;
-    background: root.checked || root.focus-visible ? Theme.focus-fill : mouse.has-hover ? Theme.hover : Theme.surface;
+    // Only the footer needs a fill. The poster covers the entire upper area.
+    Rectangle {
+        x: 0px; y: parent.height - self.height; width: parent.width; height: 44px;
+        border-bottom-left-radius: root.border-radius; border-bottom-right-radius: root.border-radius;
+        background: root.checked || root.focus-visible ? Theme.focus-fill : mouse.has-hover ? Theme.hover : Theme.surface;
+    }
     accessible-role: button;
     accessible-label: card.title + (card.game == "" ? "" : " · " + card.game);
     accessible-action-default => { if root.card.id != "" { root.activate(); } }
@@ -147,7 +152,7 @@ component Tile inherits Rectangle {
             spacing: 0px;
             Rectangle {
                 vertical-stretch: 1;
-                background: Theme.preview;
+                background: root.card.has-thumbnail ? transparent : Theme.preview;
                 clip: true;
                 if root.card.has-thumbnail && root.preview-opacity < 1: Image {
                     x: 0px;
@@ -486,7 +491,26 @@ export component Library inherits Rectangle {
                 reset => { root.reset-filters(); clip-search.focus(); }
             }
 
-            if Store.clip-groups.length > 0: ListView {
+            if Store.clip-groups.length > 0: list := ListView {
+                property <length> available: self.visible-width - Theme.edge;
+                property <int> count: 0;
+                property <length> stride;
+                function resize-grid() {
+                    if list.available <= 0px { return; }
+                    // A small dead band avoids flipping rows on every pixel near a breakpoint.
+                    let natural = max(1, floor((list.available + 12px) / 402px));
+                    let margin = list.count == 0 ? 0px : natural > list.count ? -16px : natural < list.count ? 16px : 0px;
+                    let cols = max(1, floor((list.available + 12px + margin) / 402px));
+                    let next = round((((list.available + 12px) / cols - 12px) * 9 / 16 + 44px) / 1phx) * 1phx + 12px;
+                    if list.stride > 0px && list.content-y < 0px {
+                        list.content-y = -1px * Store.grid-offset(Store.clip-groups, -list.content-y / 1px,
+                            list.visible-height / 1px, list.count, list.stride / 1px, cols, next / 1px);
+                    }
+                    list.count = cols;
+                    list.stride = next;
+                }
+                init => { list.resize-grid(); }
+                changed available => { list.resize-grid(); }
                 enabled: Store.library-ready;
                 vertical-stretch: 1;
                 content-width: self.visible-width;
@@ -495,7 +519,7 @@ export component Library inherits Rectangle {
                 for group in Store.clip-groups: grid := Rectangle {
                     x: 0px; width: parent.width - Theme.edge;
                     property <length> gap: 12px;
-                    property <int> columns: max(1, floor((self.width + self.gap) / (390px + self.gap)));
+                    property <int> columns: max(1, list.count);
                     property <length> column: (self.width - (self.columns - 1) * self.gap) / self.columns;
                     property <length> tile-height: snap(self.column * 9 / 16 + 44px);
                     pure function snap(value: length) -> length { return round(value / 1phx) * 1phx; }

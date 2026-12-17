@@ -783,6 +783,7 @@ dependencies = [
  "cpal",
  "embed-resource",
  "heck",
+ "image",
  "raw-window-handle",
  "serde_json",
  "slint",

@@ -1,7 +1,8 @@
 use super::{Library, checked, files::publish_new};
 use crate::media_process::{invoke, media_command, mp4_metadata};
+use clipp_protocol::media::file_input;
 use serde::Deserialize;
-use std::{fs, path::Path, process::Command, time::Duration};
+use std::{fs, path::Path, time::Duration};
 
 const INPUT_FORMATS: &str = "mov,matroska,webm,avi,mpegts,mpeg,flv,ogg";
 pub(super) const QUICK_JOB: Duration = Duration::from_secs(30);
@@ -49,6 +50,11 @@ impl Library {
                 .split(',')
                 .any(|name| name == "mov"),
             h264: video.codec_name == "h264" && video.pix_fmt.as_deref() == Some("yuv420p"),
+            audio_tracks: probed
+                .streams
+                .iter()
+                .filter(|s| s.codec_type == "audio")
+                .count(),
             aac: probed
                 .streams
                 .iter()
@@ -196,31 +202,10 @@ pub(super) struct VideoInfo {
     pub(super) mov: bool,
     pub(super) h264: bool,
     pub(super) aac: bool,
+    pub(super) audio_tracks: usize,
 }
 
 fn seconds(value: &str) -> Option<f64> {
     let seconds: f64 = value.parse().ok()?;
     (seconds.is_finite() && seconds > 0.0 && seconds < i64::MAX as f64 / 1000.0).then_some(seconds)
-}
-
-fn file_input<'a>(command: &'a mut Command, path: &Path, formats: &str) -> &'a mut Command {
-    command
-        .args([
-            "-max_alloc",
-            "268435456",
-            "-max_pixels",
-            "67108864",
-            "-max_streams",
-            "32",
-            "-probesize",
-            "20000000",
-            "-analyzeduration",
-            "5000000",
-            "-protocol_whitelist",
-            "file",
-            "-format_whitelist",
-            formats,
-            "-i",
-        ])
-        .arg(path)
 }

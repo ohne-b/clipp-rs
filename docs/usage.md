@@ -132,6 +132,8 @@ stopping a session and taking a screenshot each need their own shortcut.
 
 In **Settings > General > Theme**, select **Default** for charcoal, **OhneB**
 for warm brown and copper, or **OLED** for a black background with green controls.
+In the [OLED editor](images/clip-editor-oled.png), the space around the video,
+playback controls and timeline share a pure black background.
 The dashboard changes immediately and remembers your choice. A Windows contrast
 theme takes priority while it is active. Recordings and exports keep their original colors.
 
@@ -224,7 +226,7 @@ can be restored to the Screenshots tab. [Screenshot library](images/screenshots.
 ## Playback
 
 The player shows the clip title, recording time and file size above the video.
-Select the star beside **Export** to add or remove a favorite.
+Select the star to add or remove a favorite.
 Use the Back arrow at the top left to return to the Library.
 Hover over the game icon beside the title to see the game's name.
 
@@ -254,4 +256,49 @@ Esc returns to the previous window size. [Fullscreen playback](images/fullscreen
 If a video is missing or unreadable, restore the file and select **Retry playback**
 to reopen it in place.
 
-![A paused clip with the seek bar, play button, elapsed time, mute and fullscreen controls](images/playback.png)
+![Video player with Edit clip, Copy file, Export and playback controls](images/playback.png)
+
+## Trim and share a clip
+
+Open a video and choose **Edit clip**. The sidebar shows the selection duration
+beside **Selection**. Drag the handles at either end of the filmstrip to keep the part between them.
+Click or drag anywhere on the filmstrip to move the playhead. Release to
+land on the nearest frame. Use **Set start**
+(**I**) and **Set end** (**O**) to trim at that position. The end marks the
+first frame to leave out.
+
+![Clip editor with a selected range and export settings](images/clip-editor.png)
+
+- **Preview selection** plays from the start of the selection. Space pauses or resumes.
+- Use the left and right arrows or the comma and period keys to step through the video.
+  The plus and minus buttons beside **Start** and **End** adjust that boundary
+  by one frame. For variable frame rate videos, steps use the average frame rate.
+- Zoom in at the playhead with **+** below the video. The arrows beside the zoom
+  controls move to adjacent parts of a long recording. The **Reset trim** arrow
+  beside **Selection** restores the full range and zoom. Click **×** in the top
+  right or press **Esc** to close the editor and discard the selection.
+- Choose one audio track or **No audio**. Use **System and applications** to
+  leave out the microphone if you recorded separate tracks. Voices already
+  mixed into a single track cannot be separated. The playback volume and mute
+  button only affect what you hear.
+
+**High** keeps the original resolution. **Balanced** and **Compact** limit the
+height to 1080p and 720p respectively. Set a file size limit or choose **Custom**
+for 1–4096 MB. If the selection cannot fit, shorten it or raise the limit.
+
+| Action in the editor | Result |
+| --- | --- |
+| **Save as new clip** | Adds a separate video to the Library with the chosen title, game and bookmarks inside the selection. |
+| **Export MP4** | Saves the selection to a new file in the folder you choose. |
+| **Copy file** | Prepares an MP4 you can paste with Ctrl+V into apps that accept file attachments. Keep the dashboard open until the copy finishes. |
+
+The editor leaves the original intact. The recorder can finish saving or exporting
+after you close the dashboard. Use **Cancel** while rendering to stop the job.
+
+For the whole file, use the two icons to the right of **Edit clip** in the
+player. The overlapping squares copy the file and the page with an arrow
+opens the export dialog. Both include every audio track in the original,
+even when playback is muted.
+
+After a successful copy, the squares briefly turn into a checkmark. The
+same confirmation appears on **Copy file** in the editor.

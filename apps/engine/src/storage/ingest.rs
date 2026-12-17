@@ -84,19 +84,7 @@ impl Library {
                 trashed: false,
                 bookmarks_ms: Vec::new(),
             };
-            self.insert(&clip, &filename, false, Some(&digest))?;
-            if let Err(error) = publish_new(&staging, &clip.path) {
-                checked(
-                    self.db
-                        .execute("DELETE FROM clips WHERE id=?1 AND ready=0", [&clip.id]),
-                )?;
-                return Err(error.to_string());
-            }
-            self.try_thumbnail(&clip.id, &clip.path);
-            checked(
-                self.db
-                    .execute("UPDATE clips SET ready=1 WHERE id=?1", [&clip.id]),
-            )?;
+            self.publish_video(&clip, &filename, &staging, Some(&digest))?;
             Ok(true)
         })();
         drop(locked_source);
@@ -104,6 +92,29 @@ impl Library {
             let _ = fs::remove_file(staging);
         }
         result
+    }
+
+    pub(super) fn publish_video(
+        &self,
+        clip: &Clip,
+        filename: &str,
+        staging: &Path,
+        digest: Option<&[u8]>,
+    ) -> Result<(), String> {
+        self.insert(clip, filename, false, digest)?;
+        if let Err(error) = publish_new(staging, &clip.path) {
+            checked(
+                self.db
+                    .execute("DELETE FROM clips WHERE id=?1 AND ready=0", [&clip.id]),
+            )?;
+            return Err(error.to_string());
+        }
+        self.try_thumbnail(&clip.id, &clip.path);
+        checked(
+            self.db
+                .execute("UPDATE clips SET ready=1 WHERE id=?1", [&clip.id]),
+        )?;
+        Ok(())
     }
 
     pub fn ingest_recording(&self, path: &Path, kind: &str) -> Result<(), String> {

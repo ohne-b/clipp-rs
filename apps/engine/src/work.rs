@@ -6,7 +6,7 @@ use crate::{
     storage::{Library, screenshot::stage},
 };
 use anyhow::{Result, bail};
-use clipp_protocol::Command;
+use clipp_protocol::{ClipEdit, Command, RenderState, RenderStatus};
 use serde_json::Value;
 use std::{
     path::{Path, PathBuf},
@@ -20,12 +20,32 @@ use std::{
 
 pub(crate) enum MediaJob {
     Command(Command),
+    Render(Box<ClipEdit>, Arc<Render>),
     Recording(PathBuf, String),
     Screenshot { path: PathBuf, game: Option<String> },
     Scan,
     Flush(mpsc::Sender<()>),
 }
+#[derive(Default)]
+pub(crate) struct Render {
+    cancelled: AtomicBool,
+    progress: AtomicU32,
+    result: std::sync::OnceLock<RenderState>,
+}
+
+impl Render {
+    pub(crate) fn cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn progress(&self, percent: u32) {
+        self.progress.store(percent.min(99), Ordering::Release);
+    }
+}
+
 pub(crate) struct Media {
+    token: u64,
+    render: Option<Arc<Render>>,
     tx: SyncSender<MediaJob>,
     count: Arc<AtomicU32>,
     pub(crate) used_bytes: Arc<AtomicU64>,
@@ -88,6 +108,21 @@ impl Media {
                         MediaJob::Screenshot { path, game } => library
                             .save_screenshot(&path, game)
                             .map(|_| "Saved screenshot".into()),
+                        MediaJob::Render(edit, job) => {
+                            let state = match library.render(&edit, &job) {
+                                Ok(state) => state,
+                                Err(_) if job.cancelled() => RenderState::Cancelled,
+                                Err(error) => RenderState::Failed(error),
+                            };
+                            // Publish the exact result separately from transient capture notices.
+                            if let Ok(bytes) = library.used_bytes() {
+                                used.store(bytes, Ordering::Release);
+                            }
+                            job.result.set(state).unwrap();
+                            rev.fetch_add(1, Ordering::Release);
+                            n.fetch_sub(1, Ordering::Release);
+                            continue;
+                        }
                         MediaJob::Command(Command::Import { path }) => {
                             library.import(&path).map(|added| {
                                 if added {
@@ -132,6 +167,8 @@ impl Media {
                 }
             })?;
         Ok(Self {
+            token: 0,
+            render: None,
             used_bytes,
             budget_gib,
             tx,
@@ -143,6 +180,36 @@ impl Media {
             screenshot: None,
         })
     }
+    pub(crate) fn render_status(&self) -> RenderStatus {
+        RenderStatus {
+            token: self.token,
+            state: self.render.as_ref().map_or(RenderState::Idle, |job| {
+                job.result.get().cloned().unwrap_or_else(|| {
+                    RenderState::Running(job.progress.load(Ordering::Acquire) as u8)
+                })
+            }),
+        }
+    }
+
+    pub(crate) fn render(&mut self, edit: Box<ClipEdit>) -> Result<u64> {
+        if matches!(self.render_status().state, RenderState::Running(_)) {
+            bail!("A clip is already being rendered");
+        }
+        let job = Arc::new(Render::default());
+        self.enqueue(MediaJob::Render(edit, job.clone()))?;
+        self.token += 1;
+        self.render = Some(job);
+        Ok(self.token)
+    }
+
+    pub(crate) fn cancel_render(&self, token: u64) -> Result<()> {
+        let Some(job) = self.render.as_ref().filter(|_| token == self.token) else {
+            bail!("This render is no longer active");
+        };
+        job.cancelled.store(true, Ordering::Release);
+        Ok(())
+    }
+
     pub(crate) fn screenshot(
         &mut self,
         root: &Path,

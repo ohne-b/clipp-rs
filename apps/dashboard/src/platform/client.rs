@@ -17,6 +17,7 @@ pub enum Job {
     Preset(Command),
     SaveShortcuts(Shortcuts),
     Request(Command),
+    Render(Box<clipp_protocol::ClipEdit>),
     TrashSelection(Vec<String>),
     Updater(Command),
     Sources,
@@ -47,6 +48,7 @@ pub struct Page {
 
 pub enum Update {
     Connecting,
+    Render(Result<(u32, u64), String>),
     Favorite(String, Result<(), String>),
     Offline(String),
     Status(Box<Status>),
@@ -82,15 +84,35 @@ pub fn start(ui: slint::Weak<Dashboard>) -> Result<Client> {
     Ok((job_tx, update_rx, worker))
 }
 
+// Combine only adjacent reads. Never reorder writes, recorder commands or Stop.
+fn latest_browse(mut next: Browse, jobs: &Receiver<Job>, pending: &mut Option<Job>) -> Browse {
+    while let Ok(job) = jobs.try_recv() {
+        match job {
+            Job::Browse(newer) => next = newer,
+            other => {
+                *pending = Some(other);
+                break;
+            }
+        }
+    }
+    next
+}
+
 fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
+    let mut pending = None;
     let mut revision = None;
     let mut connected = false;
     let mut status_before: Option<Status> = None;
     let mut browse = Browse::default();
     loop {
-        let job = if connected {
+        let job = if pending.is_some() {
+            pending.take()
+        } else if connected {
             let interval = if status_before.as_ref().is_some_and(|status| {
                 matches!(
+                    status.render.as_ref().map(|r| &r.state),
+                    Some(clipp_protocol::RenderState::Running(_))
+                ) || matches!(
                     status.update.phase,
                     UpdatePhase::Checking | UpdatePhase::Downloading | UpdatePhase::Installing
                 )
@@ -172,6 +194,15 @@ fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
                 }
                 revision = None;
             }
+            Some(Job::Render(edit)) => {
+                let result = request(&Command::Render { edit }).and_then(|reply| {
+                    Ok((
+                        reply["pid"].as_u64().context("Missing recorder PID")? as u32,
+                        reply["token"].as_u64().context("Missing render token")?,
+                    ))
+                });
+                send(Update::Render(result.map_err(|e| e.to_string())));
+            }
             Some(Job::Request(command)) => {
                 if let Err(e) = request(&command) {
                     send(Update::Message(e.to_string()));
@@ -213,7 +244,7 @@ fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
                 Err(error) => send(Update::Message(error.to_string())),
             },
             Some(Job::Browse(next)) => {
-                browse = next;
+                browse = latest_browse(next, &jobs, &mut pending);
                 revision = None;
                 if let Some(current) = &status_before {
                     match read_page(&browse, current.screenshot_hotkey.is_some()) {
@@ -308,6 +339,7 @@ fn same_status(old: &Status, new: &Status) -> bool {
         && old.last_event == new.last_event
         && old.library_revision == new.library_revision
         && old.jobs == new.jobs
+        && old.render == new.render
         && old.update == new.update
 }
 
@@ -451,4 +483,20 @@ fn read_page(browse: &Browse, screenshot_support: bool) -> Result<Page> {
             catalog: Vec::new(),
         });
     }
+}
+
+#[test]
+fn rapid_browsing_stops_at_the_first_non_navigation_job() {
+    let (tx, rx) = mpsc::channel();
+    let page = |number| Browse {
+        number,
+        ..Default::default()
+    };
+    tx.send(Job::Browse(page(2))).unwrap();
+    tx.send(Job::Favorite("clip".into(), true)).unwrap();
+    tx.send(Job::Browse(page(3))).unwrap();
+    let mut pending = None;
+    assert_eq!(latest_browse(page(1), &rx, &mut pending).number, 2);
+    assert!(matches!(pending, Some(Job::Favorite(_, true))));
+    assert!(matches!(rx.try_recv(),Ok(Job::Browse(b)) if b.number==3));
 }

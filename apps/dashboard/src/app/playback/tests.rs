@@ -62,25 +62,44 @@ fn hover_drag_and_save_playback_volume() -> Result<()> {
                 dispatch(WindowEvent::PointerMoved {
                     position: point(48.4),
                 });
+                // Multiple moves before the next timer tick should only submit
+                // the latest level to the audio engine.
+                dispatch(WindowEvent::PointerMoved {
+                    position: point(38.),
+                });
+                dispatch(WindowEvent::PointerMoved {
+                    position: point(48.4),
+                });
+            }
+            3 => {
+                let popup = ui.get_player_volume_overlay();
+                let point = |y| LogicalPosition::new(popup.x + popup.width / 2., popup.y + y);
                 assert_eq!(store.get_playback_volume(), 57);
                 let volume = app.borrow().player.as_ref().unwrap().volume_for_test();
                 assert!((volume - 0.57).abs() < 0.001);
+                // Release must commit immediately, even before another tick.
+                dispatch(WindowEvent::PointerMoved {
+                    position: point(54.),
+                });
                 dispatch(WindowEvent::PointerReleased {
-                    position: point(48.4),
+                    position: point(54.),
                     button,
                 });
+                assert_eq!(store.get_playback_volume(), 50);
+                let volume = app.borrow().player.as_ref().unwrap().volume_for_test();
+                assert!((volume - 0.50).abs() < 0.001);
                 dispatch(WindowEvent::PointerExited);
             }
-            3 if app.borrow().pending_settings == 0
+            4 if app.borrow().pending_settings == 0
                 && ui.get_player_volume_overlay().width == 0. =>
             {
                 assert_eq!(
                     app.borrow().settings.as_ref().unwrap().playback_volume,
-                    Some(57)
+                    Some(50)
                 );
                 store.invoke_toggle_fullscreen();
             }
-            4 if store.get_player_fullscreen() => {
+            5 if store.get_player_fullscreen() => {
                 let overlay = ui.get_video_overlay();
                 assert!(overlay.width > 0.);
                 let position = LogicalPosition::new(
@@ -89,7 +108,7 @@ fn hover_drag_and_save_playback_volume() -> Result<()> {
                 );
                 dispatch(WindowEvent::PointerMoved { position });
             }
-            5 => {
+            6 => {
                 let popup = ui.get_player_volume_overlay();
                 assert!(popup.width > 0., "hover didn't reveal fullscreen volume");
                 let position = LogicalPosition::new(popup.x + popup.width / 2., popup.y + 72.4);
@@ -100,7 +119,7 @@ fn hover_drag_and_save_playback_volume() -> Result<()> {
                 let volume = app.borrow().player.as_ref().unwrap().volume_for_test();
                 assert!((volume - 0.27).abs() < 0.001);
             }
-            6 if app.borrow().pending_settings == 0 => {
+            7 if app.borrow().pending_settings == 0 => {
                 assert_eq!(
                     app.borrow().settings.as_ref().unwrap().playback_volume,
                     Some(27)

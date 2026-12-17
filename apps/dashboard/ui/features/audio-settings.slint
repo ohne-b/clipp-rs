@@ -72,6 +72,7 @@ export component AudioSettings inherits VerticalLayout {
                     accessible-value: Store.meter-level; accessible-value-maximum: 100;
                     Rectangle {
                         x: 0px; width: parent.width * clamp(Store.meter-level, 0, 100) / 100;
+                        animate width { duration: 85ms; easing: ease-out; }
                         height: parent.height; border-radius: 3px; background: Theme.accent;
                     }
                 }

@@ -22,7 +22,7 @@ use windows::Win32::{
     },
     System::{
         Com::{CLSCTX_INPROC_SERVER, CoCreateInstance},
-        SystemServices::SS_BLACKRECT,
+        SystemServices::SS_OWNERDRAW,
     },
     UI::{
         Shell::UrlCreateFromPathW,
@@ -239,6 +239,7 @@ impl Drop for MediaPlayback {
 
 pub struct Player {
     playback: MediaPlayback,
+    silent_edit: bool,
     start_progress: Option<f32>,
     surface: Surface,
     edges: [Option<Surface>; 2],
@@ -270,7 +271,7 @@ impl Player {
                 w!("Static"),
                 w!("Clip playback"),
                 // Let the dashboard handle clicks on the picture while this child renders video.
-                WS_CHILD | WS_CLIPSIBLINGS | WS_DISABLED | WINDOW_STYLE(SS_BLACKRECT.0),
+                WS_CHILD | WS_CLIPSIBLINGS | WS_DISABLED | WINDOW_STYLE(SS_OWNERDRAW.0),
                 0,
                 0,
                 1,
@@ -282,6 +283,7 @@ impl Player {
             )?
         });
         Ok(Self {
+            silent_edit: false,
             playback: MediaPlayback::open(path, media, Some(surface.0), muted, volume)?,
             start_progress,
             edges: [None, None],
@@ -328,6 +330,15 @@ impl Player {
                     height,
                     SWP_NOACTIVATE | SWP_NOZORDER,
                 )?;
+            }
+            // Cover the vacated video margins before UpdateVideoStream can
+            // block on the decoder. The child clips the overlapping area.
+            if self.visible {
+                super::backdrop::fill(
+                    hwnd(ui)?,
+                    previous,
+                    ui.global::<crate::Theme>().get_player(),
+                );
             }
             let rect = RECT {
                 left: 0,
@@ -466,9 +477,7 @@ impl Player {
                 };
             }
         }
-        ui.set_playing(unsafe {
-            !self.playback.engine.IsPaused().as_bool() && !self.playback.engine.IsEnded().as_bool()
-        });
+        ui.set_playing(self.playing());
         Ok(())
     }
 
@@ -504,8 +513,58 @@ impl Player {
         Ok(())
     }
 
+    pub fn position(&self) -> f64 {
+        unsafe { self.playback.engine.GetCurrentTime() }
+    }
+
+    pub fn pause(&self) -> Result<()> {
+        unsafe { self.playback.engine.Pause()? };
+        Ok(())
+    }
+
+    pub fn play_from(&self, seconds: f64) -> Result<()> {
+        self.seek_seconds(seconds)?;
+        unsafe { self.playback.engine.Play()? };
+        Ok(())
+    }
+
+    pub fn playing(&self) -> bool {
+        unsafe {
+            !self.playback.engine.IsPaused().as_bool() && !self.playback.engine.IsEnded().as_bool()
+        }
+    }
+
+    pub fn seeking(&self) -> bool {
+        unsafe { self.playback.engine.IsSeeking().as_bool() }
+    }
+
+    pub fn select_audio(
+        &mut self,
+        info: &super::filmstrip::Info,
+        selected: usize,
+        muted: bool,
+    ) -> Result<()> {
+        let engine = &self.playback.engine;
+        self.silent_edit = selected >= info.audio.len();
+        self.set_muted(muted)?;
+        if self.silent_edit || info.audio.len() < 2 {
+            return Ok(());
+        }
+        unsafe {
+            ensure!(
+                engine.GetNumberOfStreams()? == info.streams,
+                "Different stream ordering"
+            );
+            for (index, (stream, _)) in info.audio.iter().enumerate() {
+                engine.SetStreamSelection(*stream, selected == index)?;
+            }
+            engine.ApplyStreamSelections()?;
+        }
+        Ok(())
+    }
+
     pub fn set_muted(&self, muted: bool) -> Result<()> {
-        unsafe { self.playback.engine.SetMuted(muted)? };
+        unsafe { self.playback.engine.SetMuted(muted || self.silent_edit)? };
         Ok(())
     }
 

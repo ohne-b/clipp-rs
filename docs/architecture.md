@@ -134,6 +134,27 @@ and bookmarks. Permanent deletion journals the operation and removes only manage
 library files. Startup reconciles pending imports, captures and deletions.
 [Library](../apps/engine/src/storage/mod.rs) · [Job queues](../apps/engine/src/work.rs) · [Files and backups](data-and-privacy.md)
 
+### Clip editing
+
+The dashboard samples the filmstrip with bounded, local FFmpeg seeks. While
+scrubbing, the playhead follows the pointer directly. The player requests the
+latest preview frame when the previous seek finishes. Releasing the pointer
+seeks to the selected frame immediately.
+
+The dashboard sends
+the source ID, start and exclusive end in microseconds, audio choice, quality,
+optional size limit and destination to the engine. A single render can be queued
+or running. Its token and progress travel in Status independently of recorder
+notices. Closing the dashboard releases the preview and leaves the job with the
+library worker.
+
+The worker encodes H.264 and optional stereo AAC into a staging file. It checks
+size and duration before publishing. Library saves use the import journal and
+shift retained bookmarks to the new origin. External exports and clipboard files
+omit game metadata. Only the dashboard writes to the clipboard after a request
+it initiated. [Editor](../apps/dashboard/src/app/editor.rs) ·
+[Rendering](../apps/engine/src/storage/edit.rs)
+
 ## Dashboard
 
 The [Slint root](../apps/dashboard/ui/app.slint) composes the title bar, navigation

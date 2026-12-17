@@ -311,7 +311,12 @@ impl App {
         crate::platform::frame::leave_player_fullscreen(ui);
         self.show_browse(ui);
         let position = fullscreen.as_ref().map(|start| start.position);
-        library::render_details(ui, &clip, fullscreen.and_then(|start| start.frame));
+        library::render_details(
+            ui,
+            &clip,
+            fullscreen.and_then(|start| start.frame),
+            &mut self.details,
+        );
         self.commit_route(
             ui,
             Route::Clip {

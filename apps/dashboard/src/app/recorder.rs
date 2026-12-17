@@ -164,6 +164,7 @@ impl App {
         if let Some(warning) = new_storage_warning {
             message(ui, warning);
         }
+        self.render_status(ui, status.pid, status.render);
         self.last_event = status.last_event;
         self.show_update(ui, status.update, fresh);
 
@@ -405,9 +406,15 @@ mod tests {
                 .dispatch_event(WindowEvent::KeyReleased { text });
         }
         assert_eq!(theme.get_canvas(), slint::Color::from_rgb_u8(0, 0, 0));
+        assert_eq!(theme.get_player(), theme.get_canvas());
+        assert_eq!(theme.get_player_controls(), theme.get_canvas());
+        assert_eq!(theme.get_trim(), theme.get_muted());
         theme.set_system_background(slint::Color::from_rgb_u8(255, 255, 255));
         theme.set_high_contrast(true);
         assert_eq!(theme.get_canvas(), slint::Color::from_rgb_u8(255, 255, 255));
+        assert_eq!(theme.get_player(), theme.get_system_background());
+        assert_eq!(theme.get_player_controls(), theme.get_system_background());
+        assert_eq!(theme.get_trim(), theme.get_text());
         theme.set_high_contrast(false);
         assert_eq!(theme.get_canvas(), slint::Color::from_rgb_u8(0, 0, 0));
 

@@ -142,6 +142,7 @@ export global Store {
     pure callback clip-is-selected([string], string) -> bool;
     callback toggle-game-filter(string);
     in-out property <bool> library-collapsed;
+    pure callback grid-offset([ClipGroup], float, float, int, float, int, float) -> float;
     in property <[ClipGroup]> clip-groups;
     in property <bool> library-ready;
     in property <bool> library-filtered;
@@ -157,6 +158,7 @@ export global Store {
     in property <ClipCard> selected-clip;
     in property <string> selected-when;
     in property <bool> selected-screenshot;
+    in property <bool> loading-image;
     in property <image> selected-image;
     in property <bool> playback-ready;
     in property <string> playback-error;

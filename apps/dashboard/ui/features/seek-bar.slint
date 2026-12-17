@@ -2,6 +2,15 @@ import { Theme } from "../shared/tokens.slint";
 
 export component SeekBar inherits Rectangle {
     in property <float> position;
+    in property <bool> advancing;
+    in property <float> rate;
+    // Interpolate between native samples. Bound the lead if playback stalls.
+    private property <duration> sampled;
+    changed position => { root.sampled = animation-tick(); }
+    changed advancing => { root.sampled = animation-tick(); }
+    changed rate => { root.sampled = animation-tick(); }
+    private property <float> lead: root.advancing && root.duration > 0
+        ? clamp((animation-tick() - root.sampled) / 1s, 0, 0.15) * root.rate / root.duration : 0;
     in property <float> duration;
     in property <[float]> marks;
     in property <bool> enabled;
@@ -9,7 +18,7 @@ export component SeekBar inherits Rectangle {
     out property <bool> scrubbing: mouse.pressed;
     private property <bool> pointer-focus;
     out property <bool> focus-visible: keys.has-focus && !root.pointer-focus;
-    out property <float> display-position: mouse.pressed ? root.pointer-position : clamp(root.position, 0, 1);
+    out property <float> display-position: mouse.pressed ? root.pointer-position : clamp(root.position + root.lead, 0, 1);
     out property <bool> previewing: root.enabled && (mouse.has-hover || mouse.pressed);
     out property <float> pointer-position: clamp((mouse.mouse-x - track.x) / max(1px, track.width), 0, 1);
     forward-focus: keys;

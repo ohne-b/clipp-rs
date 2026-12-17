@@ -322,3 +322,174 @@ fn storage_limit_removes_trash_first_and_protects_favorites_and_imports() {
     assert!(lib.detail("Clip-a").unwrap().favorite && lib.detail("Import-b").is_ok());
     assert!(!lib.has_clip("Session-c").unwrap() && !lib.has_clip("Clip-d").unwrap());
 }
+
+#[test]
+fn edits_keep_sources_and_only_publish_verified_outputs() {
+    use crate::work::Render;
+    use clipp_protocol::{ClipEdit, EditOutput, Quality, RenderState};
+    let media = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/media");
+    let ffmpeg = media.join("ffmpeg.exe");
+    let ffprobe = media.join("ffprobe.exe");
+    if !ffmpeg.is_file() || !ffprobe.is_file() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let lib = Library::open(dir.path().into(), ffmpeg.clone(), ffprobe.clone()).unwrap();
+    let original = dir.path().join("media/Session-a.mp4");
+    invoke(
+        media_command(&ffmpeg)
+            .args([
+                "-nostdin",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=s=640x360:r=30:d=6",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=d=6:r=48000",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=d=6:r=48000:f=880",
+                "-map",
+                "0:v",
+                "-map",
+                "1:a",
+                "-map",
+                "2:a",
+                "-c:v",
+                "libx264",
+                "-g",
+                "150",
+                "-c:a",
+                "aac",
+                "-metadata",
+                "clipp_game=Test game",
+                "-movflags",
+                "use_metadata_tags",
+            ])
+            .arg(&original),
+        "fixture",
+        QUICK_JOB,
+    )
+    .unwrap();
+    let original_bytes = fs::read(&original).unwrap();
+    fs::write(
+        original.with_extension("bookmarks.json"),
+        r#"{"timestamps_ms":[100,500,1300,4500,5100]}"#,
+    )
+    .unwrap();
+    lib.ingest_recording(&original, "session").unwrap();
+    let job = Render::default();
+    let mut edit = ClipEdit {
+        id: "Session-a".into(),
+        start_us: 500_000,
+        end_us: 4_500_000,
+        audio: Some(1),
+        quality: Quality::High,
+        limit_mb: Some(1),
+        output: EditOutput::Library {
+            title: "Highlight".into(),
+        },
+    };
+    let RenderState::Saved(id) = lib.render(&edit, &job).unwrap() else {
+        panic!()
+    };
+    let copy = lib.detail(&id).unwrap();
+    assert_eq!(copy.bookmarks_ms, vec![0, 800]);
+    assert_eq!(copy.title, "Highlight");
+    assert_eq!(copy.game.as_deref(), Some("Test game"));
+    assert!(copy.bytes <= 1_000_000);
+    assert!(copy.duration_ms.abs_diff(4000) <= 35);
+    let streams = |path: &Path| {
+        let json = invoke(
+            media_command(&ffprobe)
+                .args([
+                    "-v",
+                    "error",
+                    "-count_frames",
+                    "-show_entries",
+                    "stream=codec_name,nb_read_frames",
+                    "-of",
+                    "json",
+                    "-i",
+                ])
+                .arg(path),
+            "probe",
+            QUICK_JOB,
+        )
+        .unwrap();
+        serde_json::from_slice::<serde_json::Value>(&json).unwrap()["streams"]
+            .as_array()
+            .unwrap()
+            .clone()
+    };
+    let tracks = streams(&copy.path);
+    assert_eq!(tracks.len(), 2);
+    assert_eq!(tracks[0]["nb_read_frames"], "120");
+    assert_eq!(tracks[1]["codec_name"], "aac");
+    // Only the second input (880 Hz) should be audible. Counting tracks alone
+    // would not detect accidentally retaining the default recording mix.
+    let samples = invoke(
+        media_command(&ffmpeg)
+            .args(["-nostdin", "-v", "error", "-ss", "1", "-i"])
+            .arg(&copy.path)
+            .args([
+                "-map", "0:a:0", "-t", "0.25", "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1",
+            ]),
+        "audio verification",
+        QUICK_JOB,
+    )
+    .unwrap();
+    let crossings = samples
+        .chunks_exact(2)
+        .map(|pair| i16::from_le_bytes([pair[0], pair[1]]) > 0)
+        .collect::<Vec<_>>()
+        .windows(2)
+        .filter(|pair| pair[0] != pair[1])
+        .count();
+    assert!(
+        (435..=445).contains(&crossings),
+        "unexpected tone: {crossings} crossings"
+    );
+    edit.audio = None;
+    edit.limit_mb = None;
+    edit.quality = Quality::Compact;
+    edit.output = EditOutput::Clipboard;
+    edit.start_us = 1_033_333;
+    edit.end_us = 1_066_667;
+    let RenderState::Clipboard(path) = lib.render(&edit, &job).unwrap() else {
+        panic!()
+    };
+    let tracks = streams(&path);
+    assert_eq!(tracks.len(), 1);
+    assert_eq!(tracks[0]["nb_read_frames"], "1");
+    assert_eq!(lib.probe(&path).unwrap().game, None);
+    lib.clean_share_cache();
+    assert!(path.exists());
+    let export = dir.path().join("edited.mp4");
+    edit.output = EditOutput::Export {
+        path: export.clone(),
+    };
+    edit.audio = Some(8);
+    assert!(lib.render(&edit, &job).is_err());
+    assert!(!export.exists());
+    edit.audio = Some(0);
+    edit.end_us = 3_033_333;
+    edit.quality = Quality::Balanced;
+    assert_eq!(lib.render(&edit, &job).unwrap(), RenderState::Exported);
+    assert_eq!(streams(&export)[0]["nb_read_frames"], "60");
+    assert!(lib.render(&edit, &job).is_err());
+    edit.output = EditOutput::Clipboard;
+    edit.end_us = edit.start_us;
+    assert!(lib.render(&edit, &job).is_err());
+    edit.end_us = 7_000_000;
+    assert!(lib.render(&edit, &job).is_err());
+    lib.trash(&id).unwrap();
+    lib.purge(&id).unwrap();
+    assert!(!copy.path.with_extension("bookmarks.json").exists());
+    assert_eq!(fs::read(&original).unwrap(), original_bytes);
+}

@@ -1,0 +1,239 @@
+//! Decode small local previews on demand. A new zoom or clip cancels outstanding seeks.
+use clipp_protocol::media::{file_input, media_command, media_dir, read_limited, run_media};
+use std::{
+    path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+    time::Duration,
+};
+
+pub const CELLS: usize = 12;
+const WIDTH: u32 = 160;
+const HEIGHT: u32 = 90;
+const SIZE: usize = (WIDTH * HEIGHT * 3) as usize;
+const SCALE: &str = "scale=160:90:force_original_aspect_ratio=increase,crop=160:90";
+
+pub struct Info {
+    pub frame_us: f64,
+    pub audio: Vec<(u32, String)>,
+    pub streams: u32,
+}
+
+pub enum Sample {
+    Info(Result<Info, String>),
+    Draft(usize, Vec<u8>),
+    Frame(usize, Vec<u8>),
+}
+
+pub struct Filmstrip {
+    stop: Arc<AtomicBool>,
+    pub samples: mpsc::Receiver<Sample>,
+}
+
+impl Drop for Filmstrip {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+    }
+}
+
+impl Filmstrip {
+    pub fn start(path: PathBuf, start: u64, span: u64, probe: bool) -> anyhow::Result<Self> {
+        let media = media_dir()?;
+        let (send, samples) = mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let cancelled = stop.clone();
+        std::thread::Builder::new()
+            .name("filmstrip".into())
+            .spawn(move || {
+                let stopped = || cancelled.load(Ordering::Acquire);
+                if probe {
+                    let info = inspect(&media, &path, stopped);
+                    if info.is_err() {
+                        let _ = send.send(Sample::Info(info));
+                        return;
+                    }
+                    if send.send(Sample::Info(info)).is_err() {
+                        return;
+                    }
+                }
+                // Populate a newly opened strip from cheap keyframes while
+                // the accurate midpoint samples are still decoding. Zoomed
+                // views already have overlapping frames to use as placeholders.
+                let mut filled = 0;
+                for draft in [true, false] {
+                    if stopped() {
+                        return;
+                    }
+                    if draft && (!probe || !(8_000_000..=120_000_000).contains(&span)) {
+                        continue;
+                    }
+                    if !draft && !(1..=30_000_000).contains(&span) {
+                        break;
+                    }
+                    let mut cmd = media_command(&media.join("ffmpeg.exe"));
+                    cmd.args([
+                        "-nostdin",
+                        "-v",
+                        "error",
+                        "-filter_threads",
+                        "1",
+                        "-threads",
+                        "2",
+                        "-ss",
+                        &format!("{start}us"),
+                        "-t",
+                        &format!("{span}us"),
+                        "-skip_frame",
+                        if draft { "nokey" } else { "default" },
+                    ]);
+                    file_input(&mut cmd, &path, "mov").args([
+                        "-map",
+                        "0:V:0",
+                        "-frames:v",
+                        &CELLS.to_string(),
+                        "-threads",
+                        "1",
+                        "-vf",
+                        &format!(
+                            "fps={}/{span}:start_time=0:round=near:eof_action=pass,{SCALE}",
+                            CELLS * 1_000_000
+                        ),
+                        "-pix_fmt",
+                        "rgb24",
+                        "-f",
+                        "rawvideo",
+                        "pipe:1",
+                    ]);
+                    let _ = run_media(
+                        &mut cmd,
+                        "Filmstrip",
+                        Duration::from_secs(8),
+                        stopped,
+                        |mut out| {
+                            use std::io::Read;
+                            for index in 0..CELLS {
+                                let mut pixels = vec![0; SIZE];
+                                out.read_exact(&mut pixels)?;
+                                let sample = if draft {
+                                    Sample::Draft(index, pixels)
+                                } else {
+                                    filled += 1;
+                                    Sample::Frame(index, pixels)
+                                };
+                                if send.send(sample).is_err() {
+                                    break;
+                                }
+                            }
+                            Ok(Vec::new())
+                        },
+                    );
+                }
+                // Long sessions and any missing samples use bounded input seeks.
+                for index in filled..CELLS {
+                    if stopped() {
+                        break;
+                    }
+                    let us = start + span * (index as u64 * 2 + 1) / (CELLS as u64 * 2);
+                    let mut cmd = media_command(&media.join("ffmpeg.exe"));
+                    cmd.args([
+                        "-nostdin",
+                        "-v",
+                        "error",
+                        "-filter_threads",
+                        "1",
+                        "-threads",
+                        "2",
+                        "-ss",
+                        &format!("{us}us"),
+                    ]);
+                    file_input(&mut cmd, &path, "mov").args([
+                        "-map",
+                        "0:V:0",
+                        "-frames:v",
+                        "1",
+                        "-threads",
+                        "1",
+                        "-vf",
+                        SCALE,
+                        "-pix_fmt",
+                        "rgb24",
+                        "-f",
+                        "rawvideo",
+                        "pipe:1",
+                    ]);
+                    if let Ok(pixels) = run_media(
+                        &mut cmd,
+                        "Filmstrip",
+                        Duration::from_secs(8),
+                        stopped,
+                        |out| read_limited(out, SIZE),
+                    ) && pixels.len() == SIZE
+                        && send.send(Sample::Frame(index, pixels)).is_err()
+                    {
+                        break;
+                    }
+                }
+            })?;
+        Ok(Self { stop, samples })
+    }
+}
+
+pub fn thumbnail(pixels: &[u8]) -> slint::Image {
+    slint::Image::from_rgb8(slint::SharedPixelBuffer::clone_from_slice(
+        pixels, WIDTH, HEIGHT,
+    ))
+}
+
+fn inspect(media: &Path, path: &Path, stopped: impl Fn() -> bool) -> Result<Info, String> {
+    let mut cmd = media_command(&media.join("ffprobe.exe"));
+    cmd.args(["-v","error","-of","json","-show_entries",
+        "stream=index,codec_type,avg_frame_rate,r_frame_rate:stream_tags=handler_name,title:stream_disposition=attached_pic"]);
+    let bytes = run_media(
+        file_input(&mut cmd, path, "mov"),
+        "Clip details",
+        Duration::from_secs(15),
+        stopped,
+        |out| read_limited(out, 64 * 1024),
+    )?;
+    let data: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    let streams = data["streams"].as_array().ok_or("Missing video streams")?;
+    let video = streams
+        .iter()
+        .find(|stream| {
+            stream["codec_type"] == "video" && stream["disposition"]["attached_pic"] != 1
+        })
+        .ok_or("Missing video track")?;
+    let frame_us = ["avg_frame_rate", "r_frame_rate"]
+        .iter()
+        .find_map(|&key| {
+            let (n, d) = video[key].as_str()?.split_once('/')?;
+            let fps = n.parse::<f64>().ok()? / d.parse::<f64>().ok()?;
+            (0.1..=1000.).contains(&fps).then_some(1_000_000. / fps)
+        })
+        .ok_or("The video has no usable frame rate")?;
+    let mut audio = Vec::new();
+    for stream in streams.iter().filter(|s| s["codec_type"] == "audio") {
+        let index = stream["index"]
+            .as_u64()
+            .ok_or("Missing audio stream index")? as u32;
+        let name = ["title", "handler_name"]
+            .iter()
+            .filter_map(|&key| stream["tags"][key].as_str())
+            .find(|name| {
+                !name.trim().is_empty()
+                    && *name != "SoundHandler"
+                    && !name.contains(char::is_control)
+            })
+            .map(|name| name.chars().take(48).collect())
+            .unwrap_or_else(|| format!("Audio track {}", audio.len() + 1));
+        audio.push((index, name));
+    }
+    Ok(Info {
+        frame_us,
+        audio,
+        streams: streams.len() as u32,
+    })
+}

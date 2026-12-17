@@ -1,0 +1,178 @@
+import { CopyAction } from "copy-action.slint";
+import { Theme } from "../shared/tokens.slint";
+import { Store } from "../shared/models.slint";
+import { Action } from "../shared/controls.slint";
+import { DropDown } from "../shared/dropdown.slint";
+import { Editor } from "editor-model.slint";
+
+component Label inherits Text {
+    font-size: 12px; font-weight: 550; color: Theme.muted; vertical-alignment: center;
+    height: 18px;
+}
+
+component Field inherits Rectangle {
+    in property <string> label;
+    in-out property <string> value;
+    in property <bool> numeric;
+    height: 34px; min-width: 0px;
+    background: Theme.field; border-radius: Theme.radius;
+    border-width: 1px; border-color: input.has-focus ? Theme.accent : Theme.border;
+    input := TextInput {
+        x: 10px; y: 0px; width: parent.width - (root.numeric ? 40px : 20px); height: parent.height;
+        single-line: true; color: Theme.text; font-size: 12px; vertical-alignment: center;
+        accessible-label: root.label; text <=> root.value;
+        input-type: root.numeric ? number : text;
+        selection-background-color: Theme.accent; selection-foreground-color: Theme.on-accent;
+    }
+    if root.numeric: Label {
+        x: parent.width - 29px; y: 8px; text: "MB";
+    }
+}
+
+component TimeButton inherits Rectangle {
+    in property <bool> start;
+    height: 52px;
+    border-radius: Theme.radius;
+    background: Theme.field;
+    Label {
+        x: 10px; y: 5px; text: root.start ? "Start" : "End"; font-size: 11px;
+    }
+    Text {
+        x: 10px; y: 23px; height: 20px; text: root.start ? Editor.start-label : Editor.end-label;
+        color: Theme.text; font-weight: 600; font-size: 12px; vertical-alignment: center;
+    }
+    for i in 2: Action {
+        x: parent.width - 27px; y: i * 24px + 2px; height: 24px; width: 24px; min-width: 24px;
+        icon-size: 13px; icon-only: true; quiet: true;
+        label: (root.start ? "Start" : "End") + (i == 0 ? " one frame later" : " one frame earlier");
+        symbol: i == 0 ? @image-url("../../../../assets/icons/plus.svg") : @image-url("../../../../assets/icons/minus.svg");
+        enabled: Editor.ready; clicked => { Editor.nudge(root.start, i == 0 ? 1 : -1); }
+    }
+}
+
+export component EditPanel inherits Rectangle {
+    // Keep shortcuts live when a focused action disappears during rendering.
+    callback focus-player;
+    background: Theme.surface;
+    private property <bool> available: Editor.ready && Store.connected && !Editor.rendering;
+    private property <bool> compact: root.height < 627px;
+    Rectangle { x: 0px; width: 1phx; background: Theme.border; }
+    VerticalLayout {
+        padding: root.compact ? 14px : 18px;
+        padding-top: 10px;
+        spacing: root.compact ? 8px : 12px;
+        HorizontalLayout {
+            height: 32px; spacing: 6px;
+            Text {
+                text: "Selection"; font-weight: 650; color: Theme.text; font-size: 15px;
+                vertical-alignment: center; horizontal-stretch: 0;
+            }
+            Text {
+                text: Editor.selection; color: Theme.accent; font-weight: 600; font-size: 12px;
+                vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; overflow: elide;
+            }
+            Action {
+                label: "Reset trim"; hint: "Reset trim and zoom";
+                symbol: @image-url("../../../../assets/icons/reset-trim.svg");
+                icon-only: true; quiet: true; icon-size: 16px;
+                enabled: Editor.ready && (Editor.start > 0 || Editor.end < Editor.duration
+                    || Editor.view-start > 0 || Editor.view-end < Editor.duration);
+                clicked => { root.focus-player(); Editor.reset(); }
+            }
+            Action {
+                label: "Close editor"; hint: "Close editor (Esc)"; symbol: @image-url("../../../../assets/icons/x.svg");
+                icon-only: true; quiet: true; icon-size: 20px;
+                clicked => { root.focus-player(); Editor.close(); }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px; height: 52px;
+            TimeButton { start: true; }
+            TimeButton {}
+        }
+        Action {
+            label: "Preview selection"; symbol: @image-url("../../../../assets/icons/player-play.svg");
+            icon-size: 14px; enabled: Editor.ready; horizontal-stretch: 1;
+            clicked => { root.focus-player(); Editor.preview(); }
+        }
+        Rectangle { height: 1phx; background: Theme.border; }
+        VerticalLayout {
+            spacing: 5px;
+            Label { text: "Clip title"; }
+            Field { label: "Clip title"; value <=> Editor.title; }
+        }
+        VerticalLayout {
+            spacing: 5px;
+            Label { text: "Audio"; }
+            DropDown {
+                accessible-label: "Audio to keep"; model: Editor.tracks; current-index <=> Editor.track;
+                enabled: Editor.ready && Editor.tracks.length > 1;
+                selected(index) => { Editor.listen(index); }
+            }
+        }
+        VerticalLayout {
+            spacing: 5px;
+            Label { text: "Video quality"; }
+            DropDown {
+                accessible-label: "Video quality";
+                model: ["High · Original resolution", "Balanced · Up to 1080p", "Compact · Up to 720p"];
+                current-index <=> Editor.quality;
+            }
+        }
+        VerticalLayout {
+            spacing: 5px;
+            Label { text: "File size limit"; }
+            HorizontalLayout {
+                spacing: 6px;
+                DropDown {
+                    accessible-label: "File size limit";
+                    model: ["No limit", "10 MB", "25 MB", "50 MB", "100 MB", "Custom"];
+                    current-index <=> Editor.size-index;
+                }
+                if Editor.size-index == 5: Field {
+                    width: 94px; numeric: true; label: "Maximum megabytes"; value <=> Editor.custom-size;
+                }
+            }
+        }
+        Rectangle { vertical-stretch: 1; min-height: 0; }
+        if Editor.rendering: VerticalLayout {
+            spacing: 6px;
+            HorizontalLayout {
+                Label { y: 7px; text: "Rendering  ·  " + Editor.progress + "%"; }
+                Action { label: "Cancel"; quiet: true; clicked => { root.focus-player(); Editor.cancel(); } }
+            }
+            Rectangle {
+                height: 4px; background: Theme.track; border-radius: 2px;
+                Rectangle { x: 0px; width: parent.width * Editor.progress / 100; background: Theme.accent; border-radius: 2px; }
+            }
+        }
+        if !Editor.rendering && Editor.result != "": HorizontalLayout {
+            height: 32px; spacing: 4px;
+            Text {
+                text: Editor.result; color: Editor.error ? Theme.live : Theme.muted;
+                font-size: 11px; wrap: word-wrap; overflow: elide; vertical-alignment: center;
+                Tooltip { text: @markdown("\{Editor.result}"); }
+            }
+            if Editor.saved: Action { label: "Open"; clicked => { Editor.open-saved(); } }
+            if Editor.copy-ready: Action { label: "Copy"; clicked => { root.focus-player(); Editor.copy-last(); } }
+        }
+        if !Editor.rendering: Action {
+            label: "Save as new clip"; primary: true; enabled: root.available && Editor.title != "";
+            height: 36px; symbol: @image-url("../../../../assets/icons/device-floppy.svg");
+            horizontal-stretch: 1; clicked => { root.focus-player(); Editor.save(); }
+        }
+        HorizontalLayout {
+            height: 32px; spacing: 8px;
+            Action {
+                label: "Export MP4"; inset: 6px; icon-size: 16px; enabled: root.available; horizontal-stretch: 1;
+                symbol: @image-url("../../../../assets/icons/file-export.svg");
+                clicked => { root.focus-player(); Editor.export-mp4(); }
+            }
+            CopyAction {
+                inset: 6px; icon-size: 16px; enabled: root.available; horizontal-stretch: 1;
+                hint: "Copy the selected range as an MP4";
+                clicked => { root.focus-player(); Editor.copy(); }
+            }
+        }
+    }
+}

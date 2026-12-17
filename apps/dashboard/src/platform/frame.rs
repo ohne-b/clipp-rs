@@ -33,7 +33,7 @@ use windows::Win32::{
     },
     UI::{
         Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW},
-        Controls::MARGINS,
+        Controls::{DRAWITEMSTRUCT, MARGINS, ODT_STATIC},
         HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi},
         Input::KeyboardAndMouse::{
             ReleaseCapture, SetCapture, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent,
@@ -137,6 +137,7 @@ struct FrameState {
     pressed: Cell<u32>,
     hover: Cell<i32>,
     maximized: Cell<bool>,
+    client_bounds: Cell<RECT>,
     fullscreen: Cell<Option<WindowedFrame>>,
 }
 
@@ -456,12 +457,15 @@ fn refresh_colors(ui: &Dashboard) {
 impl InstanceWindow {
     pub fn attach(ui: &Dashboard, marker: Vec<u16>) -> Result<Self> {
         let hwnd = hwnd(ui)?;
+        let mut initial = RECT::default();
+        unsafe { GetWindowRect(hwnd, &mut initial)? };
         let state = Rc::new(FrameState {
             ui: ui.as_weak(),
             shortcuts: Default::default(),
             pressed: Cell::new(0),
             hover: Cell::new(-1),
             maximized: Cell::new(unsafe { IsZoomed(hwnd).as_bool() }),
+            client_bounds: Cell::new(initial),
             fullscreen: Cell::new(None),
         });
         unsafe {
@@ -656,6 +660,46 @@ unsafe extern "system" fn instance_message(
                     limits.ptMinTrackSize.y = limits.ptMinTrackSize.y.min(limits.ptMaxSize.y);
                 }
                 return result;
+            }
+            WM_DRAWITEM if lparam.0 != 0 => {
+                // The video host is our only owner-drawn static. Its old pixels
+                // become visible while Windows moves the Media Foundation surface.
+                let item = &*(lparam.0 as *const DRAWITEMSTRUCT);
+                if item.CtlType == ODT_STATIC
+                    && let Some(ui) = state.ui.upgrade()
+                {
+                    let r = item.rcItem;
+                    super::backdrop::paint(
+                        item.hDC,
+                        [r.left, r.top, r.right - r.left, r.bottom - r.top],
+                        ui.global::<crate::Theme>().get_player(),
+                    );
+                    return LRESULT(1);
+                }
+            }
+            WM_WINDOWPOSCHANGED => {
+                // WM_NCCALCSIZE makes the whole window our client. Track moves
+                // too, so the next resize starts from the correct monitor position.
+                let mut new = RECT::default();
+                if GetWindowRect(hwnd, &mut new).is_ok() {
+                    let old = state.client_bounds.replace(new);
+                    let resized = old.right - old.left != new.right - new.left
+                        || old.bottom - old.top != new.bottom - new.top;
+                    if resized
+                        && new.right > new.left
+                        && new.bottom > new.top
+                        && !IsIconic(hwnd).as_bool()
+                        && let Some(ui) = state.ui.upgrade()
+                    {
+                        let theme = ui.global::<crate::Theme>();
+                        let background = if ui.get_player_open() {
+                            theme.get_player_controls()
+                        } else {
+                            theme.get_canvas()
+                        };
+                        super::backdrop::resize(hwnd, old, new, background);
+                    }
+                }
             }
             WM_SIZE => {
                 let maximized = IsZoomed(hwnd).as_bool();

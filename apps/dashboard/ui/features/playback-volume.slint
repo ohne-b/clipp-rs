@@ -9,6 +9,11 @@ export component PlaybackVolume inherits Rectangle {
     out property <bool> focus-visible: keys.has-focus && !root.pointer-focus;
     private property <bool> pointer-focus;
     private property <int> pointer-level: round(100 * (1 - clamp((mouse.mouse-y - track.y) / track.height, 0, 1)));
+    private property <int> shown: mouse.pressed ? root.pointer-level : root.level;
+    Timer {
+        running: mouse.pressed; interval: 16ms;
+        triggered => { if root.level != root.pointer-level { root.adjust(root.pointer-level); } }
+    }
     width: 44px;
     height: 126px;
     border-radius: 9px;
@@ -37,20 +42,20 @@ export component PlaybackVolume inherits Rectangle {
         width: 4px; height: 80px; border-radius: 2px; background: Theme.track;
         Rectangle {
             x: 0px; y: parent.height - self.height;
-            width: parent.width; height: parent.height * root.level / 100;
+            width: parent.width; height: parent.height * root.shown / 100;
             border-radius: 2px; background: Theme.accent;
         }
     }
     Rectangle {
         x: (parent.width - self.width) / 2;
-        y: track.y + track.height * (100 - root.level) / 100 - self.height / 2;
+        y: track.y + track.height * (100 - root.shown) / 100 - self.height / 2;
         width: 12px; height: self.width; border-radius: self.width / 2;
         background: root.focus-visible ? Theme.text : Theme.accent;
     }
     readout := TouchArea {
         y: mouse.height; height: parent.height - self.y;
         Text {
-            text: root.level + "%"; color: Theme.text; font-size: 12px; font-weight: 600;
+            text: root.shown + "%"; color: Theme.text; font-size: 12px; font-weight: 600;
             horizontal-alignment: center; vertical-alignment: center;
             accessible-role: none;
         }
@@ -69,7 +74,6 @@ export component PlaybackVolume inherits Rectangle {
                 if event.kind == PointerEventKind.up { root.commit(root.pointer-level); }
             }
         }
-        moved => { if self.pressed { root.adjust(root.pointer-level); } }
     }
     keys := FocusScope {
         width: 0px; height: 0px; focus-on-click: false;

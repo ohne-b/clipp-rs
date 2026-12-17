@@ -1,0 +1,23 @@
+import { Action } from "../shared/controls.slint";
+import { Editor } from "editor-model.slint";
+
+export component CopyAction inherits Action {
+    label: "Copy file";
+    private property <int> sequence: Editor.copy-sequence;
+    private property <duration> started;
+    private property <duration> elapsed: 1800ms;
+    changed sequence => {
+        root.started = animation-tick();
+        root.elapsed = 0ms;
+    }
+    // Only the first and last 300 ms of the SVG's two passes move.
+    Timer {
+        running: root.elapsed < 1800ms;
+        interval: Editor.reduced-motion ? 1800ms : root.elapsed >= 300ms && root.elapsed < 1500ms
+            ? 1500ms - root.elapsed : 16ms;
+        triggered => { root.elapsed = animation-tick() - root.started; }
+    }
+    private property <int> frame: root.elapsed >= 1800ms ? 0 : Editor.reduced-motion ? 300
+        : min(300, round(min(root.elapsed, 1800ms - root.elapsed) / 1ms));
+    symbol: root.frame == 0 ? @image-url("../../../../assets/icons/copy-tick.svg") : Editor.copy-frame(root.frame);
+}

@@ -1,3 +1,4 @@
+mod editor;
 mod events;
 mod library;
 mod navigation;
@@ -5,6 +6,7 @@ mod playback;
 mod presets;
 mod previews;
 mod recorder;
+mod resize;
 mod updates;
 
 use crate::{
@@ -47,6 +49,8 @@ struct App {
     last_event: String,
     browse: Browse,
     page: Page,
+    thumbnails: crate::features::library::Loader,
+    details: crate::features::library::Loader,
     pending_favorites: std::collections::HashMap<String, (usize, bool)>,
     sources: Sources,
     sources_checked: Option<std::time::Instant>,
@@ -58,6 +62,8 @@ struct App {
     next_detail: u64,
     requested_clip: Option<DetailRequest>,
     selected: Option<Clip>,
+    editor: Option<editor::Session>,
+    render: editor::Output,
     player: Option<Player>,
     last_audible_volume: u8,
     player_timer: Timer,
@@ -104,6 +110,7 @@ pub(crate) fn run() -> Result<()> {
     let weak = ui.as_weak();
     use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
     let closing = app.clone();
+    let mut resize = resize::Resize::default();
     ui.window().on_winit_window_event(move |window, event| {
         if matches!(
             event,
@@ -122,6 +129,11 @@ pub(crate) fn run() -> Result<()> {
                 Ok(window) => instance = Some(window),
                 Err(error) => ui.set_message(error.to_string().into()),
             }
+        }
+        if let Some(ui) = weak.upgrade()
+            && resize.defer(&ui, event)
+        {
+            return EventResult::PreventDefault;
         }
         let _keep_alive = &instance;
         EventResult::Propagate
@@ -176,6 +188,8 @@ fn bind_dashboard(
         last_event: String::new(),
         browse: Browse::default(),
         page: Page::default(),
+        thumbnails: Default::default(),
+        details: Default::default(),
         pending_favorites: Default::default(),
         sources: Sources::default(),
         sources_checked: None,
@@ -187,6 +201,8 @@ fn bind_dashboard(
         next_detail: 0,
         requested_clip: None,
         selected: None,
+        editor: None,
+        render: Default::default(),
         player: None,
         last_audible_volume: 100,
         audible_preview: None,

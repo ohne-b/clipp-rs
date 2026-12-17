@@ -71,6 +71,8 @@ pub struct Status {
     pub library_revision: u64,
     pub jobs: u32,
     #[serde(default)]
+    pub render: Option<RenderStatus>,
+    #[serde(default)]
     pub update: UpdateStatus,
     #[serde(default)]
     pub screenshot_hotkey: Option<String>,
@@ -190,6 +192,12 @@ pub enum Command {
     Import {
         path: PathBuf,
     },
+    Render {
+        edit: Box<ClipEdit>,
+    },
+    CancelRender {
+        token: u64,
+    },
     Export {
         id: String,
         path: PathBuf,
@@ -200,4 +208,51 @@ pub enum Command {
     Restore {
         id: String,
     },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClipEdit {
+    pub id: String,
+    pub start_us: u64,
+    pub end_us: u64,
+    /// Zero-based index among audio streams. None explicitly drops all audio.
+    pub audio: Option<u8>,
+    pub quality: Quality,
+    pub limit_mb: Option<u32>,
+    pub output: EditOutput,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Quality {
+    High,
+    Balanced,
+    Compact,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EditOutput {
+    Library { title: String },
+    Export { path: PathBuf },
+    Clipboard,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RenderStatus {
+    pub token: u64,
+    pub state: RenderState,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RenderState {
+    Idle,
+    Running(u8),
+    Saved(String),
+    Exported,
+    Clipboard(PathBuf),
+    Cancelled,
+    Failed(String),
 }
