@@ -33,7 +33,7 @@ use windows::Win32::{
     },
     UI::{
         Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW},
-        Controls::MARGINS,
+        Controls::{DRAWITEMSTRUCT, MARGINS, ODT_STATIC},
         HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi},
         Input::KeyboardAndMouse::{
             ReleaseCapture, SetCapture, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent,
@@ -660,6 +660,22 @@ unsafe extern "system" fn instance_message(
                     limits.ptMinTrackSize.y = limits.ptMinTrackSize.y.min(limits.ptMaxSize.y);
                 }
                 return result;
+            }
+            WM_DRAWITEM if lparam.0 != 0 => {
+                // The video host is our only owner-drawn static. Its old pixels
+                // become visible while Windows moves the Media Foundation surface.
+                let item = &*(lparam.0 as *const DRAWITEMSTRUCT);
+                if item.CtlType == ODT_STATIC
+                    && let Some(ui) = state.ui.upgrade()
+                {
+                    let r = item.rcItem;
+                    super::backdrop::paint(
+                        item.hDC,
+                        [r.left, r.top, r.right - r.left, r.bottom - r.top],
+                        ui.global::<crate::Theme>().get_player(),
+                    );
+                    return LRESULT(1);
+                }
             }
             WM_WINDOWPOSCHANGED => {
                 // WM_NCCALCSIZE makes the whole window our client. Track moves

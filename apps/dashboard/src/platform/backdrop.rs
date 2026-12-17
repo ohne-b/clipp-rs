@@ -3,7 +3,7 @@
 use windows::Win32::{
     Foundation::{HWND, RECT},
     Graphics::Gdi::{
-        BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, GetDC, ReleaseDC, SRCCOPY, StretchDIBits,
+        BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, GetDC, HDC, ReleaseDC, SRCCOPY, StretchDIBits,
     },
 };
 
@@ -34,8 +34,18 @@ pub(super) fn fill(hwnd: HWND, [x, y, w, h]: [i32; 4], color: slint::Color) {
     if w <= 0 || h <= 0 {
         return;
     }
-    // A GDI solid brush clears alpha. Stretch an opaque BGRA pixel instead.
     // The parent DC respects WS_CLIPCHILDREN, including the video surface.
+    unsafe {
+        let dc = GetDC(Some(hwnd));
+        if !dc.is_invalid() {
+            paint(dc, [x, y, w, h], color);
+            ReleaseDC(Some(hwnd), dc);
+        }
+    }
+}
+
+// A GDI solid brush clears alpha. Stretch an opaque BGRA pixel instead.
+pub(super) fn paint(dc: HDC, [x, y, w, h]: [i32; 4], color: slint::Color) {
     let pixel = [color.blue(), color.green(), color.red(), 255u8];
     let bitmap = BITMAPINFO {
         bmiHeader: BITMAPINFOHEADER {
@@ -49,25 +59,21 @@ pub(super) fn fill(hwnd: HWND, [x, y, w, h]: [i32; 4], color: slint::Color) {
         ..Default::default()
     };
     unsafe {
-        let dc = GetDC(Some(hwnd));
-        if !dc.is_invalid() {
-            StretchDIBits(
-                dc,
-                x,
-                y,
-                w,
-                h,
-                0,
-                0,
-                1,
-                1,
-                Some(pixel.as_ptr().cast()),
-                &bitmap,
-                DIB_RGB_COLORS,
-                SRCCOPY,
-            );
-            ReleaseDC(Some(hwnd), dc);
-        }
+        StretchDIBits(
+            dc,
+            x,
+            y,
+            w,
+            h,
+            0,
+            0,
+            1,
+            1,
+            Some(pixel.as_ptr().cast()),
+            &bitmap,
+            DIB_RGB_COLORS,
+            SRCCOPY,
+        );
     }
 }
 

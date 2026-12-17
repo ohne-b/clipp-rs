@@ -22,7 +22,7 @@ use windows::Win32::{
     },
     System::{
         Com::{CLSCTX_INPROC_SERVER, CoCreateInstance},
-        SystemServices::SS_BLACKRECT,
+        SystemServices::SS_OWNERDRAW,
     },
     UI::{
         Shell::UrlCreateFromPathW,
@@ -271,7 +271,7 @@ impl Player {
                 w!("Static"),
                 w!("Clip playback"),
                 // Let the dashboard handle clicks on the picture while this child renders video.
-                WS_CHILD | WS_CLIPSIBLINGS | WS_DISABLED | WINDOW_STYLE(SS_BLACKRECT.0),
+                WS_CHILD | WS_CLIPSIBLINGS | WS_DISABLED | WINDOW_STYLE(SS_OWNERDRAW.0),
                 0,
                 0,
                 1,
