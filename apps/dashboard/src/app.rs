@@ -6,6 +6,7 @@ mod playback;
 mod presets;
 mod previews;
 mod recorder;
+mod resize;
 mod updates;
 
 use crate::{
@@ -109,6 +110,7 @@ pub(crate) fn run() -> Result<()> {
     let weak = ui.as_weak();
     use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
     let closing = app.clone();
+    let mut resize = resize::Resize::default();
     ui.window().on_winit_window_event(move |window, event| {
         if matches!(
             event,
@@ -127,6 +129,11 @@ pub(crate) fn run() -> Result<()> {
                 Ok(window) => instance = Some(window),
                 Err(error) => ui.set_message(error.to_string().into()),
             }
+        }
+        if let Some(ui) = weak.upgrade()
+            && resize.defer(&ui, event)
+        {
+            return EventResult::PreventDefault;
         }
         let _keep_alive = &instance;
         EventResult::Propagate
