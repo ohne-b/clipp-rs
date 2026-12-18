@@ -8,7 +8,8 @@
     "directory": "rust-skia",
     "packages": ["skia-bindings-0.153.3", "skia-safe-0.153.3"],
     "source": "https://github.com/rust-skia/rust-skia/tree/b7f043e0b1e2a850e702245de811f01df1f6b0ff",
-    "native": "https://github.com/rust-skia/skia/blob/m153-0.101.2/LICENSE"
+    "native": "https://github.com/rust-skia/skia/blob/m153-0.101.2/LICENSE",
+    "dependencies": "https://github.com/rust-skia/skia/blob/m153-0.101.2/DEPS"
   },
   {
     "directory": "accesskit-a55d3e1",
