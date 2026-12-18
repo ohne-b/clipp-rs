@@ -52,6 +52,9 @@ API int media_source_v2(const char *description, int adapter, Source **out) {
   Source *src = av_mallocz(sizeof(*src));
   if (!src || !(src->graph = avfilter_graph_alloc()))
     return AVERROR(ENOMEM);
+  // Source-only GPU graphs have no slices to parallelize. For host
+  // conversion match the scaler's thread budget, independent of CPU count.
+  src->graph->nb_threads = strchr(description, ',') ? 4 : 1;
   AVFilterInOut *inputs = NULL, *outputs = NULL;
   TRY(avfilter_graph_parse2(src->graph, description, &inputs, &outputs));
   if (inputs || !outputs || outputs->next)
