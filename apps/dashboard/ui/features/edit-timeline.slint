@@ -54,9 +54,13 @@ export component EditTimeline inherits Rectangle {
     private property <duration> sampled;
     changed cursor => { root.sampled = animation-tick(); }
     changed advancing => { root.sampled = animation-tick(); }
+    // Stop reading the animation clock if the decoder has not advanced for one sample.
+    private property <duration> elapsed: !root.advancing ? 0ms : root.sampled < 0ms
+        ? 25ms : clamp(animation-tick() - root.sampled, 0ms, 25ms);
+    changed elapsed => { if root.elapsed == 25ms { root.sampled = -1ms; } }
     private property <float> displayed: root.advancing
         ? min(Editor.end, Editor.view-end,
-            root.cursor + clamp((animation-tick() - root.sampled) / 1s, 0, 0.025) * Store.playback-rate)
+            root.cursor + (root.elapsed / 1s) * Store.playback-rate)
         : root.cursor;
     // Keep pointer tracking independent of frame rounding and decoder latency.
     private property <length> head-x: mouse.pressed && root.drag == 0
