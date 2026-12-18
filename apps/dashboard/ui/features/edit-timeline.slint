@@ -49,12 +49,14 @@ export component EditTimeline inherits Rectangle {
     // Only the marker moves between native samples. Keep edits on the exact media clock.
     private property <float> cursor: Editor.cursor;
     private property <bool> advancing: Editor.ready && Store.playing && !Editor.reduced-motion
-        && !mouse.pressed && root.cursor >= Editor.start && root.cursor < Editor.end;
+        && !mouse.pressed && root.cursor >= max(Editor.start, Editor.view-start)
+        && root.cursor < min(Editor.end, Editor.view-end);
     private property <duration> sampled;
     changed cursor => { root.sampled = animation-tick(); }
     changed advancing => { root.sampled = animation-tick(); }
     private property <float> displayed: root.advancing
-        ? min(Editor.end, root.cursor + clamp((animation-tick() - root.sampled) / 1s, 0, 0.025) * Store.playback-rate)
+        ? min(Editor.end, Editor.view-end,
+            root.cursor + clamp((animation-tick() - root.sampled) / 1s, 0, 0.025) * Store.playback-rate)
         : root.cursor;
     // Keep pointer tracking independent of frame rounding and decoder latency.
     private property <length> head-x: mouse.pressed && root.drag == 0
