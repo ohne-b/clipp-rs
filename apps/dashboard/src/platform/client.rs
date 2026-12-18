@@ -68,20 +68,49 @@ pub enum Update {
     Message(String),
 }
 
-type Client = (SyncSender<Job>, Receiver<Update>, thread::JoinHandle<()>);
-pub fn start(ui: slint::Weak<Dashboard>) -> Result<Client> {
+pub struct Client {
+    pub jobs: SyncSender<Job>,
+    pub updates: Receiver<Update>,
+    pub worker: thread::JoinHandle<()>,
+    pub attach: SyncSender<slint::Weak<Dashboard>>,
+    pub acceleration: Option<bool>,
+}
+
+pub fn start() -> Result<Client> {
+    let (choice, preference) = mpsc::sync_channel(1);
+    let (attach, window) = mpsc::sync_channel::<slint::Weak<Dashboard>>(1);
     let (job_tx, jobs) = mpsc::sync_channel(16);
     let (updates, update_rx) = mpsc::sync_channel(16);
     let worker = thread::Builder::new()
         .name("dashboard-ipc".into())
         .spawn(move || {
-            run(jobs, move |update| {
+            // Select Slint's renderer from the first recorder reply, before creating the window.
+            let initial = start_engine();
+            let _ = choice.send(
+                initial
+                    .as_ref()
+                    .ok()
+                    .and_then(|s| s.dashboard_hardware_acceleration),
+            );
+            let Ok(ui) = window.recv() else { return };
+            run(jobs, initial, move |update| {
                 if updates.send(update).is_ok() {
                     let _ = ui.upgrade_in_event_loop(|ui| ui.invoke_dispatch());
                 }
             });
         })?;
-    Ok((job_tx, update_rx, worker))
+    // A slow recorder must not block access to the offline dashboard.
+    let acceleration = preference
+        .recv_timeout(Duration::from_secs(2))
+        .ok()
+        .flatten();
+    Ok(Client {
+        jobs: job_tx,
+        updates: update_rx,
+        worker,
+        attach,
+        acceleration,
+    })
 }
 
 // Combine only adjacent reads. Never reorder writes, recorder commands or Stop.
@@ -98,7 +127,8 @@ fn latest_browse(mut next: Browse, jobs: &Receiver<Job>, pending: &mut Option<Jo
     next
 }
 
-fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
+fn run(jobs: Receiver<Job>, initial: Result<Status>, send: impl Fn(Update)) {
+    let mut initial = Some(initial);
     let mut pending = None;
     let mut revision = None;
     let mut connected = false;
@@ -271,7 +301,11 @@ fn run(jobs: Receiver<Job>, send: impl Fn(Update)) {
             None => {}
         }
 
-        let result = if connect { start_engine() } else { status() };
+        let result = if connect {
+            initial.take().unwrap_or_else(start_engine)
+        } else {
+            status()
+        };
         match result {
             Ok(status) => {
                 let first_connection = !connected;
@@ -354,6 +388,7 @@ fn status() -> Result<Status> {
     status.settings.start_clips_muted = status.start_clips_muted;
     status.settings.playback_volume = status.playback_volume;
     status.settings.theme = status.theme;
+    status.settings.dashboard_hardware_acceleration = status.dashboard_hardware_acceleration;
     status.settings.preferences = status.preferences.take();
     status.settings.recording_options = status.recording_options;
     status.settings.encoding = status.encoding;

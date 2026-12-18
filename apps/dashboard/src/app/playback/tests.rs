@@ -15,7 +15,7 @@ fn hover_drag_and_save_playback_volume() -> Result<()> {
     anyhow::ensure!(clipp_protocol::scope()?.starts_with("verify-"));
     let _com = ComApartment::init()?;
     let ui = Dashboard::new()?;
-    let app = super::super::attach(&ui, None)?;
+    let app = super::super::attach(&ui, None, crate::platform::client::start()?)?;
     let weak = ui.as_weak();
     let timer = Timer::default();
     let started = Instant::now();

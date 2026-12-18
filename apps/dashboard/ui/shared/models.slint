@@ -211,6 +211,10 @@ export global Store {
     in-out property <bool> discord-game;
     in property <bool> has-theme;
     callback select-theme(int);
+    in property <bool> has-hardware-acceleration;
+    in property <bool> hardware-acceleration;
+    in property <bool> software-fallback;
+    callback toggle-hardware-acceleration();
     in property <bool> has-start-clips-muted;
     in-out property <bool> start-clips-muted;
     in-out property <bool> recording-sounds;
