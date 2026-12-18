@@ -98,6 +98,8 @@ pub struct Settings {
     pub playback_volume: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub theme: Option<AppTheme>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dashboard_hardware_acceleration: Option<bool>,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -125,6 +127,7 @@ impl Default for Settings {
             start_clips_muted: None,
             playback_volume: None,
             theme: None,
+            dashboard_hardware_acceleration: None,
         }
     }
 }

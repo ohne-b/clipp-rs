@@ -40,6 +40,25 @@ pub(crate) fn store_settings(root: &Path, settings: &Settings) -> Result<()> {
 }
 
 #[test]
+fn dashboard_acceleration_is_off_for_old_settings_and_survives_a_restart() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let mut settings = Settings::default();
+    store_settings(root.path(), &settings)?;
+    let legacy = fs::read_to_string(root.path().join("settings.json"))?;
+    assert!(!legacy.contains("dashboard_hardware_acceleration"));
+    assert_eq!(
+        load_settings(root.path())?.dashboard_hardware_acceleration,
+        None
+    );
+    for value in [Some(true), None] {
+        settings.dashboard_hardware_acceleration = value;
+        store_settings(root.path(), &settings)?;
+        assert_eq!(load_settings(root.path())?, settings);
+    }
+    Ok(())
+}
+
+#[test]
 fn theme_survives_a_restart_and_can_be_reset() -> Result<()> {
     use clipp_protocol::AppTheme;
 

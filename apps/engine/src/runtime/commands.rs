@@ -61,6 +61,12 @@ impl Engine {
             start_clips_muted: Some(settings.start_clips_muted.take().unwrap_or(false)),
             playback_volume: Some(settings.playback_volume.take().unwrap_or(100)),
             theme: Some(settings.theme.take().unwrap_or_default()),
+            dashboard_hardware_acceleration: Some(
+                settings
+                    .dashboard_hardware_acceleration
+                    .take()
+                    .unwrap_or(false),
+            ),
             settings,
             recording_options: Some(options),
             encoding: Some(encoding),
@@ -90,6 +96,10 @@ impl Engine {
             .playback_volume
             .or(self.settings.playback_volume)
             .filter(|&volume| volume != 100);
+        next.dashboard_hardware_acceleration = next
+            .dashboard_hardware_acceleration
+            .or(self.settings.dashboard_hardware_acceleration)
+            .filter(|enabled| *enabled);
         next.theme = next
             .theme
             .or(self.settings.theme)
@@ -111,10 +121,13 @@ impl Engine {
             .or_else(|| self.settings.screenshot_hotkey.clone());
         next.validate()?;
         // A dashboard-only change must leave active capture and registered hotkeys alone.
-        if next.theme != self.settings.theme {
-            let mut themed = self.settings.clone();
-            themed.theme = next.theme;
-            if next == themed {
+        if next.theme != self.settings.theme
+            || next.dashboard_hardware_acceleration != self.settings.dashboard_hardware_acceleration
+        {
+            let mut dashboard = self.settings.clone();
+            dashboard.theme = next.theme;
+            dashboard.dashboard_hardware_acceleration = next.dashboard_hardware_acceleration;
+            if next == dashboard {
                 store_settings(&self.root, &next)?;
                 self.settings = next;
                 return Ok(());
@@ -163,6 +176,7 @@ impl Engine {
         old_capture.start_clips_muted = next_capture.start_clips_muted;
         old_capture.playback_volume = next_capture.playback_volume;
         old_capture.theme = next_capture.theme;
+        old_capture.dashboard_hardware_acceleration = next_capture.dashboard_hardware_acceleration;
         old_capture.preferences = next_capture.preferences.clone();
         let options_changed = !old_capture
             .recording_options
