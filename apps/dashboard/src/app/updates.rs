@@ -176,6 +176,7 @@ pub(super) fn update_view(status: &UpdateStatus) -> UpdateView {
         (-1.0, String::new())
     };
     UpdateView {
+        version: version.unwrap_or_default().into(),
         installed: status.installed,
         enabled: status.can_install,
         busy,
@@ -219,6 +220,77 @@ fn download_progress(downloaded: u64, total: Option<u64>) -> (f32, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sidebar_opens_updates_only_for_a_connected_versioned_offer() -> anyhow::Result<()> {
+        use crate::{SettingsSection, app};
+        use slint::{
+            ComponentHandle, LogicalPosition,
+            platform::{PointerEventButton, WindowEvent},
+        };
+        use std::sync::mpsc;
+
+        let ui = crate::test_dashboard()?;
+        let (tx, jobs) = mpsc::sync_channel(32);
+        let _app = app::bind_dashboard(&ui, None, tx, mpsc::channel().1);
+        ui.set_library_ready(true);
+        ui.set_capture_source("Display 1".into());
+        ui.window().set_size(slint::LogicalSize::new(1186., 800.));
+        ui.show()?;
+        let position = LogicalPosition::new(28., 637.); // One row above Settings.
+        let button = PointerEventButton::Left;
+        use UpdatePhase as Phase;
+        for (phase, version, connected, visible) in [
+            (Phase::Available, Some("0.2.0"), true, true),
+            (Phase::Downloading, Some("0.2.0"), true, true),
+            (Phase::Ready, Some("0.2.0"), true, true),
+            (Phase::Error, Some("0.2.0"), true, true),
+            (Phase::Cancelled, Some("0.2.0"), true, true),
+            (Phase::Error, None, true, false),
+            (Phase::Available, Some(""), true, false),
+            (Phase::Available, Some("0.2.0"), false, false),
+            (Phase::Checking, Some("0.2.0"), true, false),
+            (Phase::Installing, Some("0.2.0"), true, false),
+            (Phase::UpToDate, None, true, false),
+        ] {
+            ui.set_page(app::LIBRARY);
+            ui.set_settings_section(SettingsSection::Capture);
+            ui.set_connected(connected);
+            ui.set_update(update_view(&UpdateStatus {
+                phase,
+                installed: true,
+                can_install: true,
+                version: version.map(str::to_owned),
+                ..Default::default()
+            }));
+            let frame = ui.window().take_snapshot()?;
+            if phase == Phase::Available
+                && visible
+                && let Some(path) = std::env::var_os("CLIPP_TEST_UPDATE_PNG")
+            {
+                image::save_buffer(
+                    path,
+                    frame.as_bytes(),
+                    frame.width(),
+                    frame.height(),
+                    image::ColorType::Rgba8,
+                )?;
+            }
+            ui.window()
+                .dispatch_event(WindowEvent::PointerMoved { position });
+            ui.window()
+                .dispatch_event(WindowEvent::PointerPressed { position, button });
+            ui.window()
+                .dispatch_event(WindowEvent::PointerReleased { position, button });
+            assert_eq!(ui.get_page() == app::SETTINGS, visible, "{phase:?}");
+            assert_eq!(
+                ui.get_settings_section() == SettingsSection::Updates,
+                visible
+            );
+        }
+        assert!(!jobs.try_iter().any(|job| matches!(job, Job::Updater(_))));
+        Ok(())
+    }
 
     #[test]
     fn setup_receives_a_local_drive_path() {
