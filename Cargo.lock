@@ -775,7 +775,7 @@ dependencies = [
 
 [[package]]
 name = "clipp-dashboard"
-version = "0.1.0-alpha.6"
+version = "0.1.0-alpha.7"
 dependencies = [
  "anyhow",
  "arboard",
@@ -795,7 +795,7 @@ dependencies = [
 
 [[package]]
 name = "clipp-engine"
-version = "0.1.0-alpha.6"
+version = "0.1.0-alpha.7"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -823,7 +823,7 @@ dependencies = [
 
 [[package]]
 name = "clipp-protocol"
-version = "0.1.0-alpha.6"
+version = "0.1.0-alpha.7"
 dependencies = [
  "anyhow",
  "serde",
