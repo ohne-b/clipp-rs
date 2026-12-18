@@ -25,6 +25,7 @@ export struct Shortcuts { replay: string, session: string, bookmark: string, scr
 export enum UpdateAction { none, download, cancel, install }
 
 export struct UpdateView {
+    version: string,
     installed: bool,
     enabled: bool,
     busy: bool,

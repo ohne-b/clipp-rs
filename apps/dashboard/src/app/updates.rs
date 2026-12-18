@@ -176,6 +176,7 @@ pub(super) fn update_view(status: &UpdateStatus) -> UpdateView {
         (-1.0, String::new())
     };
     UpdateView {
+        version: version.unwrap_or_default().into(),
         installed: status.installed,
         enabled: status.can_install,
         busy,
