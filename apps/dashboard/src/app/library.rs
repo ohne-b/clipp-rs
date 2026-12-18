@@ -260,3 +260,37 @@ fn grid_anchor_preserves_group_row_and_clamps_the_last_page() {
     assert_eq!(offset(1852.), 962.);
     assert_eq!(offset(3100.), 1312.);
 }
+
+#[test]
+fn library_releases_distant_and_hidden_cards() -> anyhow::Result<()> {
+    use std::sync::mpsc;
+    let ui = crate::test_dashboard()?;
+    let _app = super::bind_dashboard(&ui, None, mpsc::sync_channel(1).0, mpsc::channel().1);
+    ui.window().set_size(slint::LogicalSize::new(1170., 800.));
+    let cards = ModelRc::new(VecModel::from(vec![
+        crate::ClipCard {
+            has_thumbnail: true,
+            ..Default::default()
+        };
+        24
+    ]));
+    ui.set_clip_groups(ModelRc::new(VecModel::from(vec![crate::ClipGroup {
+        heading: "Today".into(),
+        cards: cards.clone(),
+    }])));
+    ui.set_library_ready(true);
+    ui.show()?;
+    let draw = || -> anyhow::Result<()> {
+        ui.window().take_snapshot()?;
+        slint::platform::update_timers_and_animations();
+        Ok(())
+    };
+    draw()?;
+    draw()?;
+    assert!(cards.row_data(0).unwrap().has_thumbnail);
+    assert!(!cards.row_data(23).unwrap().has_thumbnail);
+    ui.set_player_open(true);
+    draw()?;
+    assert!(cards.iter().all(|card| !card.has_thumbnail));
+    Ok(())
+}

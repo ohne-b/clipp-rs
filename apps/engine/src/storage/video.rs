@@ -122,7 +122,8 @@ impl Library {
         let staging = target.with_extension("part");
         let _ = fs::remove_file(&staging);
         let mut command = media_command(&self.ffmpeg);
-        command.args(["-nostdin", "-v", "error", "-n", "-threads", "2"]);
+        // A poster needs one frame, not a second decoder frame in flight.
+        command.args(["-nostdin", "-v", "error", "-n", "-threads", "1"]);
         let formats = if id.starts_with("Screenshot-") {
             "png_pipe"
         } else {

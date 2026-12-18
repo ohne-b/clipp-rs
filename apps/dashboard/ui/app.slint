@@ -102,6 +102,8 @@ export component Dashboard inherits Window {
     in-out property settings-section <=> Store.settings-section;
     in-out property page <=> Store.page;
     in-out property player-open <=> Store.player-open;
+    private property <bool> library-hidden: root.player-open || root.page == 3;
+    changed library-hidden => { Store.library-visibility-changed(); }
     in property connected <=> Store.connected;
     in property connecting <=> Store.connecting;
     callback navigate(int);

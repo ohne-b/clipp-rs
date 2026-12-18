@@ -509,8 +509,18 @@ export component Library inherits Rectangle {
                     list.count = cols;
                     list.stride = next;
                 }
-                init => { list.resize-grid(); }
+                function report-viewport() {
+                    if list.count > 0 && list.stride > 0px && list.visible-height > 0px {
+                        Store.grid-viewport(-list.content-y / 1px, list.visible-height / 1px,
+                            list.count, list.stride / 1px);
+                    }
+                }
+                init => { list.resize-grid(); list.report-viewport(); }
                 changed available => { list.resize-grid(); }
+                changed stride => { list.report-viewport(); }
+                changed count => { list.report-viewport(); }
+                changed content-y => { list.report-viewport(); }
+                changed visible-height => { list.report-viewport(); }
                 enabled: Store.library-ready;
                 vertical-stretch: 1;
                 content-width: self.visible-width;

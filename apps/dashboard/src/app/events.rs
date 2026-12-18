@@ -245,6 +245,23 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         });
     ui.global::<crate::Store>()
         .on_grid_offset(super::library::grid_offset);
+    let weak = ui.as_weak();
+    let state = Rc::downgrade(app);
+    ui.global::<crate::Store>()
+        .on_library_visibility_changed(move || {
+            if let (Some(ui), Some(app)) = (weak.upgrade(), state.upgrade()) {
+                app.borrow_mut().thumbnails.refresh(&ui);
+            }
+        });
+    let weak = ui.as_weak();
+    let state = Rc::downgrade(app);
+    ui.global::<crate::Store>()
+        .on_grid_viewport(move |y, height, columns, stride| {
+            if let (Some(ui), Some(app)) = (weak.upgrade(), state.upgrade()) {
+                let mut app = app.borrow_mut();
+                app.thumbnails.viewport(&ui, y, height, columns, stride);
+            }
+        });
     ui.global::<crate::Store>().on_game_art(|folder, name| {
         if folder.is_empty() || name.is_empty() {
             return slint::Image::default();
