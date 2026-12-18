@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- feat: Turn on hardware acceleration in **Settings > General** to draw the dashboard with the GPU. Software rendering remains the default. ([#64](https://github.com/ohne-b/clipp-rs/pull/64))
+
 ## [v0.1.0-alpha.6](https://github.com/ohne-b/clipp-rs/releases/tag/v0.1.0-alpha.6) 2026-12-17
 
 - feat: Trim clips on a filmstrip, preview your selection and save it as a new clip while keeping the original intact. ([#59](https://github.com/ohne-b/clipp-rs/pull/59))
