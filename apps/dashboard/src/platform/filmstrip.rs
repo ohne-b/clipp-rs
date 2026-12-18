@@ -13,7 +13,6 @@ use std::{
 pub const CELLS: usize = 12;
 const WIDTH: u32 = 160;
 const HEIGHT: u32 = 90;
-const SIZE: usize = (WIDTH * HEIGHT * 3) as usize;
 const SCALE: &str = "scale=160:90:force_original_aspect_ratio=increase,crop=160:90";
 
 pub struct Info {
@@ -22,10 +21,12 @@ pub struct Info {
     pub streams: u32,
 }
 
+type Pixels = slint::SharedPixelBuffer<slint::Rgb8Pixel>;
+
 pub enum Sample {
     Info(Result<Info, String>),
-    Draft(usize, Vec<u8>),
-    Frame(usize, Vec<u8>),
+    Draft(usize, Pixels),
+    Frame(usize, Pixels),
 }
 
 pub struct Filmstrip {
@@ -115,8 +116,8 @@ impl Filmstrip {
                         |mut out| {
                             use std::io::Read;
                             for index in 0..CELLS {
-                                let mut pixels = vec![0; SIZE];
-                                out.read_exact(&mut pixels)?;
+                                let mut pixels = Pixels::new(WIDTH, HEIGHT);
+                                out.read_exact(pixels.make_mut_bytes())?;
                                 let sample = if draft {
                                     Sample::Draft(index, pixels)
                                 } else {
@@ -164,13 +165,15 @@ impl Filmstrip {
                         "rawvideo",
                         "pipe:1",
                     ]);
-                    if let Ok(pixels) = run_media(
+                    let mut pixels = Pixels::new(WIDTH, HEIGHT);
+                    if run_media(
                         &mut cmd,
                         "Filmstrip",
                         Duration::from_secs(8),
                         stopped,
-                        |out| read_limited(out, SIZE),
-                    ) && pixels.len() == SIZE
+                        |out| read_single_frame(out, &mut pixels),
+                    )
+                    .is_ok()
                         && send.send(Sample::Frame(index, pixels)).is_err()
                     {
                         break;
@@ -181,10 +184,19 @@ impl Filmstrip {
     }
 }
 
-pub fn thumbnail(pixels: &[u8]) -> slint::Image {
-    slint::Image::from_rgb8(slint::SharedPixelBuffer::clone_from_slice(
-        pixels, WIDTH, HEIGHT,
-    ))
+fn read_single_frame(mut out: impl std::io::Read, pixels: &mut Pixels) -> std::io::Result<Vec<u8>> {
+    out.read_exact(pixels.make_mut_bytes())?;
+    // A single-frame seek must end here. Reject excess output without buffering it.
+    read_limited(out, 0)
+}
+
+#[test]
+fn single_frame_requires_exact_rgb_data() {
+    let mut pixels = Pixels::new(1, 1);
+    assert!(read_single_frame(&[1, 2][..], &mut pixels).is_err());
+    assert!(read_single_frame(&[1, 2, 3, 4][..], &mut pixels).is_err());
+    assert!(read_single_frame(&[1, 2, 3][..], &mut pixels).is_ok());
+    assert_eq!(pixels.as_bytes(), &[1, 2, 3]);
 }
 
 fn inspect(media: &Path, path: &Path, stopped: impl Fn() -> bool) -> Result<Info, String> {
