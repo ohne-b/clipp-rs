@@ -49,6 +49,13 @@ impl Filmstrip {
             .name("filmstrip".into())
             .spawn(move || {
                 let stopped = || cancelled.load(Ordering::Acquire);
+                // A zoom replaces the previous strip before its FFmpeg child
+                // has necessarily exited. Wait off the UI thread for teardown.
+                static DECODER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+                let _guard = DECODER.lock().unwrap_or_else(|e| e.into_inner());
+                if stopped() {
+                    return;
+                }
                 if probe {
                     let info = inspect(&media, &path, stopped);
                     if info.is_err() {
@@ -145,7 +152,7 @@ impl Filmstrip {
                         "-filter_threads",
                         "1",
                         "-threads",
-                        "2",
+                        "1",
                         "-ss",
                         &format!("{us}us"),
                     ]);

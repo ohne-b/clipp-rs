@@ -223,6 +223,11 @@ impl Library {
                 "-crf",
                 crf,
             ]);
+            // Native-resolution exports can queue several full 4K frames.
+            // Run lookahead inline, retaining the preset's rate control depth.
+            if height.is_none() {
+                command.args(["-x264-params", "sync-lookahead=0"]);
+            }
             let scale = height.map_or_else(
                 || "scale=ceil(iw/2)*2:ceil(ih/2)*2".into(),
                 |h| format!("scale=-2:min({h}\\,ceil(ih/2)*2)"),
