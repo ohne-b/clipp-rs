@@ -183,14 +183,13 @@ impl App {
     pub(super) fn tick_editor(&mut self, ui: &Dashboard) {
         let Some(edit) = &mut self.editor else { return };
         let editor = ui.global::<Editor>();
+        // Drafts arrive before final frames. Publish at most one image per cell per tick.
+        let mut pending = [const { None }; filmstrip::CELLS];
         for sample in edit.strip.iter().flat_map(|strip| strip.samples.try_iter()) {
             match sample {
-                Sample::Draft(index, pixels) => edit
-                    .frames
-                    .set_row_data(index, filmstrip::thumbnail(&pixels)),
+                Sample::Draft(index, pixels) => pending[index] = Some(pixels),
                 Sample::Frame(index, pixels) => {
-                    edit.frames
-                        .set_row_data(index, filmstrip::thumbnail(&pixels));
+                    pending[index] = Some(pixels);
                     edit.received += 1;
                 }
                 Sample::Info(Err(e)) => {
@@ -210,6 +209,12 @@ impl App {
                     edit.show_view(&editor);
                     editor.set_ready(true);
                 }
+            }
+        }
+        for (index, pixels) in pending.into_iter().enumerate() {
+            if let Some(pixels) = pixels {
+                edit.frames
+                    .set_row_data(index, slint::Image::from_rgb8(pixels));
             }
         }
         // A drag can deliver hundreds of moves per second. Submit only the
@@ -520,6 +525,60 @@ mod tests {
             end: 10_010_000,
             cursor: 0,
         }
+    }
+
+    #[test]
+    fn playback_moves_only_the_marker_and_stops_at_one_sample() -> anyhow::Result<()> {
+        use std::{cell::Cell, sync::mpsc, time::Duration};
+
+        let now = Rc::new(Cell::new(0));
+        let clock = now.clone();
+        let ui = crate::test_dashboard_with_clock(move || Duration::from_millis(clock.get()))?;
+        let _app =
+            crate::app::bind_dashboard(&ui, None, mpsc::sync_channel(1).0, mpsc::channel().1);
+        ui.window().set_size(slint::LogicalSize::new(1186., 830.));
+        ui.set_player_open(true);
+        let editor = ui.global::<Editor>();
+        editor.set_duration(3.);
+        editor.set_view_end(3.);
+        editor.set_end(3.);
+        editor.set_cursor(1.);
+        editor.set_active(true);
+        editor.set_ready(true);
+        editor.set_reduced_motion(false);
+        ui.global::<Store>().set_playback_rate(1.);
+        ui.show()?;
+        let marker = |ms| -> anyhow::Result<usize> {
+            now.set(ms);
+            slint::platform::update_timers_and_animations();
+            let image = ui.window().take_snapshot()?;
+            let row = &image.as_bytes()[750 * 1186 * 4..][..1186 * 4];
+            Ok(row
+                .chunks_exact(4)
+                .enumerate()
+                .find(|(x, p)| (250..500).contains(x) && p[1] > 180 && p[0] < 100)
+                .expect("playhead")
+                .0)
+        };
+        let paused = marker(0)?;
+        ui.set_playing(true);
+        marker(1)?;
+        let mid = marker(14)?;
+        let held = marker(28)?;
+        assert!(paused < mid && mid < held);
+        assert_eq!(held, marker(100)?);
+        assert_eq!(editor.get_cursor(), 1.);
+        editor.set_cursor(1.05);
+        marker(101)?;
+        let resumed = marker(114)?;
+        assert!(resumed > held);
+        editor.set_cursor(1.);
+        editor.set_reduced_motion(true);
+        assert_eq!(marker(120)?, paused);
+        ui.set_playing(false);
+        editor.set_reduced_motion(false);
+        assert_eq!(marker(130)?, paused);
+        Ok(())
     }
 
     #[test]

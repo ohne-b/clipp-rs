@@ -46,9 +46,25 @@ export component EditTimeline inherits Rectangle {
     private property <length> film-y: 42px;
     private property <length> start-x: root.at(Editor.start);
     private property <length> end-x: root.at(Editor.end);
+    // Only the marker moves between native samples. Keep edits on the exact media clock.
+    private property <float> cursor: Editor.cursor;
+    private property <bool> advancing: Editor.ready && Store.playing && !Editor.reduced-motion
+        && !mouse.pressed && root.cursor >= max(Editor.start, Editor.view-start)
+        && root.cursor < min(Editor.end, Editor.view-end);
+    private property <duration> sampled;
+    changed cursor => { root.sampled = animation-tick(); }
+    changed advancing => { root.sampled = animation-tick(); }
+    // Stop reading the animation clock if the decoder has not advanced for one sample.
+    private property <duration> elapsed: !root.advancing ? 0ms : root.sampled < 0ms
+        ? 25ms : clamp(animation-tick() - root.sampled, 0ms, 25ms);
+    changed elapsed => { if root.elapsed == 25ms { root.sampled = -1ms; } }
+    private property <float> displayed: root.advancing
+        ? min(Editor.end, Editor.view-end,
+            root.cursor + (root.elapsed / 1s) * Store.playback-rate)
+        : root.cursor;
     // Keep pointer tracking independent of frame rounding and decoder latency.
     private property <length> head-x: mouse.pressed && root.drag == 0
-        ? clamp(mouse.mouse-x, root.left, root.left + root.extent) : root.at(Editor.cursor);
+        ? clamp(mouse.mouse-x, root.left, root.left + root.extent) : root.at(root.displayed);
     private property <int> divisions: Editor.divisions(root.span, clamp(floor(root.extent / 86px), 4, 12));
     private property <int> drag;
     private property <length> offset;
