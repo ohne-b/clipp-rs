@@ -556,7 +556,7 @@ mod tests {
             Ok(row
                 .chunks_exact(4)
                 .enumerate()
-                .find(|(x, p)| (350..460).contains(x) && p[1] > 180 && p[0] < 100)
+                .find(|(x, p)| (250..500).contains(x) && p[1] > 180 && p[0] < 100)
                 .expect("playhead")
                 .0)
         };
@@ -568,8 +568,13 @@ mod tests {
         assert!(paused < mid && mid < held);
         assert_eq!(held, marker(100)?);
         assert_eq!(editor.get_cursor(), 1.);
+        editor.set_cursor(1.05);
+        marker(101)?;
+        let resumed = marker(114)?;
+        assert!(resumed > held);
+        editor.set_cursor(1.);
         editor.set_reduced_motion(true);
-        assert_eq!(marker(110)?, paused);
+        assert_eq!(marker(120)?, paused);
         ui.set_playing(false);
         editor.set_reduced_motion(false);
         assert_eq!(marker(130)?, paused);
