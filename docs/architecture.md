@@ -171,8 +171,9 @@ The Rust application owns navigation, playback state and command dispatch. Windo
 code in `src/platform` owns the native frame, file dialogs, pipe client and player.
 
 Win32 uses the Slint layout bounds to distinguish draggable caption space from
-recorder controls at the current display scale. Thumbnails load for the current
-library page. After a short hover, one Media Foundation player loops the local clip
+recorder controls at the current display scale. The library loads visible rows
+and one extra row on each side. Opening the player or settings releases the grid
+images. After a short hover, one Media Foundation player loops the local clip
 with audio muted. The dashboard samples it at 12 FPS into a reusable bitmap bounded
 to the thumbnail's 640 × 480 size limit. Both images use the same centered crop.
 Cards with an audio track can unmute that player or open fullscreen at the preview position.

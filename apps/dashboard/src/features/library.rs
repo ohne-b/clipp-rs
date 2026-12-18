@@ -5,8 +5,8 @@ use crate::{
 };
 use clipp_protocol::Clip;
 use heck::ToKebabCase;
-pub(crate) use images::Loader;
 use images::Target;
+pub(crate) use images::{Loader, Thumbnails};
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 use windows::Win32::Foundation::SYSTEMTIME;
 
@@ -14,7 +14,7 @@ fn date(local: &SYSTEMTIME) -> String {
     format!("{:04}-{:02}-{:02}", local.wYear, local.wMonth, local.wDay)
 }
 
-pub(crate) fn render_page(ui: &Dashboard, page: &Page, view: i32, loader: &mut Loader) {
+pub(crate) fn render_page(ui: &Dashboard, page: &Page, view: i32, loader: &mut Thumbnails) {
     let mut jobs = Vec::new();
     let mut groups = Vec::new();
     let day_of = |clip: &Clip| {
@@ -68,7 +68,7 @@ pub(crate) fn render_page(ui: &Dashboard, page: &Page, view: i32, loader: &mut L
         }
     }
     ui.set_clip_groups(ModelRc::new(VecModel::from(groups)));
-    loader.load(ui, jobs);
+    loader.page(ui, jobs);
     ui.set_previous_page(page.number != 0);
     ui.set_next_page(page.has_next);
     ui.set_page_label(format!("Page {}", page.number + 1).into());

@@ -143,6 +143,8 @@ export global Store {
     callback toggle-game-filter(string);
     in-out property <bool> library-collapsed;
     pure callback grid-offset([ClipGroup], float, float, int, float, int, float) -> float;
+    callback grid-viewport(float, float, int, float);
+    callback library-visibility-changed();
     in property <[ClipGroup]> clip-groups;
     in property <bool> library-ready;
     in property <bool> library-filtered;

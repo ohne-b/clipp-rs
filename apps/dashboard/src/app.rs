@@ -30,7 +30,7 @@ use std::sync::mpsc::{Receiver, SyncSender, TrySendError};
 const LIBRARY: i32 = 0;
 pub(crate) const SESSIONS: i32 = 1;
 pub(crate) const TRASH: i32 = 2;
-const SETTINGS: i32 = 3;
+pub(crate) const SETTINGS: i32 = 3;
 pub(crate) const GAMES: i32 = 5;
 pub(crate) const FAVORITES: i32 = 6;
 pub(crate) const SCREENSHOTS: i32 = 4;
@@ -49,7 +49,7 @@ struct App {
     last_event: String,
     browse: Browse,
     page: Page,
-    thumbnails: crate::features::library::Loader,
+    thumbnails: crate::features::library::Thumbnails,
     details: crate::features::library::Loader,
     pending_favorites: std::collections::HashMap<String, (usize, bool)>,
     sources: Sources,
