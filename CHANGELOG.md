@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- perf: Use less memory when browsing clips, playing videos and exporting high-quality edits. ([#67](https://github.com/ohne-b/clipp-rs/pull/67))
+- fix: Keep the editor playhead moving smoothly while the filmstrip loads. ([#68](https://github.com/ohne-b/clipp-rs/pull/68))
+
 ## [v0.1.0-alpha.7](https://github.com/ohne-b/clipp-rs/releases/tag/v0.1.0-alpha.7) 2026-12-18
 
 - feat: Turn on hardware acceleration in **Settings > General** to draw the dashboard with the GPU. Software rendering remains the default. ([#64](https://github.com/ohne-b/clipp-rs/pull/64))
