@@ -233,6 +233,8 @@ mod tests {
         let ui = crate::test_dashboard()?;
         let (tx, jobs) = mpsc::sync_channel(32);
         let _app = app::bind_dashboard(&ui, None, tx, mpsc::channel().1);
+        ui.set_library_ready(true);
+        ui.set_capture_source("Display 1".into());
         ui.window().set_size(slint::LogicalSize::new(1186., 800.));
         ui.show()?;
         let position = LogicalPosition::new(28., 637.); // One row above Settings.

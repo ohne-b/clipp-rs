@@ -32,7 +32,7 @@ In **Settings**, choose a display or window. Turn on **Replay** in the title bar
 
 Open **Settings > Updates**. **Check for updates on launch** checks GitHub when the installed dashboard opens. Turn it off to check manually. Stable releases are the default. **Include prereleases** also offers newer alpha, beta and release candidates.
 
-When an update is available, a down arrow appears above the Settings gear. Hover over it to see the version or click it to open **Updates**. Clicking the arrow leaves the download up to you.
+When an update is available, a [down arrow](images/update-shortcut.png) appears above the Settings gear. Hover over it to see the version or click it to open **Updates** without starting a download.
 
 If you use Alpha 1 or Alpha 2, download and run the [latest setup EXE](https://github.com/ohne-b/clipp-rs/releases) once. Those versions require a separate signature file that newer releases no longer publish.
 
