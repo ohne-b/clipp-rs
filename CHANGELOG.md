@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [v0.1.0-alpha.8](https://github.com/ohne-b/clipp-rs/releases/tag/v0.1.0-alpha.8) 2026-12-18
+
 - perf: Use less memory when browsing clips, playing videos and exporting high-quality edits. ([#67](https://github.com/ohne-b/clipp-rs/pull/67))
 - fix: Keep the editor playhead moving smoothly while the filmstrip loads. ([#68](https://github.com/ohne-b/clipp-rs/pull/68))
 
