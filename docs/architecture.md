@@ -164,7 +164,7 @@ The theme picker and controls read the same palettes. The native frame uses
 the active border color, and Windows contrast colors override the palette
 until contrast mode ends. Dashboard preferences leave capture and hotkeys running.
 The IPC worker gives the first recorder status up to two seconds to select
-FemtoVG (OpenGL) before window creation. Software rendering is the default.
+Skia (Direct3D 12 via WGPU) before window creation. Software rendering is the default.
 If accelerated startup fails before the native window is ready, the dashboard
 relaunches once with `--software-rendering`, preserving any requested clip.
 The Rust application owns navigation, playback state and command dispatch. Windows-specific

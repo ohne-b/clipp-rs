@@ -130,7 +130,7 @@ fn launch_dashboard(
     if !accelerated {
         return launch();
     }
-    // Slint may panic when no OpenGL configuration matches. Its backend is process-global.
+    // Slint's backend is process-global, so retry startup in a fresh process.
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(launch)) {
         Ok(Ok(())) => return Ok(()),
         Ok(Err(error)) if ready.get() => return Err(error),
@@ -147,10 +147,13 @@ fn run_window(
     accelerated: bool,
     ready: Rc<std::cell::Cell<bool>>,
 ) -> Result<()> {
-    slint::BackendSelector::new()
-        .backend_name("winit".into())
-        .renderer_name(if accelerated { "femtovg" } else { "software" }.into())
-        .select()?;
+    let selector = slint::BackendSelector::new().backend_name("winit".into());
+    if accelerated {
+        selector.renderer_name("skia".into()).require_d3d()
+    } else {
+        selector.renderer_name("software".into())
+    }
+    .select()?;
     let ui = Dashboard::new()?;
     ui.global::<crate::Store>()
         .set_software_fallback(!accelerated && client.acceleration != Some(false));
@@ -313,7 +316,7 @@ fn only_accelerated_startup_failures_retry_in_software() {
     let retry = || Ok(());
     assert!(launch_dashboard(false, &ready, fail, retry).is_err());
     assert!(launch_dashboard(true, &ready, fail, retry).is_ok());
-    assert!(launch_dashboard(true, &ready, || panic!("no GL config"), retry).is_ok());
+    assert!(launch_dashboard(true, &ready, || panic!("no Direct3D adapter"), retry).is_ok());
     assert!(launch_dashboard(true, &ready, || Ok(()), fail).is_ok());
     ready.set(true);
     assert!(launch_dashboard(true, &ready, fail, retry).is_err());
