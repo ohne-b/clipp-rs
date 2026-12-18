@@ -13,9 +13,23 @@ impl App {
     fn sync_pending_settings(&self, ui: &Dashboard) {
         let selected = self.submitted_settings.as_ref().or(self.settings.as_ref());
         ui.set_buffer_active(ui.get_connected() && selected.is_some_and(|s| s.replay_enabled));
+        let acceleration = selected.and_then(|s| s.dashboard_hardware_acceleration);
+        let store = ui.global::<crate::Store>();
+        store.set_has_hardware_acceleration(acceleration.is_some());
+        store.set_hardware_acceleration(acceleration.unwrap_or(false));
         let theme = selected.and_then(|s| s.theme);
-        ui.global::<crate::Store>().set_has_theme(theme.is_some());
+        store.set_has_theme(theme.is_some());
         crate::platform::frame::set_theme(ui, theme.unwrap_or_default());
+    }
+
+    pub(super) fn toggle_hardware_acceleration(&mut self, ui: &Dashboard) {
+        if let Some(base) = self.submitted_settings.as_ref().or(self.settings.as_ref())
+            && let Some(enabled) = base.dashboard_hardware_acceleration
+        {
+            let mut next = base.clone();
+            next.dashboard_hardware_acceleration = Some(!enabled);
+            self.submit_settings(ui, next);
+        }
     }
 
     pub(super) fn select_theme(&mut self, ui: &Dashboard, index: i32) {
@@ -360,6 +374,78 @@ mod tests {
         assert_eq!(storage_fraction(Some(2), Some(6)), Some(0.25));
         assert_eq!(storage_fraction(Some(u64::MAX), Some(u64::MAX)), Some(0.5));
         assert_eq!(storage_fraction(Some(10), Some(0)), Some(1.0));
+    }
+
+    #[test]
+    fn dashboard_acceleration_is_optional_and_rolls_back_on_save_failure() -> anyhow::Result<()> {
+        use super::{Job, settings};
+        use crate::{SettingsSection, Store, app};
+        use clipp_protocol::{AppTheme, Settings};
+        use slint::ComponentHandle;
+        use std::sync::mpsc;
+
+        let ui = crate::test_dashboard()?;
+        let (tx, jobs) = mpsc::sync_channel(4);
+        let app = app::bind_dashboard(&ui, None, tx, mpsc::channel().1);
+        let store = ui.global::<Store>();
+        ui.window().set_size(slint::LogicalSize::new(1170., 900.));
+        ui.set_connected(true);
+        store.set_page(app::SETTINGS);
+        store.set_settings_section(SettingsSection::Alerts);
+        store.set_has_presets(true);
+        let mut base = Settings {
+            theme: Some(AppTheme::Default),
+            preferences: Some(Default::default()),
+            start_clips_muted: Some(false),
+            recording_options: Some(Default::default()),
+            discord_presence: Some(true),
+            discord_game: Some(true),
+            ..Default::default()
+        };
+        app.borrow_mut().settings = Some(base.clone());
+        app.borrow().sync_pending_settings(&ui);
+        assert!(!store.get_has_hardware_acceleration());
+        store.invoke_toggle_hardware_acceleration();
+        assert!(jobs.try_recv().is_err());
+
+        base.dashboard_hardware_acceleration = Some(false);
+        app.borrow_mut().settings = Some(base.clone());
+        app.borrow().sync_pending_settings(&ui);
+        settings::populate(&ui, &base, &mut app.borrow_mut().sources);
+        assert!(store.get_has_hardware_acceleration());
+        assert!(!store.get_hardware_acceleration());
+        ui.show()?;
+        let image = ui.window().take_snapshot()?;
+        if let Some(path) = std::env::var_os("CLIPP_TEST_GENERAL_PNG") {
+            image::save_buffer(
+                path,
+                image.as_bytes(),
+                image.width(),
+                image.height(),
+                image::ColorType::Rgba8,
+            )?;
+        }
+        use slint::platform::{PointerEventButton, WindowEvent};
+        let position = slint::LogicalPosition::new(976., 346.);
+        let button = PointerEventButton::Left;
+        ui.window()
+            .dispatch_event(WindowEvent::PointerPressed { position, button });
+        ui.window()
+            .dispatch_event(WindowEvent::PointerReleased { position, button });
+        assert!(store.get_hardware_acceleration());
+        let Job::Settings(edit) = jobs.try_recv()? else {
+            anyhow::bail!("Expected dashboard edit")
+        };
+        assert_eq!(edit.0, base);
+        let mut current = base.clone();
+        current.replay_enabled = !base.replay_enabled;
+        settings::apply_edit(&mut current, &edit.0, edit.1);
+        assert_ne!(current.replay_enabled, base.replay_enabled);
+        assert_eq!(current.dashboard_hardware_acceleration, Some(true));
+        app.borrow_mut()
+            .settings_result(&ui, Err("Write failed".into()));
+        assert!(!store.get_hardware_acceleration());
+        Ok(())
     }
 
     #[test]

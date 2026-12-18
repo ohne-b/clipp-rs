@@ -86,6 +86,8 @@ pub struct Status {
     pub playback_volume: Option<u8>,
     #[serde(default)]
     pub theme: Option<crate::AppTheme>,
+    #[serde(default)]
+    pub dashboard_hardware_acceleration: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

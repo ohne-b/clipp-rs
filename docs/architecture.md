@@ -57,8 +57,9 @@ to the queue. Its result appears in recorder status.
 The engine advertises cursor, mixer and sound preferences in the optional
 top-level `recording_options` field of Status. The separate `encoding` block
 contains the video format, performance preference, AAC rate and microphone
-filter. The optional `theme` field identifies the dashboard palette. Configure
-accepts all three inside `settings`. Omitted fields keep their saved values.
+filter. The optional `theme` and `dashboard_hardware_acceleration` fields identify
+dashboard preferences. Configure accepts these fields inside `settings`.
+Omitted fields keep their saved values.
 This keeps the strict `status.settings` schema readable by older dashboards.
 
 ## Capture and replay
@@ -161,7 +162,11 @@ The [Slint root](../apps/dashboard/ui/app.slint) composes the title bar, navigat
 and feature views. Shared controls and tokens live in `ui/shared`.
 The theme picker and controls read the same palettes. The native frame uses
 the active border color, and Windows contrast colors override the palette
-until contrast mode ends. A theme-only save leaves capture and hotkeys running.
+until contrast mode ends. Dashboard preferences leave capture and hotkeys running.
+The IPC worker gives the first recorder status up to two seconds to select
+FemtoVG (OpenGL) before window creation. Software rendering is the default.
+If accelerated startup fails before the native window is ready, the dashboard
+relaunches once with `--software-rendering`, preserving any requested clip.
 The Rust application owns navigation, playback state and command dispatch. Windows-specific
 code in `src/platform` owns the native frame, file dialogs, pipe client and player.
 

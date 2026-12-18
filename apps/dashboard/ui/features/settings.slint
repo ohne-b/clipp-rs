@@ -207,6 +207,23 @@ export component Settings inherits Rectangle {
             if root.storage: StorageSettings {}
             if root.alerts && Store.has-theme: GroupLabel { text: "THEME"; }
             if root.alerts && Store.has-theme: ThemePicker {}
+            if root.alerts && Store.has-hardware-acceleration: GroupLabel { text: "DASHBOARD"; }
+            if root.alerts && Store.has-hardware-acceleration: SettingsGroup {
+                SettingRow {
+                    label: "Hardware acceleration"; last: true; control-width: 40px;
+                    SettingSwitch {
+                        label: "Hardware acceleration"; checked: Store.hardware-acceleration;
+                        enabled: Store.connected;
+                        clicked => { Store.toggle-hardware-acceleration(); }
+                    }
+                }
+            }
+            if root.alerts && Store.has-hardware-acceleration: Text {
+                text: Store.software-fallback && Store.hardware-acceleration
+                    ? "Hardware acceleration unavailable. Using software rendering for this session."
+                    : "Use the GPU to draw the dashboard. Close and reopen the dashboard to apply changes.";
+                color: Theme.muted; font-size: 12px; wrap: word-wrap;
+            }
             if root.alerts && Store.has-start-clips-muted: GroupLabel { text: "PLAYBACK"; }
             if root.alerts && Store.has-start-clips-muted: SettingsGroup {
                 SettingRow {

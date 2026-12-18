@@ -13,7 +13,7 @@ fn hover_two_cards_and_leave() -> anyhow::Result<()> {
     anyhow::ensure!(clipp_protocol::scope()?.starts_with("verify-"));
     let _com = ComApartment::init()?;
     let ui = Dashboard::new()?;
-    let app = super::super::attach(&ui, None)?;
+    let app = super::super::attach(&ui, None, crate::platform::client::start()?)?;
     let mut native_frame = None;
     let weak = ui.as_weak();
     let timer = Timer::default();

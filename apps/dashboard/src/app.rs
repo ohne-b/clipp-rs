@@ -78,7 +78,8 @@ struct App {
 }
 
 pub(crate) fn run() -> Result<()> {
-    let mut args = std::env::args().skip(1);
+    let mut args = std::env::args().skip(1).peekable();
+    let software = args.next_if(|arg| arg == "--software-rendering").is_some();
     let clip = match args.next().as_deref() {
         None => None,
         Some("--play") => {
@@ -95,16 +96,66 @@ pub(crate) fn run() -> Result<()> {
         return Ok(());
     }
     let marker = frame::instance_marker()?;
-    let Some(_instance) = frame::acquire_instance(&marker, clip.as_deref())? else {
+    let Some(instance) = frame::acquire_instance(&marker, clip.as_deref())? else {
         return Ok(());
     };
     if clipp_protocol::installation_in_progress() {
         return Ok(());
     }
     let _com = ComApartment::init()?;
+    let client = client::start()?;
+    let accelerated = !software && client.acceleration == Some(true);
+    let ready = Rc::new(std::cell::Cell::new(false));
+    launch_dashboard(
+        accelerated,
+        &ready,
+        || run_window(marker, clip, client, accelerated, ready.clone()),
+        || {
+            drop(instance);
+            std::process::Command::new(std::env::current_exe()?)
+                .arg("--software-rendering")
+                .args(std::env::args_os().skip(1))
+                .spawn()?;
+            Ok(())
+        },
+    )
+}
+
+fn launch_dashboard(
+    accelerated: bool,
+    ready: &std::cell::Cell<bool>,
+    launch: impl FnOnce() -> Result<()>,
+    retry_software: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    if !accelerated {
+        return launch();
+    }
+    // Slint may panic when no OpenGL configuration matches. Its backend is process-global.
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(launch)) {
+        Ok(Ok(())) => return Ok(()),
+        Ok(Err(error)) if ready.get() => return Err(error),
+        Err(panic) if ready.get() => std::panic::resume_unwind(panic),
+        _ => {}
+    }
+    retry_software()
+}
+
+fn run_window(
+    marker: Vec<u16>,
+    clip: Option<String>,
+    client: client::Client,
+    accelerated: bool,
+    ready: Rc<std::cell::Cell<bool>>,
+) -> Result<()> {
+    slint::BackendSelector::new()
+        .backend_name("winit".into())
+        .renderer_name(if accelerated { "femtovg" } else { "software" }.into())
+        .select()?;
     let ui = Dashboard::new()?;
+    ui.global::<crate::Store>()
+        .set_software_fallback(!accelerated && client.acceleration != Some(false));
     crate::diagnostics::attach(&ui);
-    let app = attach(&ui, clip)?;
+    let app = attach(&ui, clip, client)?;
     let mut instance = None;
     let mut marker = Some(marker);
     let weak = ui.as_weak();
@@ -125,6 +176,7 @@ pub(crate) fn run() -> Result<()> {
             && let Some(marker) = marker.take()
             && let Some(ui) = weak.upgrade()
         {
+            ready.set(true);
             match frame::InstanceWindow::attach(&ui, marker) {
                 Ok(window) => instance = Some(window),
                 Err(error) => ui.set_message(error.to_string().into()),
@@ -150,10 +202,17 @@ pub(crate) fn run() -> Result<()> {
     Ok(())
 }
 
-fn attach(ui: &Dashboard, pending_clip: Option<String>) -> Result<Rc<RefCell<App>>> {
-    let (jobs, updates, client_thread) = client::start(ui.as_weak())?;
-    let app = bind_dashboard(ui, pending_clip, jobs, updates);
-    app.borrow_mut().client_thread = Some(client_thread);
+fn attach(
+    ui: &Dashboard,
+    clip: Option<String>,
+    client: client::Client,
+) -> Result<Rc<RefCell<App>>> {
+    client
+        .attach
+        .send(ui.as_weak())
+        .map_err(|_| anyhow::anyhow!("Recorder worker stopped"))?;
+    let app = bind_dashboard(ui, clip, client.jobs, client.updates);
+    app.borrow_mut().client_thread = Some(client.worker);
     app.borrow().connect(ui);
     Ok(app)
 }
@@ -245,4 +304,17 @@ impl App {
 
 fn message(ui: &Dashboard, text: impl Into<SharedString>) {
     ui.set_message(text.into());
+}
+
+#[test]
+fn only_accelerated_startup_failures_retry_in_software() {
+    let ready = std::cell::Cell::new(false);
+    let fail = || anyhow::bail!("renderer failed");
+    let retry = || Ok(());
+    assert!(launch_dashboard(false, &ready, fail, retry).is_err());
+    assert!(launch_dashboard(true, &ready, fail, retry).is_ok());
+    assert!(launch_dashboard(true, &ready, || panic!("no GL config"), retry).is_ok());
+    assert!(launch_dashboard(true, &ready, || Ok(()), fail).is_ok());
+    ready.set(true);
+    assert!(launch_dashboard(true, &ready, fail, retry).is_err());
 }

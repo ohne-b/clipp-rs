@@ -137,6 +137,11 @@ playback controls and timeline share a pure black background.
 The dashboard changes immediately and remembers your choice. A Windows contrast
 theme takes priority while it is active. Recordings and exports keep their original colors.
 
+Under [Settings > General > Dashboard](images/dashboard-acceleration.png), turn on
+**Hardware acceleration** to draw the dashboard with the GPU. Close and reopen
+the dashboard to apply changes. Software rendering is the default and is used
+if acceleration cannot start. Recording and video encoding are unaffected.
+
 In [Settings > General](images/discord-presence.png), both Discord switches start on.
 **Show game name and icon** displays the game you’re clipping or recording.
 Turn it off to keep just the clipp-rs status and logo. Turn off **Discord Rich Presence**
