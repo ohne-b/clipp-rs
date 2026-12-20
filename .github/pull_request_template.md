@@ -1,15 +1,7 @@
-## Problem and resulting behavior
+## What changed?
 
-<!-- Describe the problem and what changes for the user. See docs/CONTRIBUTING.md. -->
+<!-- Briefly explain what changed and why. -->
 
-## Validation
+## How did you check it?
 
-- Canonical main commit incorporated:
-- Tested head commit:
-- Commands, results and CI links:
-- Regression coverage or documentation checks:
-- Checks not run and limitations:
-
-## Remaining risks or release requirements
-
-<!-- Keep incomplete work in draft. Note any outstanding validation or release steps. -->
+<!-- A quick description is enough. Mention anything you couldn't try. -->

@@ -1,22 +1,39 @@
-# Releasing clipp-rs for Windows
+# Releasing Clipp-RS for Windows
 
-The download for Windows x64 is one versioned setup EXE containing the dashboard, engine and media tools. The portable ZIP stays in `dist`. A GitHub release also carries two files for update verification.
-
-## Before the first release
-
-Configure the [repository and environment secrets](#signing-and-github-configuration) and verify the local signing identity before preparing a version. The first stable release can use **0.1.0**. Leave the changelog under **Unreleased** until preparation. The workflow previews the generated release notes in its run summary.
+[Signing setup](#signing-and-github-configuration) · [Publish](#publish-the-tested-installer) · [Test the tools](#test-the-release-tools)
 
 ## Prepare a version
 
-1. Write concise, user-visible bullets under **Unreleased** in the [changelog](../CHANGELOG.md). Use a conventional prefix such as `feat:` or `fix:` and end each PR-backed item with its linked number in parentheses. Changes made during the initial repository bootstrap have no PR number. Leave the comparison and issue-report links to the release generator.
-2. Before preparing a stable release, collect the user-visible changes since the previous stable release under **Unreleased**, including changes already announced in an alpha, beta or RC. Preserve the relevant PR links and remove duplicate bullets. From canonical `main`, run **Actions → Prepare release → Run workflow** and enter a bare version. The workflow moves those bullets under a dated, linked version heading, synchronizes Cargo, its lockfile and the Windows version resources, and opens a draft pull request.
-3. Review the draft and mark it ready to start PR checks. For full installer checks before merging, dispatch **Validation** on the release branch. An authorized merge uses the conventional title `chore(release): prepare VERSION (#NUMBER)`. **Validation** must pass on the resulting `main` commit before publication. It builds with `scripts/package-windows.ps1`, tests the workspace, verifies the portable payload, runs the setup's silent verification and isolated installation transactions, and uploads the tested installer with its build record. Use the manual Validation dispatch if automatic validation skipped a documentation-only revision.
+1. Write user-visible changes under **Unreleased** in the [changelog](../CHANGELOG.md).
+   Use a prefix like `feat:` or `fix:` and end each PR-backed item with its
+   linked number in parentheses. The workflow adds comparison and issue links.
+2. For a stable release, include changes since the last stable version, even
+   those already in prerelease notes. Remove duplicates and keep PR links.
+3. On `main`, run [Prepare release](../.github/workflows/prepare-release.yml)
+   with a bare version. Review the dated changelog, Cargo files and Windows
+   resources in the draft PR. Mark it ready for PR checks.
+4. For installer checks before merge, run [Validation](../.github/workflows/validation.yml)
+   on the release branch. Merge when authorized with
+   `chore(release): prepare VERSION (#NUMBER)`.
+5. Require successful Validation on the resulting `main` commit. Start a manual
+   run if automatic validation skipped it. This tests the workspace, portable
+   files, setup and isolated installs, then uploads the installer and build record.
 
-Valid versions are `MAJOR.MINOR.PATCH` with an optional `-alpha.N`, `-beta.N` or `-rc.N`. Each of the three components fits in 16 bits and `N` ranges from 0 to 19999. The fourth Windows version component is `N` for alpha, `20000 + N` for beta, `40000 + N` for RC and `65535` for stable. The initial release can use the existing workspace version when the changelog has no published entries. Subsequent versions must increase. Stable notes compare with the previous stable release. Prerelease notes compare with the previous release of either kind.
+Use an increasing `MAJOR.MINOR.PATCH` with 16-bit components. For prereleases,
+append one of the suffixes below with `N` from 0 to 19999.
+
+| Suffix | Fourth Windows component | Compare with |
+| --- | --- | --- |
+| `-alpha.N` | `N` | Previous release |
+| `-beta.N` | `20000 + N` | Previous release |
+| `-rc.N` | `40000 + N` | Previous release |
+| Stable (no suffix) | `65535` | Previous stable release |
 
 ## Publish the tested installer
 
-After Validation succeeds, open a clean checkout of that exact `main` commit on the Windows account that holds the clipp-rs signing identity. Authenticate the GitHub CLI with read access to repository contents and Actions artifacts. In PowerShell, create a public signing proof:
+Use a clean checkout of the validated `main` commit on the Windows account
+with the signing identity. The GitHub CLI needs read access to repository
+contents and Actions artifacts. Choose a fresh proof filename.
 
 ```powershell
 $version = node scripts/release.mjs version
@@ -25,11 +42,21 @@ $proof = ".\target\publish-$version.json"
 Get-Content -Raw -LiteralPath $proof
 ```
 
-The command downloads the selected Validation archive by its immutable artifact ID. It checks GitHub's archive digest and size, verifies the installer against its tested hash and the checkout's public key, then rechecks canonical `main` and the validation attempt before unlocking the local signing identity. Use a fresh output filename each time.
+The script downloads the immutable Validation artifact, checks archive size
+and digest, installer hash and public key, then rechecks `main` and the run
+attempt before signing. The public proof binds the signed manifest to the
+repository, commit, run, attempt, artifact ID, archive digest and setup hash.
 
-Open **Actions → Publish release → Run workflow**, choose **main**, enter the version and paste the complete one-line JSON into **proof**. This dispatch authorizes publication once the `prod` environment permits the job. The proof contains the manifest with its embedded installer signature. A publication-only Minisign signature binds the manifest to the repository, commit, run, attempt, immutable artifact ID, archive digest and tested setup SHA-256.
+> [!IMPORTANT]
+> Running [Publish release](../.github/workflows/publish-release.yml) authorizes
+> publication once `prod` permits it. Select `main`, enter the version and
+> paste the full one-line JSON into **proof**. If `main` advances or Validation
+> runs again, use the latest successful run on current `main` and sign again.
 
-The job downloads its own copy of the validated artifact and verifies the proof, manifest and installer before creating a draft. It downloads the draft again and checks the exact asset names and digests, notes, draft identity, latest validation attempt, current `main` and the reserved tag's commit before publication. A stable release becomes GitHub **Latest**. A prerelease gets the prerelease flag and leaves the stable download selected. If `main` advances or Validation is rerun, generate a fresh proof.
+The workflow independently verifies the artifact and proof. It downloads the
+draft again and checks names, hashes, notes, draft identity, validation attempt,
+current `main` and reserved tag target. Only stable releases advance Latest.
+The portable ZIP stays in `dist`.
 
 | Public asset | Purpose |
 | --- | --- |
@@ -62,7 +89,11 @@ $tool = & .\scripts\get-minisign.ps1 -Offline
 .\scripts\local-signing-key.ps1 -Action Verify -Minisign $tool
 ```
 
-To sign a locally built release from a **clean Git checkout**, use new staging and output directories. Run the normal Windows validation against the build first. The signing command checks the current Git commit, resource version, compiled key, build-time record and local setup hash against the staged artifact before it uses the encrypted key.
+<details>
+<summary>Sign and verify a local build</summary>
+
+Start with a clean checkout and fresh directories. Signing checks the commit,
+resource version, compiled key, build record and setup hash against staging.
 
 ```powershell
 .\scripts\package-windows.ps1 -Offline
@@ -76,6 +107,8 @@ $expected = (Get-Content target/local-validated/build.json -Raw | ConvertFrom-Js
 ```
 
 The standalone local signing command produces the three files in `target/local-release`. To authorize publication of a hosted build, use the `-ProofFile` command above.
+
+</details>
 
 ## Test the release tools
 

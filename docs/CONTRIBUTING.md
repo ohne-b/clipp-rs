@@ -1,7 +1,22 @@
 # Contributing
 
-Keep recording work in the engine and interface work in the dashboard. For a
-change that crosses both, start with the [architecture](architecture.md).
+## Pull requests and merges
+
+1. Start a branch from `main` in your fork or checkout. A descriptive name is enough.
+2. Keep the change focused. [Check the parts you changed](#validation).
+3. Open a PR against [`main`](https://github.com/ohne-b/clipp-rs) with a short
+   title. Explain what changed, why and how you checked it. If you couldn't
+   test something, say so.
+
+Plain English titles and commits are fine. Conventional Commits are welcome.
+A screenshot or a short sample can help explain a visual or recording issue.
+Use synthetic media and remove private paths and window titles before sharing.
+
+Drafts are optional. Mark your PR ready when you want feedback and checks.
+Update your branch if you hit a conflict or a change on `main` affects your work.
+Maintainers handle review and merging.
+
+See [Architecture](architecture.md) for the split between the recorder and dashboard.
 
 ## Development
 
@@ -18,15 +33,17 @@ $env:CLIPP_SCOPE = "source"
 Remove-Item Env:CLIPP_SCOPE
 ```
 
-This scope stores its library in %LOCALAPPDATA%/clipp-rs-tests/source. The
+This scope stores its library in `%LOCALAPPDATA%\clipp-rs-tests\source`. The
 dashboard starts its sibling recorder. Choose **Quit** from its tray
 menu when you finish.
 
-Build and launch the packaged release with PowerShell.
+For a packaged test build, use a separate scope here too.
 
 ```powershell
 .\scripts\package-windows.ps1
+$env:CLIPP_SCOPE = "package-test"
 .\dist\clipp-rs\clipp-dashboard.exe
+Remove-Item Env:CLIPP_SCOPE
 ```
 
 Setup uses Node.js, NSIS 3.13 and WiX 3.14.1. The first build fetches Cargo
@@ -38,6 +55,14 @@ Use the release build for playback, recording and performance tests.
 
 ## Validation
 
+For documentation, check the text and links. For code, run relevant tests.
+Keep personal recordings, settings and unfinished saves out of tests.
+Use synthetic media and disposable scopes. Clean up generated clips, temporary
+scopes and one-off caches afterward.
+
+<details>
+<summary>Local checks</summary>
+
 ```powershell
 cargo fmt --all -- --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
@@ -45,44 +70,23 @@ cargo test --locked --workspace
 ./scripts/test-deployment.ps1 -ArtifactDirectory dist
 ```
 
-Mark a PR ready when you want CI to run. Ready PRs check formatting and run
-Rust tests for the dashboard or the workspace, depending on the changed files.
-Draft pushes skip the Windows job. Validation on `main` and manual runs also
-check workspace lints, build the release package and exercise the installer.
-To test packaging before a merge, dispatch Validation on the PR branch.
+Run the deployment check after packaging in a 64-bit PowerShell session.
+It checks the portable build and setup with a separate per-user installer identity.
 
-Run the PowerShell checks from a 64-bit shell after packaging. The deployment
-check verifies the portable package and setup, then exercises a unique per-user
-installer identity with the cached NSIS and WiX tools.
-Use synthetic media and disposable recorder scopes for interactive checks. Keep
-machine-local runners and raw captures outside Git. Remove generated clips,
-test scopes and one-off build caches when the run finishes.
+</details>
 
-## Pull requests and merges
+[Validation](../.github/workflows/validation.yml) skips draft PRs and most
+documentation changes. Changes to the changelog, license, packaged media guide
+or packaging files can trigger it. Ready PRs check formatting and run dashboard
+or workspace tests. Main and manual runs also lint, package and test installation.
+Dispatch Validation on the branch for full checks before merging.
 
-Fetch canonical `ohne-b/clipp-rs` and start a descriptive `feat/` or `fix/`
-branch from its current `main`. On a fork, use `upstream/main` for the base.
-Submit all changes through pull requests against `main`. Keep commits focused
-and use conventional subjects for each commit and the PR, for example
-`fix(player): restore the paused frame after resize`.
+## For maintainers
 
-Before final validation and an authorized merge, fetch canonical main again.
-If it advanced, merge it into the topic branch and rerun the affected checks.
-Preserve other contributors' changes and published history. For maintainer
-commits use the public GitHub identity and verified noreply address.
+Check the diff and relevant CI results. Preserve published history and use
+the verified public GitHub identity and noreply address for maintainer commits.
+Use a merge commit with a short subject and PR number, such as
+`fix(player): restore the paused frame after resize (#123)`.
 
-Open a draft while implementation is in progress. Fill in the
-[PR template](../.github/pull_request_template.md) with the incorporated main
-and tested head SHAs, commands, results, CI links, and outstanding limitations.
-For a UI change, show the full window. For a capture change, include a playable
-sample or the measurements that reproduce the issue.
-
-A release request includes merging the changes needed to prepare that release.
-Use a merge commit with the conventional PR
-title and number, for example `fix(player): restore the paused frame after resize (#123)`.
-Publish releases through the separate manual release workflow. Preserve
-existing settings, libraries and unfinished saves. Keep
-personal recordings, machine paths and credentials out of review attachments.
-The original Medal distribution is a read-only reference. [Reference notes](reference/README.md)
-
-For version bumps, signing and publication, see the [release guide](releases.md).
+A release request includes merging its preparation changes. Publication uses
+the separate manual [release workflow](releases.md).

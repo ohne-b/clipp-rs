@@ -1,5 +1,7 @@
 # Architecture
 
+[Commands](#local-commands) · [Capture](#capture-and-replay) · [Library](#library-and-settings) · [Dashboard](#dashboard) · [Updates](#installation-and-updates)
+
 ## Workspace
 
 | Component | Owns |
@@ -10,16 +12,14 @@
 
 ## Process lifetime
 
-Opening the dashboard connects to the engine, starting the sibling executable if
-needed. The engine takes a file lock before opening the library. A second dashboard
-launch forwards to the existing window using a session mutex and window marker.
+| Event | Behavior |
+| --- | --- |
+| Launch | The dashboard connects to its sibling engine, starting it if needed. The engine locks the library. A session mutex and window marker route later launches to the existing dashboard. |
+| Close dashboard | The player and window exit. The engine continues capture and handles hotkeys through its Win32 message loop. |
+| Idle | The controller blocks on events. During capture it checks the spool on events or after 100 ms. |
+| Quit from tray | Stop capture, finish pending recording exports, drain the library worker and close the dashboard. |
 
-Closing the dashboard destroys its player and exits the process. The engine’s
-Win32 message loop continues to receive hotkeys. **Quit** from the tray
-stops capture, finishes pending recording exports, drains the library worker
-and closes any open dashboard. With capture off and no exports pending, the
-controller blocks on its event receiver. During capture it checks the spool on
-incoming events or after 100 ms. [Runtime](../apps/engine/src/runtime.rs) · [Tray](../apps/engine/src/tray.rs)
+[Runtime](../apps/engine/src/runtime.rs) · [Tray](../apps/engine/src/tray.rs)
 
 ## Discord Rich Presence
 
@@ -41,18 +41,14 @@ when no match is available. Disposable recorder scopes skip Discord entirely.
 
 ## Local commands
 
-One request occupies one byte-mode pipe connection. A four-byte little-endian
-length precedes UTF-8 JSON with `version` and `body`. Version 1 limits frames to
-256 KiB and pages to 64 clips. Commands carry settings, clip IDs and local paths.
-Video, audio and thumbnails travel through local files and the media pipeline.
+Each local request uses a fresh byte-mode pipe connection. The engine
+acknowledges admission to the media queue and reports the result in Status.
 
-The pipe name includes the version, user SID and test scope. The first listener
-requires first-instance ownership. A protected ACL grants access to the user
-SID and the server rejects remote clients. The client checks the server token’s
-SID before sending a request. Eight connections, a 32-event engine queue and
-per-request deadlines bound pending work. A media job acknowledges admission
-to the queue. Its result appears in recorder status.
-[Wire format](../crates/protocol/src/pipe/frame.rs) · [Pipe security](../crates/protocol/src/pipe/security.rs) · [Engine dispatch](../apps/engine/src/ipc.rs)
+| Protocol v1 | Contract |
+| --- | --- |
+| [Frame](../crates/protocol/src/pipe/frame.rs) | Four-byte little-endian length and UTF-8 JSON with `version` and `body`. Maximum 256 KiB and 64 clips per page. Media stays in local files. |
+| [Identity](../crates/protocol/src/pipe/security.rs) | Pipe name includes version, user SID and test scope. Require first-instance ownership, a user-only ACL and local clients. The client verifies the server token SID. |
+| [Dispatch](../apps/engine/src/ipc.rs) | Eight connections, a 32-event engine queue and per-request deadlines. |
 
 The engine advertises cursor, mixer and sound preferences in the optional
 top-level `recording_options` field of Status. The separate `encoding` block
@@ -64,38 +60,24 @@ This keeps the strict `status.settings` schema readable by older dashboards.
 
 ## Capture and replay
 
-A worker invocation of `clipp-engine.exe` captures the selected display or window
-through Windows Graphics Capture, except for explicit Windows 10 display targets.
-Those use DXGI Desktop Duplication. Game and window targets never switch to
-desktop capture. The worker keeps up to five incoming D3D11 surfaces
-and selects by presentation time for each output frame. A still window repeats
-its last frame so the recording keeps time.
+1. **Select the source.** [Capture](../apps/engine/src/capture/mod.rs) runs
+   in a child engine process. Windows 10 display targets use DXGI Desktop
+   Duplication. All other targets use Windows Graphics Capture. A window or
+   game never falls back to the entire desktop.
+2. **Encode.** The [worker](../apps/engine/src/capture/encoding.rs) selects
+   the codec and input layout. The C adapter handles [encoder options](../apps/engine/src/capture/encoding.h)
+   and [HDR conversion](../apps/engine/src/capture/hdr.h). WASAPI supplies
+   device or process-tree loopback and microphone audio. Apply [mic filtering](../apps/engine/src/capture/audio/denoise.rs)
+   before mixing. See [media tools](media-tools.md) for clocks and limits.
+3. **Save.** Pin the requested range in the [spool](../apps/engine/src/capture/spool.rs)
+   before pruning. Sessions pin the same stream until stopped. The exporter
+   remuxes to MP4 without re-encoding. [Recovery](../apps/engine/src/capture/recovery.rs)
+   can finish requested saves through the last complete segment.
+4. **Stop.** The controller publishes a cutoff in an eight-byte mapping in
+   the run directory. The worker ends video at that deadline while the mixer
+   drains audio. Windows job objects tie child processes to engine lifetime.
 
-The capture worker loads FFmpeg through a small C adapter. On the tested
-RTX 3070, D3D11 converts SDR capture textures to BT.709 NV12 on the GPU and
-feeds them to NVENC. The [worker configuration](../apps/engine/src/capture/encoding.rs)
-selects a codec and input layout. [Encoder options](../apps/engine/src/capture/encoding.h)
-and [HDR conversion](../apps/engine/src/capture/hdr.h) stay inside the adapter.
-WASAPI supplies microphone, output-device or process-tree
-loopback audio. Selected executables have individual gains. The mixer aligns
-inputs to the recording clock, resamples to 48 kHz and fills gaps with silence.
-Optional [microphone filtering](../apps/engine/src/capture/audio/denoise.rs)
-runs before the mix and uses 10 ms of the existing delivery buffer.
-The default AAC track is the stereo mix. Separate-track mode also writes
-isolated system/application and microphone tracks. Windows job objects tie child media processes to the engine.
-On stop, the controller publishes a cutoff in an eight-byte mapping in the run
-directory. The worker finishes video at that deadline while the mixer delivers
-the remaining audio.
-[Capture](../apps/engine/src/capture/mod.rs) · [Media formats, backpressure and disk limits](media-tools.md)
-
-Replay keeps encoded segments on disk. Each segment starts at a keyframe and
-normally spans one second. A save pins its time range before the rolling buffer
-can discard it. HEVC and AV1 saves also pin the fMP4 initialization segment.
-A replay can start one keyframe interval before the requested time.
-Sessions pin the same stream until stopped. The exporter remuxes those segments
-to MP4 without re-encoding. An export intent and the completed segments survive
-a crash. On restart the engine can finish through the last complete segment.
-[Spool](../apps/engine/src/capture/spool.rs) · [Recovery](../apps/engine/src/capture/recovery.rs)
+### Game detection
 
 With Replay enabled and automatic game capture waiting, the engine scans
 for new windows every two seconds. [Epic recognition](../apps/engine/src/capture/games/epic.rs)
@@ -105,6 +87,8 @@ in `%LOCALAPPDATA%/com.epicgames.eglv2/installations.jsonl` to a game in
 use `.item` files under `%PROGRAMDATA%/Epic/EpicGamesLauncher/Data/Manifests`.
 Within the matching folder, the running executable must match the launch
 path or the game title. The latter handles games started by a launcher.
+
+### Window identity and screenshots
 
 The tray invalidates source-list entries when Windows destroys their windows.
 Before publishing the list or accepting a selection, the engine waits for earlier
@@ -116,8 +100,7 @@ also requires selecting the window again. Legacy clients may still configure
 a raw HWND and receive the bound numeric source ID in Status. Windows blocks
 property changes on higher-integrity windows, so those selections fail.
 
-A screenshot uses a one-shot Windows Graphics Capture job with the same
-selected source. For window screenshots the job verifies its binding again before
+A screenshot uses a one-shot job with the same selected source. For window screenshots the job verifies its binding again before
 publishing the native-resolution PNG for indexing and thumbnail generation.
 Startup discards unverified frames. The recorder waits for an accepted screenshot
 job when quitting or installing an update.
@@ -126,7 +109,8 @@ job when quitting or installing an update.
 
 The engine writes settings through a temporary file and replacement. It stores
 clips in SQLite with a write-ahead log. A bounded worker runs imports, thumbnail
-generation, original-file exports and deletion. A separate catalog connection serves searches, pages and favorite edits during media jobs.
+generation, original-file exports and deletion.
+A separate catalog connection serves searches, pages and favorite edits during media jobs.
 The star updates on click, and the recorder acknowledges the SQLite write before reporting success.
 
 Imports are staged and fingerprinted before publication. Compatible MP4s copy
@@ -142,8 +126,7 @@ scrubbing, the playhead follows the pointer directly. The player requests the
 latest preview frame when the previous seek finishes. Releasing the pointer
 seeks to the selected frame immediately.
 
-The dashboard sends
-the source ID, start and exclusive end in microseconds, audio choice, quality,
+The dashboard sends the source ID, start and exclusive end in microseconds, audio choice, quality,
 optional size limit and destination to the engine. A single render can be queued
 or running. Its token and progress travel in Status independently of recorder
 notices. Closing the dashboard releases the preview and leaves the job with the
@@ -167,6 +150,9 @@ The IPC worker gives the first recorder status up to two seconds to select
 FemtoVG (OpenGL) before window creation. Software rendering is the default.
 If accelerated startup fails before the native window is ready, the dashboard
 relaunches once with `--software-rendering`, preserving any requested clip.
+
+### Playback and previews
+
 The Rust application owns navigation, playback state and command dispatch. Windows-specific
 code in `src/platform` owns the native frame, file dialogs, pipe client and player.
 

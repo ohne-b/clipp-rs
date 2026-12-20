@@ -1,7 +1,7 @@
 # Data and privacy
 
 Recordings, screenshots, imported videos, thumbnails and settings stay on your PC.
-The installer and portable ZIP both use `%LOCALAPPDATA%\clipp-rs`.
+The installer and portable ZIP both default to `%LOCALAPPDATA%\clipp-rs`.
 
 | Path | Contents |
 | --- | --- |
@@ -16,57 +16,51 @@ The installer and portable ZIP both use `%LOCALAPPDATA%\clipp-rs`.
 | `update-settings.json` | Launch checks and prerelease preference |
 | `spool\` | Recent encoded footage and unfinished saves |
 
-**Copy file** places a file reference on the Windows clipboard. Apps with
-clipboard access can read the file. The editor removes temporary copies at
-least 24 hours old the next time the library recovers or you prepare another
-copy. Copying an original uses the library file directly. ClippRS does not
-upload either file.
-
 ## Back up and restore
 
-To keep a single video or screenshot, open it in the library and choose **Export**. For a full
-backup, quit from the tray and copy the entire data folder. Include the SQLite
-files, bookmarks and spool so an interrupted save can recover.
+For one video or screenshot, choose **Export** in the library.
 
-To restore a backup, quit the recorder, move the current data folder aside and
-copy the backup to the same location. Open the dashboard and check your clips
-before discarding the old folder. Replacing the portable executables leaves the
-data folder in place.
+1. **Back up** — Quit from the tray and copy the whole data folder. Include
+   SQLite files, bookmarks and the spool so unfinished saves can recover.
+   If you changed the storage location, check **Settings → Storage** and
+   include that folder too.
+2. **Restore** — Quit the recorder, move the current folder aside and copy
+   your backup into its original location.
+3. **Verify** — Open the dashboard and check your clips before removing the old copy.
+
+## Clipboard
+
+**Copy file** puts a file reference on the Windows clipboard. Other apps with
+clipboard access can read it. Originals point directly to the library file.
+The editor creates temporary MP4s for trimmed copies. Library recovery or a
+new copy removes temporary files at least 24 hours old. Neither action uploads footage.
 
 ## Discord Rich Presence
 
-Both Discord switches in **Settings > General** default to on. The recorder can
-show the name and icon of a recognized game on your Discord profile while
-Replay is buffering or a session is recording. The **Free Download** button
-opens the [official website](https://ohne-b.github.io/clipp-rs/).
+Both switches in [Settings → General](images/discord-presence.png) start on.
 
-During display capture, switching to another app or minimizing the game keeps
-its name, icon and elapsed time on Discord while the game process is running.
-Another recognized game on that display takes over when you switch to it.
-Stopping capture or changing the capture target clears the previous game.
+| To share… | Choose |
+| --- | --- |
+| Status, game name and icon | Leave both on. Game details appear during replay buffering or session recording. |
+| Only the Clipp-RS logo and status | Turn off **Show game name and icon**. |
+| Nothing | Turn off **Discord Rich Presence** or quit from the tray. Closing the dashboard keeps the recorder running. |
 
-Turn off **Show game name and icon** to share only the clipp-rs logo and whether
-you are using clipp-rs or recording. Turn off **Discord Rich Presence** to clear
-the activity and stop sharing entirely. Closing the dashboard leaves the recorder
-running. Quitting from the tray stops it.
+During display capture, minimizing a game or switching apps keeps its name,
+icon and timer visible while the game runs. Another recognized game on that
+display takes over. Stopping capture or changing targets clears the game.
 
-When both switches are on, Discord is connected and a game is detected during
-capture, the recorder can download Discord’s public game catalog. It caches the
-catalog on this PC and checks for a new copy after seven days of cache age.
-Matching happens locally. The recorder sends the Discord desktop app the
-matched catalog name and, when available, the public icon URL. It never uploads
-local artwork, executable paths, custom labels, window titles or footage.
+With both options enabled, a connected Discord client and a detected game,
+the recorder can fetch Discord's public game catalog. It checks for a refresh
+after seven days. Matching happens locally. Discord receives the matched name
+and public icon URL when available. Local artwork, paths, custom labels,
+window titles and footage stay private.
 
 ## Network and input
 
-Recording, playback, import and export work offline. The installed dashboard
-checks GitHub for new releases on launch unless you disable **Check for updates
-on launch** under **Settings > Updates**. Only selecting
-**Download** fetches an installer. Clips and library contents stay on your PC.
-
-[Join Discord](images/join-discord.png) opens the community invite in your default
-browser. The GitHub button below it opens the project page.
-
-The recorder registers the
-shortcuts you configure with Windows. A window recording targets the selected
-window. Display capture includes whatever appears on that display.
+- Recording, playback, import and export work offline. The installed dashboard
+  checks GitHub on launch unless disabled under [Updates](installation.md#updates).
+  Only **Download** fetches an installer.
+- **Free Download** in Discord opens the [project site](https://ohne-b.github.io/clipp-rs/).
+  [Join Discord](images/join-discord.png) and the GitHub button open your browser.
+- Windows registers your configured shortcuts. Window capture targets the
+  chosen window. Display capture includes everything visible on that screen.
