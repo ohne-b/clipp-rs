@@ -2,19 +2,25 @@
 
 ## Pull requests and merges
 
-1. Start a branch from `main` in your fork or checkout. A descriptive name is enough.
-2. Keep the change focused. [Check the parts you changed](#validation).
-3. Open a PR against [`main`](https://github.com/ohne-b/clipp-rs) with a short
-   title. Explain what changed, why and how you checked it. If you couldn't
-   test something, say so.
+1. Start from the latest [`main`](https://github.com/ohne-b/clipp-rs) (`upstream/main` on a fork).
+   We prefer descriptive `feat/` or `fix/` branches, such as `fix/paused-frame`.
+2. Keep commits focused and address one problem per PR. Discuss large features
+   or refactors before starting.
+3. [Check your work](#validation) and open a PR against `main`. Explain what
+   changed and why, link any related issue, and say what you tried and what
+   you saw. Mention anything you couldn't check.
 
-Plain English titles and commits are fine. Conventional Commits are welcome.
-A screenshot or a short sample can help explain a visual or recording issue.
-Use synthetic media and remove private paths and window titles before sharing.
+We prefer **Conventional Commits** for commit messages and PR titles.
+Use a short description with a type such as `feat`, `fix` or `docs`.
+The scope is optional. For example, `fix(player): restore the paused frame after resize`.
 
-Drafts are optional. Mark your PR ready when you want feedback and checks.
-Update your branch if you hit a conflict or a change on `main` affects your work.
-Maintainers handle review and merging.
+For UI changes, a full-window screenshot helps. For recording bugs, a short
+sample or measurements can show the problem. Use synthetic media and remove
+private paths and window titles before sharing.
+
+Use a draft for work in progress. Mark it ready to start applicable CI checks.
+If `main` changes affect your work or cause conflicts, update your branch
+and rerun the relevant checks. Maintainers handle review and merging.
 
 See [Architecture](architecture.md) for the split between the recorder and dashboard.
 
@@ -55,10 +61,11 @@ Use the release build for playback, recording and performance tests.
 
 ## Validation
 
-For documentation, check the text and links. For code, run relevant tests.
+For documentation, check the text and links. For code, run relevant tests
+and cover new behavior and bug fixes with regression tests.
 Keep personal recordings, settings and unfinished saves out of tests.
 Use synthetic media and disposable scopes. Clean up generated clips, temporary
-scopes and one-off caches afterward.
+scopes and one-off caches afterward. Keep local runners and raw captures out of Git.
 
 <details>
 <summary>Local checks</summary>
@@ -83,10 +90,12 @@ Dispatch Validation on the branch for full checks before merging.
 
 ## For maintainers
 
-Check the diff and relevant CI results. Preserve published history and use
-the verified public GitHub identity and noreply address for maintainer commits.
-Use a merge commit with a short subject and PR number, such as
-`fix(player): restore the paused frame after resize (#123)`.
+Review the diff, checks and outstanding feedback against current `main`.
+Ask for another review when a change could affect recordings, saved data or updates.
+Merge through a PR using a merge commit with a conventional subject and the
+PR number, such as `fix(player): restore the paused frame after resize (#123)`.
+Preserve published history.
 
+Use the verified public GitHub identity and noreply address for maintainer commits.
 A release request includes merging its preparation changes. Publication uses
 the separate manual [release workflow](releases.md).
