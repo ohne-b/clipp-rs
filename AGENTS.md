@@ -8,7 +8,7 @@ point during a recording. Test changes with a separate library, and leave the
 user’s desktop input and recordings alone.
 
 Prefer `feat/` or `fix/` branches and use Conventional Commits for commits and
-PR titles by default. Check the diff before staging and preserve unrelated work.
+PR titles. Check the diff before staging and preserve unrelated work.
 
 Keep conversation text, assistant branding and private details out of commits.
 Keep the root README short and put user instructions in `docs/`. Follow the

@@ -4,19 +4,18 @@
 
 1. Start from the latest [`main`](https://github.com/ohne-b/clipp-rs) (`upstream/main` on a fork).
    We prefer descriptive `feat/` or `fix/` branches, such as `fix/paused-frame`.
-2. Keep commits focused and address one problem per PR. Discuss large features
-   or refactors before starting.
-3. [Check your work](#validation) and open a PR against `main`. Explain what
-   changed and why, link any related issue, and say what you tried and what
-   you saw. Mention anything you couldn't check.
+2. Address **one problem per PR**. Keep commits focused and discuss large
+   features or refactors before starting.
+3. Use **Conventional Commits** for every commit and PR title. Start with a
+   type such as `feat`, `fix` or `docs`. The scope is optional.
+   For example, `fix(player): restore the paused frame after resize`.
+4. [Check your work](#validation) and open a PR against `main`. Explain what
+   changed and why, and link any related issue. Describe **what you tested
+   and what you observed**. Mention anything you couldn't check.
 
-We prefer **Conventional Commits** for commit messages and PR titles.
-Use a short description with a type such as `feat`, `fix` or `docs`.
-The scope is optional. For example, `fix(player): restore the paused frame after resize`.
-
-For UI changes, a full-window screenshot helps. For recording bugs, a short
-sample or measurements can show the problem. Use synthetic media and remove
-private paths and window titles before sharing.
+For visible UI changes, attach **before and after screenshots** of the same
+view to the PR. Use synthetic media and hide private paths and window titles.
+For recording bugs, a short sample or measurements can help.
 
 Use a draft for work in progress. Mark it ready to start applicable CI checks.
 If `main` changes affect your work or cause conflicts, update your branch
