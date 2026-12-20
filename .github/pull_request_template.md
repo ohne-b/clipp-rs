@@ -1,7 +1,8 @@
 ## What changed?
 
-<!-- Briefly explain what changed and why. -->
+<!-- Focus on one problem. Explain the change and why it matters. Link any related issue. -->
 
 ## How did you check it?
 
-<!-- A quick description is enough. Mention anything you couldn't try. -->
+<!-- Describe what you tested, what you observed and anything you couldn't check.
+For visible UI changes, attach before and after screenshots with private details hidden. -->
