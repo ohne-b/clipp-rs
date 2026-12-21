@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- feat: Trash now permanently deletes each item after **30 days** by default. Items already in Trash get a fresh timer on upgrade. Choose **Never**, **7 days**, **14 days** or **30 days** in **Settings > Storage > Auto-empty Trash**. A storage limit can still remove items sooner. ([#75](https://github.com/ohne-b/clipp-rs/pull/75))
+- feat: Select multiple items in Trash to restore or permanently delete them together. **Empty Trash** clears every page, including items hidden by filters, after confirmation. ([#74](https://github.com/ohne-b/clipp-rs/pull/74))
+- fix: Clips disappear from the library as soon as you move them to Trash. If the recorder rejects the change, they reappear. ([#74](https://github.com/ohne-b/clipp-rs/pull/74))
+- feat: Open Updates from the new shortcut above Settings when an update is available. ([#71](https://github.com/ohne-b/clipp-rs/pull/71))
+
 ## [v0.1.0-alpha.8](https://github.com/ohne-b/clipp-rs/releases/tag/v0.1.0-alpha.8) 2026-12-18
 
 - perf: Use less memory when browsing clips, playing videos and exporting high-quality edits. ([#67](https://github.com/ohne-b/clipp-rs/pull/67))
