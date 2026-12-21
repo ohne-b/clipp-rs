@@ -71,3 +71,19 @@ fn theme_survives_a_restart_and_can_be_reset() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn trash_retention_defaults_to_thirty_days_and_persists_never() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    fs::write(dir.path().join("settings.json"), "{}")?;
+    let mut settings = load_settings(dir.path())?;
+    assert_eq!(settings.retention_days(), 30);
+    for days in [7, 14, 30, 0] {
+        settings.trash_retention_days = Some(days);
+        store_settings(dir.path(), &settings)?;
+        assert_eq!(load_settings(dir.path())?.retention_days(), days);
+    }
+    settings.trash_retention_days = Some(1);
+    assert!(settings.validate().is_err());
+    Ok(())
+}

@@ -81,7 +81,7 @@ impl Library {
         // Old libraries only recorded the Trash flag. Give these items a full interval.
         checked(db.execute(
             "UPDATE clips SET trashed_ms=?1 WHERE trashed=1 AND ready=1 AND trashed_ms IS NULL",
-            [ingest::epoch_millis(std::time::SystemTime::now())],
+            [now_ms()],
         ))?;
         let library = Self {
             root,
@@ -178,14 +178,14 @@ impl Library {
     }
 
     pub fn expire_trash(&self, days: u32) -> Result<bool, String> {
-        self.expire_trash_at(days, ingest::epoch_millis(std::time::SystemTime::now()))
+        self.expire_trash_at(days, now_ms())
     }
 
-    fn expire_trash_at(&self, days: u32, now_ms: u64) -> Result<bool, String> {
+    fn expire_trash_at(&self, days: u32, now_ms: i64) -> Result<bool, String> {
         if days == 0 {
             return Ok(false);
         }
-        let Some(cutoff) = now_ms.checked_sub(u64::from(days) * 86_400_000) else {
+        let Some(cutoff) = now_ms.checked_sub(i64::from(days) * 86_400_000) else {
             return Ok(false);
         };
         let ids = {
@@ -289,11 +289,7 @@ impl Library {
             "UPDATE clips SET trashed=?2,
              trashed_ms=CASE WHEN ?2 THEN COALESCE(trashed_ms,?3) END
              WHERE id=?1 AND ready=1 AND trashed<2",
-            params![
-                id,
-                trashed,
-                ingest::epoch_millis(std::time::SystemTime::now())
-            ],
+            params![id, trashed, now_ms()],
         ))?;
         if updated == 0 {
             return Err("Clip was not found".into());
@@ -338,6 +334,10 @@ impl Library {
     fn thumbnail_path(&self, id: &str) -> PathBuf {
         self.root.join("thumbnails").join(format!("{id}.jpg"))
     }
+}
+
+fn now_ms() -> i64 {
+    ingest::epoch_millis(std::time::SystemTime::now()) as i64
 }
 
 fn checked<T, E: std::fmt::Display>(result: Result<T, E>) -> Result<T, String> {

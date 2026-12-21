@@ -543,7 +543,7 @@ fn trash_retention_starts_at_migration_and_resets_after_restore() {
     let timestamp = |lib: &Library| {
         lib.db
             .query_row("SELECT trashed_ms FROM clips", [], |row| {
-                row.get::<_, Option<u64>>(0)
+                row.get::<_, Option<i64>>(0)
             })
             .unwrap()
     };
@@ -565,4 +565,40 @@ fn trash_retention_starts_at_migration_and_resets_after_restore() {
     assert!(path.exists());
     assert!(lib.expire_trash_at(30, deadline).unwrap());
     assert!(!path.exists());
+}
+
+#[test]
+fn recorder_expires_only_overdue_trash_without_a_dashboard() {
+    use crate::work::Media;
+    use std::sync::{atomic::Ordering, mpsc};
+    let dir = tempfile::tempdir().unwrap();
+    let open = || Library::open(dir.path().into(), PathBuf::new(), PathBuf::new()).unwrap();
+    let lib = open();
+    for id in ["Import-a", "Import-b", "Import-c"] {
+        lib.db
+            .execute(
+                "INSERT INTO clips(id,title,filename,kind,duration_ms,created_ms,bytes,ready)
+            VALUES(?1,?1,?1||'.mp4','import',10,1,1,1)",
+                [id],
+            )
+            .unwrap();
+        fs::write(dir.path().join(format!("media/{id}.mp4")), b"x").unwrap();
+    }
+    lib.trash("Import-a").unwrap();
+    lib.trash("Import-b").unwrap();
+    lib.db
+        .execute("UPDATE clips SET trashed_ms=1 WHERE id='Import-a'", [])
+        .unwrap();
+    drop(lib);
+    for (days, expected) in [(0, 3), (30, 2)] {
+        let (events, _rx) = mpsc::sync_channel(4);
+        let mut media = Media::new(open(), events, days).unwrap();
+        media.flush().unwrap();
+        assert_eq!(media.used_bytes.load(Ordering::Acquire), expected);
+        media.finish();
+    }
+    let lib = open();
+    assert!(!lib.has_clip("Import-a").unwrap());
+    assert!(lib.detail("Import-b").unwrap().trashed);
+    assert!(!lib.detail("Import-c").unwrap().trashed);
 }
