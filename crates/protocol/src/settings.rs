@@ -100,6 +100,8 @@ pub struct Settings {
     pub theme: Option<AppTheme>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dashboard_hardware_acceleration: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trash_retention_days: Option<u32>,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -128,10 +130,15 @@ impl Default for Settings {
             playback_volume: None,
             theme: None,
             dashboard_hardware_acceleration: None,
+            trash_retention_days: None,
         }
     }
 }
 impl Settings {
+    pub fn retention_days(&self) -> u32 {
+        self.trash_retention_days.unwrap_or(30)
+    }
+
     pub fn preset_for(&self, exe: Option<&std::path::Path>) -> Option<&crate::GamePreset> {
         if self.game_presets.is_empty() {
             return None;
@@ -144,6 +151,10 @@ impl Settings {
 
     pub fn validate(&self) -> anyhow::Result<()> {
         use anyhow::ensure;
+        ensure!(
+            matches!(self.retention_days(), 0 | 7 | 14 | 30),
+            "Invalid Trash retention period"
+        );
         ensure!(
             self.game_presets.len() <= 32,
             "You can save up to 32 game presets"

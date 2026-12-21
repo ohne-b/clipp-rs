@@ -213,7 +213,12 @@ pub(crate) fn run() -> Result<()> {
         tools.join("ffprobe.exe"),
     )
     .map_err(anyhow::Error::msg)?;
-    let media = Media::new(library, events.clone())?;
+    let retention = if storage_notice.is_none() {
+        settings.retention_days()
+    } else {
+        0
+    };
+    let media = Media::new(library, events.clone(), retention)?;
     media.budget_gib.store(
         if storage_notice.is_none() {
             prefs.budget_gib

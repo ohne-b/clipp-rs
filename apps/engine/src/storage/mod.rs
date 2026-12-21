@@ -55,7 +55,11 @@ impl Library {
              CREATE INDEX IF NOT EXISTS clips_listing
              ON clips (trashed, ready, created_ms DESC, id DESC);",
         ))?;
-        for (name, definition) in [("source_sha256", "BLOB"), ("game", "TEXT")] {
+        for (name, definition) in [
+            ("source_sha256", "BLOB"),
+            ("game", "TEXT"),
+            ("trashed_ms", "INTEGER"),
+        ] {
             let exists: bool = checked(db.query_row(
                 "SELECT EXISTS(SELECT 1 FROM pragma_table_info('clips') WHERE name=?1)",
                 [name],
@@ -73,6 +77,11 @@ impl Library {
             "CREATE UNIQUE INDEX IF NOT EXISTS clips_import_digest ON clips (source_sha256)
              WHERE source_sha256 IS NOT NULL",
             [],
+        ))?;
+        // Old libraries only recorded the Trash flag. Give these items a full interval.
+        checked(db.execute(
+            "UPDATE clips SET trashed_ms=?1 WHERE trashed=1 AND ready=1 AND trashed_ms IS NULL",
+            [ingest::epoch_millis(std::time::SystemTime::now())],
         ))?;
         let library = Self {
             root,
@@ -168,6 +177,32 @@ impl Library {
         checked(tx.commit())
     }
 
+    pub fn expire_trash(&self, days: u32) -> Result<bool, String> {
+        self.expire_trash_at(days, ingest::epoch_millis(std::time::SystemTime::now()))
+    }
+
+    fn expire_trash_at(&self, days: u32, now_ms: u64) -> Result<bool, String> {
+        if days == 0 {
+            return Ok(false);
+        }
+        let Some(cutoff) = now_ms.checked_sub(u64::from(days) * 86_400_000) else {
+            return Ok(false);
+        };
+        let ids = {
+            let mut query =
+                checked(self.db.prepare(
+                    "SELECT id FROM clips WHERE ready=1 AND trashed=1 AND trashed_ms <= ?1",
+                ))?;
+            let rows = checked(query.query_map([cutoff], |row| row.get::<_, String>(0)))?;
+            checked(rows.collect::<rusqlite::Result<Vec<_>>>())?
+        };
+        if ids.is_empty() {
+            return Ok(false);
+        }
+        self.trash_batch(clipp_protocol::TrashAction::Delete(ids))?;
+        Ok(true)
+    }
+
     pub fn trash_batch(&self, action: clipp_protocol::TrashAction) -> Result<String, String> {
         use clipp_protocol::TrashAction;
         type Operation = fn(&Library, &str) -> Result<(), String>;
@@ -251,8 +286,14 @@ impl Library {
 
     fn set_trashed(&self, id: &str, trashed: bool) -> Result<(), String> {
         let updated = checked(self.db.execute(
-            "UPDATE clips SET trashed=?2 WHERE id=?1 AND ready=1 AND trashed<2",
-            params![id, trashed],
+            "UPDATE clips SET trashed=?2,
+             trashed_ms=CASE WHEN ?2 THEN COALESCE(trashed_ms,?3) END
+             WHERE id=?1 AND ready=1 AND trashed<2",
+            params![
+                id,
+                trashed,
+                ingest::epoch_millis(std::time::SystemTime::now())
+            ],
         ))?;
         if updated == 0 {
             return Err("Clip was not found".into());
