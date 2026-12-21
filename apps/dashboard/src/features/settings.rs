@@ -27,6 +27,7 @@ const AUDIO_RATES: [AudioBitrate; 3] = [
     AudioBitrate::Kbps256,
     AudioBitrate::Kbps320,
 ];
+const RETENTION: [u32; 4] = [0, 7, 14, 30];
 const BUDGET: [u32; 8] = [0, 5, 10, 25, 50, 100, 250, 500];
 const TALK: [u16; 4] = [0, 0xA3, 0xA5, 4];
 pub(crate) const ENCODERS: [&str; 5] = ["auto", "software", "nvenc", "qsv", "amf"];
@@ -87,6 +88,12 @@ pub(crate) fn populate(ui: &Dashboard, settings: &Settings, sources: &mut Source
     store.set_has_start_clips_muted(settings.start_clips_muted.is_some());
     store.set_start_clips_muted(settings.start_clips_muted.unwrap_or(false));
     store.set_has_preferences(settings.preferences.is_some());
+    store.set_retention_index(
+        RETENTION
+            .iter()
+            .position(|&days| Some(days) == settings.trash_retention_days)
+            .map_or(-1, |i| i as i32),
+    );
     if let Some(p) = &settings.preferences {
         store.set_storage_folder(
             p.library_folder
@@ -266,6 +273,9 @@ pub(crate) fn read(ui: &Dashboard, mut settings: Settings, sources: &Sources) ->
     if settings.start_clips_muted.is_some() {
         settings.start_clips_muted = Some(store.get_start_clips_muted());
     }
+    if let Some(days) = &mut settings.trash_retention_days {
+        *days = choice(&RETENTION, store.get_retention_index(), *days);
+    }
     if let Some(p) = &mut settings.preferences {
         let path = store.get_storage_folder();
         p.library_folder = (!path.is_empty()).then(|| std::path::PathBuf::from(path.as_str()));
@@ -331,7 +341,7 @@ pub(crate) fn apply_edit(current: &mut Settings, before: &Settings, after: Setti
         }
     }
     copy_changes!(current, before, after; target, width, height, fps, bitrate_kbps, replay_seconds,
-        encoder, desktop_audio, microphone, replay_enabled, discord_presence, discord_game, start_clips_muted, playback_volume, theme, dashboard_hardware_acceleration);
+        encoder, desktop_audio, microphone, replay_enabled, discord_presence, discord_game, start_clips_muted, playback_volume, theme, dashboard_hardware_acceleration, trash_retention_days);
     if let (Some(c), Some(b), Some(a)) = (&mut current.encoding, &before.encoding, after.encoding) {
         copy_changes!(c, b, a; format, performance, audio, suppress_mic_noise);
     }

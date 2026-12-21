@@ -60,4 +60,21 @@ export component StorageSettings inherits VerticalLayout {
         text: "After each save, the recorder permanently deletes the oldest recordings as needed. Favorites, imports and the latest save are protected.";
         color: Theme.muted; font-size: 12px; wrap: word-wrap;
     }
+    if Store.retention-index >= 0: GroupLabel { text: "TRASH"; }
+    if Store.retention-index >= 0: SettingsGroup {
+        SettingRow {
+            label: "Auto-empty Trash"; last: true;
+            SettingChoice {
+                accessible-label: "Auto-empty Trash";
+                model: ["Never", "7 days", "14 days", "30 days"];
+                current-index <=> Store.retention-index;
+            }
+        }
+    }
+    if Store.retention-index >= 0: Text {
+        text: Store.retention-index == 0
+            ? "Items stay in Trash until you delete them or the storage limit requires space."
+            : "Each item is permanently deleted after this long in Trash. A storage limit can remove it sooner.";
+        color: Theme.muted; font-size: 12px; wrap: word-wrap;
+    }
 }
