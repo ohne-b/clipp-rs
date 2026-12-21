@@ -18,7 +18,6 @@ pub enum Job {
     SaveShortcuts(Shortcuts),
     Request(Command),
     Render(Box<clipp_protocol::ClipEdit>),
-    TrashSelection(Vec<String>),
     Updater(Command),
     Sources,
     Browse(Browse),
@@ -47,6 +46,7 @@ pub struct Page {
 }
 
 pub enum Update {
+    TrashSettled(usize),
     Connecting,
     Render(Result<(u32, u64), String>),
     Favorite(String, Result<(), String>),
@@ -131,6 +131,7 @@ fn run(jobs: Receiver<Job>, initial: Result<Status>, send: impl Fn(Update)) {
     let mut initial = Some(initial);
     let mut pending = None;
     let mut revision = None;
+    let mut pending_trash = 0;
     let mut connected = false;
     let mut status_before: Option<Status> = None;
     let mut browse = Browse::default();
@@ -138,7 +139,9 @@ fn run(jobs: Receiver<Job>, initial: Result<Status>, send: impl Fn(Update)) {
         let job = if pending.is_some() {
             pending.take()
         } else if connected {
-            let interval = if status_before.as_ref().is_some_and(|status| {
+            let interval = if pending_trash > 0 {
+                Duration::from_millis(150)
+            } else if status_before.as_ref().is_some_and(|status| {
                 matches!(
                     status.render.as_ref().map(|r| &r.state),
                     Some(clipp_protocol::RenderState::Running(_))
@@ -210,20 +213,6 @@ fn run(jobs: Receiver<Job>, initial: Result<Status>, send: impl Fn(Update)) {
                         .map_err(|error| error.to_string()),
                 );
             }
-            Some(Job::TrashSelection(ids)) => {
-                let mut failed = 0;
-                for id in ids {
-                    if request(&Command::Trash { id }).is_err() {
-                        failed += 1;
-                    }
-                }
-                if failed > 0 {
-                    send(Update::Message(format!(
-                        "Could not move {failed} items to Trash."
-                    )));
-                }
-                revision = None;
-            }
             Some(Job::Render(edit)) => {
                 let result = request(&Command::Render { edit }).and_then(|reply| {
                     Ok((
@@ -234,6 +223,9 @@ fn run(jobs: Receiver<Job>, initial: Result<Status>, send: impl Fn(Update)) {
                 send(Update::Render(result.map_err(|e| e.to_string())));
             }
             Some(Job::Request(command)) => {
+                if matches!(command, Command::TrashBatch { .. }) {
+                    pending_trash += 1;
+                }
                 if let Err(e) = request(&command) {
                     send(Update::Message(e.to_string()));
                 }
@@ -316,6 +308,12 @@ fn run(jobs: Receiver<Job>, initial: Result<Status>, send: impl Fn(Update)) {
                 {
                     send(Update::Status(Box::new(status.clone())));
                     status_before = Some(status.clone());
+                }
+                // An accepted command can still be waiting on the media worker.
+                // Reconcile exactly the requests sent before this idle status.
+                if pending_trash > 0 && status.jobs == 0 {
+                    send(Update::TrashSettled(std::mem::take(&mut pending_trash)));
+                    revision = None;
                 }
                 let marker = (status.pid, status.library_revision);
                 if revision != Some(marker) {

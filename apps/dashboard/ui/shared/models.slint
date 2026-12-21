@@ -103,6 +103,7 @@ export global Store {
     in-out property <[string]> selected-ids;
     callback toggle-selection(string);
     callback trash-selection;
+    callback delete-trash(bool);
     in property <string> library-path;
     pure callback matching-games([string],string) -> [int];
     pure callback game-art(string,string) -> image;

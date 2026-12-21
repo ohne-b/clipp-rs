@@ -185,6 +185,18 @@ pub fn confirm_delete(ui: &Dashboard, title: &str, screenshot: bool) -> Result<b
     Ok(selected == IDYES)
 }
 
+pub fn confirm_trash(ui: &Dashboard, all: bool, count: usize) -> Result<bool> {
+    let prompt = if all {
+        "Permanently delete everything in Trash, including items on other pages and hidden by filters?".to_owned()
+    } else if count == 1 {
+        "Permanently delete the selected item?".to_owned()
+    } else {
+        format!("Permanently delete {count} selected items?")
+    };
+    let text = wide(OsStr::new(&format!("{prompt}\n\nThis cannot be undone.")));
+    confirm(ui, w!("Delete permanently"), PCWSTR(text.as_ptr()))
+}
+
 pub fn confirm_update(ui: &Dashboard) -> Result<bool> {
     confirm(
         ui,

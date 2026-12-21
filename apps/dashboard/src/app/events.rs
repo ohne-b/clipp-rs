@@ -7,7 +7,7 @@ use crate::{
         dialogs,
     },
 };
-use clipp_protocol::Command;
+use clipp_protocol::{Command, TrashAction};
 use slint::ComponentHandle;
 use std::{cell::RefCell, ffi::OsStr, rc::Rc};
 
@@ -209,7 +209,40 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     let selection_app = app.clone();
     ui.global::<crate::Store>().on_trash_selection(move || {
         let Some(ui) = weak.upgrade() else { return };
-        selection_app.borrow_mut().trash_selection(&ui);
+        let mut app = selection_app.borrow_mut();
+        let ids = app.selection(&ui);
+        if !ids.is_empty() {
+            let action = if app.browse.view == super::TRASH {
+                TrashAction::Restore(ids)
+            } else {
+                TrashAction::Move(ids)
+            };
+            app.apply_trash(&ui, action);
+        }
+    });
+    let weak = ui.as_weak();
+    let state = app.clone();
+    store.on_delete_trash(move |all| {
+        let Some(ui) = weak.upgrade() else { return };
+        if state.borrow().browse.view != super::TRASH {
+            return;
+        }
+        let ids = state.borrow().selection(&ui);
+        if !all && ids.is_empty() {
+            return;
+        }
+        match dialogs::confirm_trash(&ui, all, ids.len()) {
+            Ok(true) => {
+                let action = if all {
+                    TrashAction::Empty
+                } else {
+                    TrashAction::Delete(ids)
+                };
+                state.borrow_mut().apply_trash(&ui, action);
+            }
+            Ok(false) => {}
+            Err(error) => message(&ui, format!("Could not open the confirmation. {error}")),
+        }
     });
     let weak = ui.as_weak();
     ui.global::<crate::Store>()
@@ -332,8 +365,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     ui.global::<crate::Store>().on_trash_card(move |id| {
         if let Some(ui) = weak.upgrade() {
             let mut app = state.borrow_mut();
-            app.stop_preview(&ui);
-            app.request(&ui, Command::Trash { id: id.to_string() });
+            app.apply_trash(&ui, TrashAction::Move(vec![id.to_string()]));
         }
     });
     super::previews::attach(ui, app);
@@ -537,7 +569,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
                     {
                         app.close_clip(&ui);
                     }
-                    app.request(&ui, Command::Purge { id: clip.id });
+                    app.apply_trash(&ui, TrashAction::Delete(vec![clip.id]));
                 }
                 Ok(false) => {}
                 Err(error) => message(&ui, format!("Could not open the confirmation. {error}")),
@@ -630,6 +662,9 @@ impl App {
                         ui.set_shortcut_draft(ui.get_saved_shortcuts());
                         message(ui, e);
                     }
+                }
+                Update::TrashSettled(count) => {
+                    self.pending_trash.drain(..count);
                 }
                 Update::Favorite(id, result) => {
                     if let Some((count, enabled)) = self.pending_favorites.get_mut(&id) {

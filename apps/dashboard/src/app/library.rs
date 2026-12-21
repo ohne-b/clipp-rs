@@ -4,7 +4,7 @@ use crate::{
     features::library,
     platform::client::{Browse, Job, Page},
 };
-use clipp_protocol::Command;
+use clipp_protocol::{Command, TrashAction};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, TimerMode, VecModel};
 use std::time::Duration;
 
@@ -52,6 +52,9 @@ impl App {
 
     pub(super) fn update_library(&mut self, ui: &Dashboard, browse: Browse, mut page: Page) {
         if self.browse == browse {
+            for action in &self.pending_trash {
+                hide_pending(&mut page, action, browse.view);
+            }
             for clip in &mut page.clips {
                 if let Some((_, enabled)) = self.pending_favorites.get(&clip.id) {
                     clip.favorite = *enabled;
@@ -186,19 +189,31 @@ impl App {
         self.browse_current(ui, number);
     }
 
-    pub(super) fn trash_selection(&mut self, ui: &Dashboard) {
-        let store = ui.global::<crate::Store>();
-        let selected = store.get_selected_ids();
-        let ids: Vec<_> = self
-            .page
+    pub(super) fn selection(&self, ui: &Dashboard) -> Vec<String> {
+        let selected = ui.global::<crate::Store>().get_selected_ids();
+        self.page
             .clips
             .iter()
             .filter(|clip| selected.iter().any(|id| id == clip.id))
             .map(|clip| clip.id.clone())
-            .collect();
-        if !ids.is_empty() && self.send(ui, Job::TrashSelection(ids)) {
-            store.set_selected_ids(Default::default());
+            .collect()
+    }
+
+    pub(super) fn apply_trash(&mut self, ui: &Dashboard, action: TrashAction) {
+        self.stop_preview(ui);
+        if !self.send(
+            ui,
+            Job::Request(Command::TrashBatch {
+                action: action.clone(),
+            }),
+        ) {
+            return;
         }
+        ui.global::<crate::Store>()
+            .set_selected_ids(Default::default());
+        hide_pending(&mut self.page, &action, self.browse.view);
+        self.pending_trash.push_back(action);
+        library::render_page(ui, &self.page, self.browse.view, &mut self.thumbnails);
     }
 
     pub(super) fn set_trashed(&mut self, ui: &Dashboard, trashed: bool) {
@@ -206,12 +221,30 @@ impl App {
             return;
         };
         self.close_clip(ui);
-        let command = if trashed {
-            Command::Trash { id }
-        } else {
-            Command::Restore { id }
-        };
-        self.request(ui, command);
+        self.apply_trash(
+            ui,
+            if trashed {
+                TrashAction::Move(vec![id])
+            } else {
+                TrashAction::Restore(vec![id])
+            },
+        );
+    }
+}
+
+fn hide_pending(page: &mut Page, action: &TrashAction, view: i32) {
+    match action {
+        TrashAction::Move(ids) if view != super::TRASH => {
+            page.clips.retain(|c| !ids.contains(&c.id))
+        }
+        TrashAction::Restore(ids) | TrashAction::Delete(ids) if view == super::TRASH => {
+            page.clips.retain(|c| !ids.contains(&c.id))
+        }
+        TrashAction::Empty if view == super::TRASH => {
+            page.clips.clear();
+            page.has_next = false;
+        }
+        _ => {}
     }
 }
 
@@ -292,5 +325,112 @@ fn library_releases_distant_and_hidden_cards() -> anyhow::Result<()> {
     ui.set_player_open(true);
     draw()?;
     assert!(cards.iter().all(|card| !card.has_thumbnail));
+    Ok(())
+}
+
+#[test]
+fn trash_actions() -> anyhow::Result<()> {
+    use std::sync::mpsc;
+    let ui = crate::test_dashboard()?;
+    let (tx, jobs) = mpsc::sync_channel(4);
+    let (updates, rx) = mpsc::channel();
+    let app = super::bind_dashboard(&ui, None, tx, rx);
+    ui.window().set_size(slint::LogicalSize::new(1186., 800.));
+    ui.set_connected(true);
+    ui.set_capture_source("Display 1".into());
+    let browse = Browse {
+        view: super::TRASH,
+        ..Default::default()
+    };
+    app.borrow_mut().browse = browse.clone();
+    app.borrow().show_browse(&ui);
+    let page = || Page {
+        clips: ["Final round", "Overtime", "Match highlights"]
+            .map(|title| clipp_protocol::Clip {
+                title: title.into(),
+                id: title.into(),
+                path: Default::default(),
+                kind: "clip".into(),
+                duration_ms: 30000,
+                created_ms: 1797850000000,
+                bytes: 16777216,
+                trashed: true,
+                favorite: false,
+                thumbnail: None,
+                game: None,
+                game_icon: None,
+                bookmarks_ms: vec![],
+            })
+            .into(),
+        ..Default::default()
+    };
+    app.borrow_mut().update_library(&ui, browse.clone(), page());
+    ui.show()?;
+    let snapshot = |name: &str| -> anyhow::Result<()> {
+        let frame = ui.window().take_snapshot()?;
+        if let Some(dir) = std::env::var_os("CLIPP_TEST_TRASH_PNG") {
+            image::save_buffer(
+                std::path::PathBuf::from(dir).join(format!("{name}.png")),
+                frame.as_bytes(),
+                frame.width(),
+                frame.height(),
+                image::ColorType::Rgba8,
+            )?;
+        }
+        Ok(())
+    };
+    snapshot("trash")?;
+    let store = ui.global::<crate::Store>();
+    use slint::platform::{PointerEventButton, WindowEvent};
+    let click = |x, y| {
+        let position = slint::LogicalPosition::new(x, y);
+        let button = PointerEventButton::Left;
+        ui.window()
+            .dispatch_event(WindowEvent::PointerMoved { position });
+        ui.window()
+            .dispatch_event(WindowEvent::PointerPressed { position, button });
+        ui.window()
+            .dispatch_event(WindowEvent::PointerReleased { position, button });
+    };
+    click(280., 146.);
+    click(900., 250.);
+    assert_eq!(store.get_selected_ids().row_count(), 2);
+    snapshot("selection")?;
+    store.invoke_trash_selection();
+    assert!(
+        matches!(jobs.try_recv()?, Job::Request(Command::TrashBatch {action: TrashAction::Restore(ids)}) if ids == ["Final round","Overtime"])
+    );
+    assert_eq!(store.get_selected_ids().row_count(), 0);
+    let count = || {
+        ui.get_clip_groups()
+            .iter()
+            .map(|g| g.cards.row_count())
+            .sum::<usize>()
+    };
+    assert_eq!(count(), 1);
+    // A stale read cannot resurrect the cards. A rejected operation must.
+    app.borrow_mut().update_library(&ui, browse.clone(), page());
+    assert_eq!(count(), 1);
+    updates
+        .send(crate::platform::client::Update::TrashSettled(1))
+        .unwrap();
+    ui.invoke_dispatch();
+    app.borrow_mut().update_library(&ui, browse, page());
+    assert_eq!(count(), 3);
+    app.borrow_mut().apply_trash(&ui, TrashAction::Empty);
+    assert_eq!(count(), 0);
+    // Moving a single card also takes effect before the engine responds.
+    let mut live = page();
+    for clip in &mut live.clips {
+        clip.trashed = false;
+    }
+    app.borrow_mut().browse = Browse::default();
+    app.borrow_mut()
+        .update_library(&ui, Browse::default(), live);
+    store.invoke_trash_card("Overtime".into());
+    assert_eq!(count(), 2);
+    drop(jobs);
+    store.invoke_trash_card("Final round".into());
+    assert_eq!(count(), 2);
     Ok(())
 }
