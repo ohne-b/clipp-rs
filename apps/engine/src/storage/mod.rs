@@ -170,12 +170,9 @@ impl Library {
 
     pub fn trash_batch(&self, action: clipp_protocol::TrashAction) -> Result<String, String> {
         use clipp_protocol::TrashAction;
-        let (ids, operation, success) = match action {
-            TrashAction::Move(ids) => (
-                ids,
-                Self::trash as fn(&Self, &str) -> Result<(), String>,
-                "Moved to Trash",
-            ),
+        type Operation = fn(&Library, &str) -> Result<(), String>;
+        let (ids, operation, success): (_, Operation, _) = match action {
+            TrashAction::Move(ids) => (ids, Self::trash, "Moved to Trash"),
             TrashAction::Restore(ids) => (ids, Self::restore, "Restored from Trash"),
             TrashAction::Delete(ids) => (ids, Self::purge, "Deleted from Trash"),
             TrashAction::Empty => {
@@ -190,7 +187,7 @@ impl Library {
         };
         let mut failures = 0;
         let mut first_error = None;
-        for id in ids {
+        for id in &ids {
             if let Err(error) = operation(self, id) {
                 failures += 1;
                 first_error.get_or_insert(error);
