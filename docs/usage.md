@@ -107,7 +107,13 @@ Test the mic for five seconds. Turn both sources off for silent video.
 the default, then restart the recorder. Existing files stay in the old folder.
 
 > [!WARNING]
-> Storage defaults to **Unlimited**. With a limit, new saves can permanently
+> [Auto-empty Trash](images/storage-settings.png) permanently deletes each item
+> after **30 days** in Trash by default, including favorites and imported copies.
+> Choose **Never**, **7 days**, **14 days** or **30 days** in **Settings ? Storage**.
+> The recorder checks at startup and hourly. Restoring an item resets its timer.
+> Items already in Trash when you upgrade get a fresh timer on first opening the library.
+>
+> The separate storage limit can remove items sooner. It defaults to **Unlimited**. With a limit, new saves can permanently
 > delete the oldest recordings, starting in Trash. Favorites and imports are
 > protected. If they and the new save exceed the limit, the recorder keeps
 > the new save and shows a notice.

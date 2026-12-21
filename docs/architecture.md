@@ -119,6 +119,10 @@ and bookmarks. The dashboard hides cards when it queues a Trash action and
 filters stale pages until the media worker goes idle. It then reloads the
 catalog so any rejected changes are visible again. A selection takes one worker
 job. Empty Trash targets all ready items in Trash when that job runs.
+The library stores the time each item entered Trash and clears it on restore.
+The media worker checks for expiry at startup and hourly. On upgrade, the first
+library open timestamps previously undated Trash entries. A disconnected
+library disables expiry in the fallback library.
 Permanent deletion journals the operation and removes only managed
 library files. Startup reconciles pending imports, captures and deletions.
 [Library](../apps/engine/src/storage/mod.rs) · [Job queues](../apps/engine/src/work.rs) · [Files and backups](data-and-privacy.md)

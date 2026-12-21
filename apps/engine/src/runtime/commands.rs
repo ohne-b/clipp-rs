@@ -67,6 +67,7 @@ impl Engine {
                     .take()
                     .unwrap_or(false),
             ),
+            trash_retention_days: Some(settings.trash_retention_days.take().unwrap_or(30)),
             settings,
             recording_options: Some(options),
             encoding: Some(encoding),
@@ -100,6 +101,10 @@ impl Engine {
             .dashboard_hardware_acceleration
             .or(self.settings.dashboard_hardware_acceleration)
             .filter(|enabled| *enabled);
+        next.trash_retention_days = next
+            .trash_retention_days
+            .or(self.settings.trash_retention_days)
+            .filter(|&days| days != 30);
         next.theme = next
             .theme
             .or(self.settings.theme)
@@ -177,6 +182,7 @@ impl Engine {
         old_capture.playback_volume = next_capture.playback_volume;
         old_capture.theme = next_capture.theme;
         old_capture.dashboard_hardware_acceleration = next_capture.dashboard_hardware_acceleration;
+        old_capture.trash_retention_days = next_capture.trash_retention_days;
         old_capture.preferences = next_capture.preferences.clone();
         let options_changed = !old_capture
             .recording_options
@@ -257,6 +263,14 @@ impl Engine {
         let limit = prefs
             .filter(|_| wanted == self.library_root)
             .map_or(0, |p| p.budget_gib);
+        self.media.retention_days.store(
+            if wanted == self.library_root {
+                next.retention_days()
+            } else {
+                0
+            },
+            std::sync::atomic::Ordering::Release,
+        );
         self.media
             .budget_gib
             .store(limit, std::sync::atomic::Ordering::Release);

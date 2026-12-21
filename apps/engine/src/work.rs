@@ -16,6 +16,7 @@ use std::{
         mpsc::{self, SyncSender},
     },
     thread,
+    time::{Duration, Instant},
 };
 
 pub(crate) enum MediaJob {
@@ -49,6 +50,7 @@ pub(crate) struct Media {
     tx: SyncSender<MediaJob>,
     count: Arc<AtomicU32>,
     pub(crate) used_bytes: Arc<AtomicU64>,
+    pub(crate) retention_days: Arc<AtomicU32>,
     pub(crate) budget_gib: Arc<AtomicU32>,
     pub(crate) revision: Arc<AtomicU64>,
     rescan: Arc<AtomicBool>,
@@ -57,7 +59,7 @@ pub(crate) struct Media {
     screenshot: Option<thread::JoinHandle<()>>,
 }
 impl Media {
-    pub(crate) fn new(library: Library, events: SyncSender<Event>) -> Result<Self> {
+    pub(crate) fn new(library: Library, events: SyncSender<Event>, retention: u32) -> Result<Self> {
         let (tx, rx) = mpsc::sync_channel::<MediaJob>(8);
         let count = Arc::new(AtomicU32::new(0));
         let revision = Arc::new(AtomicU64::new(1));
@@ -66,12 +68,15 @@ impl Media {
         let used_bytes = Arc::new(AtomicU64::new(
             library.used_bytes().map_err(anyhow::Error::msg)?,
         ));
+        let retention_days = Arc::new(AtomicU32::new(retention));
+        let retention = retention_days.clone();
         let budget_gib = Arc::new(AtomicU32::new(0));
         let (used, budget) = (used_bytes.clone(), budget_gib.clone());
         let notices = events.clone();
         let thread = thread::Builder::new()
             .name("library".into())
             .spawn(move || {
+                let mut next_cleanup = Instant::now();
                 loop {
                     if scan.swap(false, Ordering::AcqRel) {
                         if let Err(e) = library.recover() {
@@ -83,7 +88,29 @@ impl Media {
                         }
                         rev.fetch_add(1, Ordering::Release);
                     }
-                    let Ok(job) = rx.recv() else { break };
+                    if Instant::now() >= next_cleanup {
+                        let result = library.expire_trash(retention.load(Ordering::Acquire));
+                        // A partial failure can also change the catalog and free space.
+                        if !matches!(result, Ok(false)) {
+                            if let Ok(bytes) = library.used_bytes() {
+                                used.store(bytes, Ordering::Release);
+                            }
+                            rev.fetch_add(1, Ordering::Release);
+                            if let Err(error) = result {
+                                let _ = events.try_send(Event::Notice(format!(
+                                    "Trash cleanup failed: {error}"
+                                )));
+                            }
+                        }
+                        next_cleanup = Instant::now() + Duration::from_secs(3600);
+                    }
+                    let job = match rx
+                        .recv_timeout(next_cleanup.saturating_duration_since(Instant::now()))
+                    {
+                        Ok(job) => job,
+                        Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                        Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                    };
                     if let MediaJob::Flush(done) = job {
                         let _ = done.send(());
                         continue;
@@ -173,6 +200,7 @@ impl Media {
             token: 0,
             render: None,
             used_bytes,
+            retention_days,
             budget_gib,
             tx,
             count,

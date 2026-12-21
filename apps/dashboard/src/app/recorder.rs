@@ -523,4 +523,60 @@ mod tests {
         assert_eq!(ui.get_message(), "Write failed");
         Ok(())
     }
+
+    #[test]
+    fn trash_retention_settings() -> anyhow::Result<()> {
+        use super::{Job, settings};
+        use crate::{SettingsSection, Store, app};
+        use clipp_protocol::Settings;
+        use slint::ComponentHandle;
+        use std::sync::mpsc;
+        let ui = crate::test_dashboard()?;
+        let (tx, jobs) = mpsc::sync_channel(4);
+        let state = app::bind_dashboard(&ui, None, tx, mpsc::channel().1);
+        let store = ui.global::<Store>();
+        ui.window().set_size(slint::LogicalSize::new(1170., 800.));
+        ui.set_connected(true);
+        ui.set_capture_source("Display 1".into());
+        store.set_page(app::SETTINGS);
+        store.set_settings_section(SettingsSection::Storage);
+        store.set_has_presets(true);
+        store.set_library_path("Example library".into());
+        let base = Settings {
+            preferences: Some(Default::default()),
+            trash_retention_days: Some(30),
+            ..Default::default()
+        };
+        state.borrow_mut().settings = Some(base.clone());
+        settings::populate(&ui, &base, &mut state.borrow_mut().sources);
+        ui.show()?;
+        let image = ui.window().take_snapshot()?;
+        if let Some(path) = std::env::var_os("CLIPP_TEST_STORAGE_PNG") {
+            image::save_buffer(
+                path,
+                image.as_bytes(),
+                image.width(),
+                image.height(),
+                image::ColorType::Rgba8,
+            )?;
+        }
+        assert_eq!(store.get_retention_index(), 3);
+        for (index, days) in [0, 7, 14, 30].into_iter().enumerate() {
+            store.set_retention_index(index as i32);
+            store.invoke_save_settings();
+            let Job::Settings(edit) = jobs.try_recv()? else {
+                anyhow::bail!("Expected a retention edit")
+            };
+            let mut current = base.clone();
+            current.replay_enabled = true;
+            settings::apply_edit(&mut current, &edit.0, edit.1);
+            assert!(current.replay_enabled);
+            assert_eq!(current.trash_retention_days, Some(days));
+        }
+        let mut legacy = base;
+        legacy.trash_retention_days = None;
+        settings::populate(&ui, &legacy, &mut state.borrow_mut().sources);
+        assert_eq!(store.get_retention_index(), -1);
+        Ok(())
+    }
 }

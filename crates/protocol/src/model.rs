@@ -88,6 +88,8 @@ pub struct Status {
     pub theme: Option<crate::AppTheme>,
     #[serde(default)]
     pub dashboard_hardware_acceleration: Option<bool>,
+    #[serde(default)]
+    pub trash_retention_days: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

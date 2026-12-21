@@ -386,6 +386,7 @@ fn status() -> Result<Status> {
     status.settings.start_clips_muted = status.start_clips_muted;
     status.settings.playback_volume = status.playback_volume;
     status.settings.theme = status.theme;
+    status.settings.trash_retention_days = status.trash_retention_days;
     status.settings.dashboard_hardware_acceleration = status.dashboard_hardware_acceleration;
     status.settings.preferences = status.preferences.take();
     status.settings.recording_options = status.recording_options;

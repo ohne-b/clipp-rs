@@ -11,10 +11,14 @@ The installer and portable ZIP both default to `%LOCALAPPDATA%\clipp-rs`.
 | `game-icons\` | Small icon images extracted from recognized executables |
 | `discord-games-v1.json` | Public game names, IDs, executable names and artwork references from Discord |
 | `custom-games.json` | Executable paths and names for games you added |
-| `library.sqlite3` | Clip titles, dates, file references and Trash state |
+| `library.sqlite3` | Clip titles, dates, file references and when each item entered Trash |
 | `settings.json` | Capture target, audio devices, encoding settings and shortcuts |
 | `update-settings.json` | Launch checks and prerelease preference |
 | `spool\` | Recent encoded footage and unfinished saves |
+
+[Auto-empty Trash](usage.md#recording-settings) permanently deletes items after
+30 days in Trash by default. Choose **Never** in **Settings ? Storage** to turn
+off timed deletion. A storage limit can still remove items to free space.
 
 ## Back up and restore
 

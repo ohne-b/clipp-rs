@@ -527,3 +527,78 @@ fn trash_batches_span_pages_and_keep_live_and_unfinished_media() {
         assert_eq!(exists(i), matches!(i, 0 | 1 | 4));
     }
 }
+
+#[test]
+fn trash_retention_starts_at_migration_and_resets_after_restore() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_path_buf();
+    let open = || Library::open(root.clone(), PathBuf::new(), PathBuf::new()).unwrap();
+    let old = rusqlite::Connection::open(root.join("library.sqlite3")).unwrap();
+    old.execute_batch("CREATE TABLE clips (id TEXT PRIMARY KEY, title TEXT NOT NULL, filename TEXT UNIQUE NOT NULL, kind TEXT NOT NULL, duration_ms INTEGER NOT NULL, created_ms INTEGER NOT NULL, bytes INTEGER NOT NULL, ready INTEGER NOT NULL, trashed INTEGER NOT NULL DEFAULT 0);
+        INSERT INTO clips VALUES ('Import-a','Legacy','Import-a.mp4','import',10,1,1,1,1);").unwrap();
+    drop(old);
+    let lib = open();
+    let path = root.join("media/Import-a.mp4");
+    fs::write(&path, b"x").unwrap();
+    let timestamp = |lib: &Library| {
+        lib.db
+            .query_row("SELECT trashed_ms FROM clips", [], |row| {
+                row.get::<_, Option<i64>>(0)
+            })
+            .unwrap()
+    };
+    let start = timestamp(&lib).unwrap();
+    assert!(start > 1);
+    lib.db.execute("UPDATE clips SET trashed_ms=2", []).unwrap();
+    drop(lib);
+    let lib = open();
+    assert_eq!(timestamp(&lib), Some(2));
+    lib.restore("Import-a").unwrap();
+    assert_eq!(timestamp(&lib), None);
+    assert!(!lib.expire_trash_at(7, start).unwrap());
+    lib.trash("Import-a").unwrap();
+    let moved = timestamp(&lib).unwrap();
+    assert!(moved >= start);
+    let deadline = moved + 30 * 86_400_000;
+    assert!(!lib.expire_trash_at(0, deadline).unwrap());
+    assert!(!lib.expire_trash_at(30, deadline - 1).unwrap());
+    assert!(path.exists());
+    assert!(lib.expire_trash_at(30, deadline).unwrap());
+    assert!(!path.exists());
+}
+
+#[test]
+fn recorder_expires_only_overdue_trash_without_a_dashboard() {
+    use crate::work::Media;
+    use std::sync::{atomic::Ordering, mpsc};
+    let dir = tempfile::tempdir().unwrap();
+    let open = || Library::open(dir.path().into(), PathBuf::new(), PathBuf::new()).unwrap();
+    let lib = open();
+    for id in ["Import-a", "Import-b", "Import-c"] {
+        lib.db
+            .execute(
+                "INSERT INTO clips(id,title,filename,kind,duration_ms,created_ms,bytes,ready)
+            VALUES(?1,?1,?1||'.mp4','import',10,1,1,1)",
+                [id],
+            )
+            .unwrap();
+        fs::write(dir.path().join(format!("media/{id}.mp4")), b"x").unwrap();
+    }
+    lib.trash("Import-a").unwrap();
+    lib.trash("Import-b").unwrap();
+    lib.db
+        .execute("UPDATE clips SET trashed_ms=1 WHERE id='Import-a'", [])
+        .unwrap();
+    drop(lib);
+    for (days, expected) in [(0, 3), (30, 2)] {
+        let (events, _rx) = mpsc::sync_channel(4);
+        let mut media = Media::new(open(), events, days).unwrap();
+        media.flush().unwrap();
+        assert_eq!(media.used_bytes.load(Ordering::Acquire), expected);
+        media.finish();
+    }
+    let lib = open();
+    assert!(!lib.has_clip("Import-a").unwrap());
+    assert!(lib.detail("Import-b").unwrap().trashed);
+    assert!(!lib.detail("Import-c").unwrap().trashed);
+}
