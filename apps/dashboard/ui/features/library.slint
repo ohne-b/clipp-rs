@@ -200,7 +200,7 @@ component Tile inherits Rectangle {
                         vertical-alignment: center;
                     }
                 }
-                if Store.supports-selection && Store.page != 5 && Store.page != 2 && Store.connected: CardButton {
+                if Store.supports-selection && Store.page != 5 && Store.connected: CardButton {
                     x: root.control-inset; y: root.control-inset;
                     opacity: root.selecting || root.reveal || self.focus-visible || self.hovered ? 1 : 0;
                     label: (root.checked ? "Deselect " : "Select ") + root.card.title;
@@ -375,13 +375,23 @@ export component Library inherits Rectangle {
             Text { text: "\{Store.selected-ids.length} selected"; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
             Rectangle { horizontal-stretch: 1; }
             Action { label: "Cancel"; quiet: true; clicked => { Store.selected-ids = []; } }
-            Action { label: "Move to trash"; symbol: @image-url("../../../../assets/icons/trash.svg"); enabled: Store.connected;
-                clicked => { Store.trash-selection(); } }
+            if Store.page == 2: Action {
+                label: "Restore"; enabled: Store.connected;
+                clicked => { Store.trash-selection(); }
+            }
+            Action { label: Store.page == 2 ? "Delete permanently" : "Move to trash"; symbol: @image-url("../../../../assets/icons/trash.svg"); enabled: Store.connected;
+                clicked => { if Store.page == 2 { Store.delete-trash(false); } else { Store.trash-selection(); } } }
         }
         HorizontalLayout {
             visible: Store.selected-ids.length == 0;
             y: (parent.height - self.height) / 2; height: 32px;
             padding-left: Theme.edge; padding-right: Theme.edge; spacing: 8px;
+            if Store.page == 2: Action {
+                label: "Empty Trash"; icon-only: toolbar.width < 850px; quiet: true;
+                symbol: @image-url("../../../../assets/icons/trash.svg");
+                enabled: Store.connected && Store.library-ready && (Store.clip-groups.length > 0 || Store.library-filtered);
+                clicked => { Store.delete-trash(true); }
+            }
             if Store.page == 4: Action {
                 label: "Take screenshot"; icon-only: true; quiet: true;
                 hint: Store.saved-shortcuts.screenshot == "" ? self.label : self.label + " (" + Store.saved-shortcuts.screenshot + ")";

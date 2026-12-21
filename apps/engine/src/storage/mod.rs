@@ -168,6 +168,37 @@ impl Library {
         checked(tx.commit())
     }
 
+    pub fn trash_batch(&self, action: clipp_protocol::TrashAction) -> Result<String, String> {
+        use clipp_protocol::TrashAction;
+        type Operation = fn(&Library, &str) -> Result<(), String>;
+        let (ids, operation, success): (_, Operation, _) = match action {
+            TrashAction::Move(ids) => (ids, Self::trash, "Moved to Trash"),
+            TrashAction::Restore(ids) => (ids, Self::restore, "Restored from Trash"),
+            TrashAction::Delete(ids) => (ids, Self::purge, "Deleted from Trash"),
+            TrashAction::Empty => {
+                let mut query = checked(
+                    self.db
+                        .prepare("SELECT id FROM clips WHERE ready=1 AND trashed=1"),
+                )?;
+                let rows = checked(query.query_map([], |row| row.get::<_, String>(0)))?;
+                let ids = checked(rows.collect::<rusqlite::Result<Vec<_>>>())?;
+                (ids, Self::purge, "Deleted from Trash")
+            }
+        };
+        let mut failures = 0;
+        let mut first_error = None;
+        for id in &ids {
+            if let Err(error) = operation(self, id) {
+                failures += 1;
+                first_error.get_or_insert(error);
+            }
+        }
+        if let Some(error) = first_error {
+            return Err(format!("{failures} of {} failed. {error}", ids.len()));
+        }
+        Ok(success.into())
+    }
+
     pub fn trash(&self, id: &str) -> Result<(), String> {
         self.set_trashed(id, true)
     }

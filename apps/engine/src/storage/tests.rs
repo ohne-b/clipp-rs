@@ -493,3 +493,37 @@ fn edits_keep_sources_and_only_publish_verified_outputs() {
     assert!(!copy.path.with_extension("bookmarks.json").exists());
     assert_eq!(fs::read(&original).unwrap(), original_bytes);
 }
+
+#[test]
+fn trash_batches_span_pages_and_keep_live_and_unfinished_media() {
+    use clipp_protocol::TrashAction;
+    let dir = tempfile::tempdir().unwrap();
+    let lib = Library::open(dir.path().into(), PathBuf::new(), PathBuf::new()).unwrap();
+    let ids: Vec<_> = (0..32).map(|i| format!("Clip-{i:x}")).collect();
+    for id in &ids {
+        lib.db
+            .execute(
+                "INSERT INTO clips (id,title,filename,kind,duration_ms,created_ms,bytes,ready)
+            VALUES (?1,'Replay',?1||'.mp4','clip',10,1,1,1)",
+                [id],
+            )
+            .unwrap();
+        fs::write(dir.path().join(format!("media/{id}.mp4")), b"x").unwrap();
+    }
+    lib.trash_batch(TrashAction::Move(ids.clone())).unwrap();
+    lib.trash_batch(TrashAction::Restore(ids[..2].to_vec()))
+        .unwrap();
+    assert!(
+        lib.trash_batch(TrashAction::Delete(ids[1..4].to_vec()))
+            .is_err()
+    );
+    let exists = |i: usize| dir.path().join(format!("media/{}.mp4", ids[i])).exists();
+    assert!(exists(0) && exists(1) && !exists(2) && !exists(3) && exists(4));
+    lib.db
+        .execute("UPDATE clips SET ready=0 WHERE id=?1", [&ids[4]])
+        .unwrap();
+    lib.trash_batch(TrashAction::Empty).unwrap();
+    for i in 0..ids.len() {
+        assert_eq!(exists(i), matches!(i, 0 | 1 | 4));
+    }
+}

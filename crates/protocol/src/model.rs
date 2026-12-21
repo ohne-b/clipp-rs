@@ -119,8 +119,20 @@ pub struct UpdateStatus {
     pub allow_prereleases: bool,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TrashAction {
+    Move(Vec<String>),
+    Restore(Vec<String>),
+    Delete(Vec<String>),
+    Empty,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
+    TrashBatch {
+        action: TrashAction,
+    },
     Browse {
         trashed: bool,
         offset: u32,

@@ -135,6 +135,9 @@ impl Media {
                         MediaJob::Command(Command::Export { id, path }) => library
                             .export(&id, &path)
                             .map(|_| "Original file exported".into()),
+                        MediaJob::Command(Command::TrashBatch { action }) => {
+                            library.trash_batch(action)
+                        }
                         MediaJob::Command(Command::Trash { id }) => {
                             library.trash(&id).map(|_| "Moved to Trash".into())
                         }

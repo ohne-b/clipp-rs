@@ -134,7 +134,11 @@ The choice affects only the dashboard.
   playback. Use the speaker for sound or continue in fullscreen from that point.
 - **Remove clips.** Open a card's menu or check several thumbnails on the same
   page and choose **Move to trash**. Trash keeps bookmarks with the video.
-  Restore the item there or choose **Delete permanently**.
+  In [Trash](images/trash.png), hover over a thumbnail and check the box in its
+  upper left corner. Click other cards on the same page to add them to the
+  [selection](images/trash-selection.png), then choose **Restore** or **Delete permanently**.
+  **Empty Trash** includes every page, even items hidden by filters. Both permanent
+  deletion actions ask for confirmation and cannot be undone.
 
 <details>
 <summary>How games are identified</summary>

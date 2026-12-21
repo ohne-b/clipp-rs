@@ -115,7 +115,11 @@ The star updates on click, and the recorder acknowledges the SQLite write before
 
 Imports are staged and fingerprinted before publication. Compatible MP4s copy
 directly. Other supported media can be remuxed or converted. Trash keeps media
-and bookmarks. Permanent deletion journals the operation and removes only managed
+and bookmarks. The dashboard hides cards when it queues a Trash action and
+filters stale pages until the media worker goes idle. It then reloads the
+catalog so any rejected changes are visible again. A selection takes one worker
+job. Empty Trash targets all ready items in Trash when that job runs.
+Permanent deletion journals the operation and removes only managed
 library files. Startup reconciles pending imports, captures and deletions.
 [Library](../apps/engine/src/storage/mod.rs) · [Job queues](../apps/engine/src/work.rs) · [Files and backups](data-and-privacy.md)
 
