@@ -12,7 +12,7 @@ mod settings;
 pub use installation::{installation_in_progress, installed_directory};
 pub use model::{
     Choice, Clip, ClipEdit, Command, EditOutput, GAME_PAGE_SIZE, GameSummary, Page, Quality,
-    RenderState, RenderStatus, Sources, Status, UpdatePhase, UpdateStatus,
+    RenderState, RenderStatus, Sources, Status, TrashAction, UpdatePhase, UpdateStatus,
 };
 pub use pipe::{current_user_sid, request, scope, serve, verify_pipe_server};
 pub use settings::{
