@@ -43,6 +43,19 @@ test('release notes compare stable to stable and prerelease to its predecessor',
     assert.throws(() => notesFor('1.0.0', history));
 });
 
+test('release notes allow normal Markdown and reserve the generated footers', () => {
+  const entry = heading('1.0.0').replace('## ', '  ##\t').replace(' 2026-12-01', '\t- 2026-12-01  ');
+  const withNotes = notes => entry.replace('- A change.', notes).replaceAll('\n', '\r\n');
+  const markdown = '### Changes\n\nChangelog: you can open an issue from Help.\n\n* A fix\n  + More detail';
+  const body = notesFor('1.0.0', withNotes(markdown));
+  assert.ok(body.startsWith(markdown + '\n\nChangelog: '));
+  for (const footer of body.slice(markdown.length).trim().split('\n\n'))
+    assert.throws(() => notesFor('1.0.0', withNotes(markdown + '\n\n' + footer)), /footers/);
+  for (const invalid of [' ', 'x'.repeat(16001)])
+    assert.throws(() => notesFor('1.0.0', withNotes(invalid)), /content/);
+  assert.throws(() => notesFor('1.0.0', entry.replace('/tag/v1', '/tag/v2')), /linked version/);
+});
+
 test('preparation synchronizes Cargo, lock, notes and all four RC fields in an isolated workspace', () => {
   const cwd = temp();
   try {
@@ -52,7 +65,7 @@ test('preparation synchronizes Cargo, lock, notes and all four RC fields in an i
     writeFileSync(join(cwd, 'app/Cargo.toml'), '[package]\nname="test-app"\nversion.workspace=true\nedition="2024"\n');
     writeFileSync(join(cwd, 'app/src/main.rs'), 'fn main() {}');
     writeFileSync(join(cwd, 'assets/clipp.rc'), 'FILEVERSION 0,1,0,65535\nPRODUCTVERSION 0,1,0,65535\n VALUE "FileVersion", "0.1.0"\n VALUE "ProductVersion", "0.1.0"\n');
-    writeFileSync(join(cwd, 'CHANGELOG.md'), '# Changelog\n\n## Unreleased\n\n- First release.\n');
+    writeFileSync(join(cwd, 'CHANGELOG.md'), '# Changelog\r\n\r\n##  Unreleased  \r\n\r\n- First release.\r\n');
     execFileSync('cargo', ['generate-lockfile', '--offline'], { cwd });
     prepare('0.1.0', cwd);
     assert.match(notesFor('0.1.0', read(join(cwd, 'CHANGELOG.md'))), /First release/);

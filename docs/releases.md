@@ -6,7 +6,8 @@
 
 1. Write user-visible changes under **Unreleased** in the [changelog](../CHANGELOG.md).
    Use a prefix like `feat:` or `fix:` and end each PR-backed item with its
-   linked number in parentheses. The workflow adds comparison and issue links.
+   linked number in parentheses. Markdown lists, paragraphs and subheadings
+   are supported. Leave the comparison and issue links to the workflow.
 2. For a stable release, include changes since the last stable version, even
    those already in prerelease notes. Remove duplicates and keep PR links.
 3. On `main`, run [Prepare release](../.github/workflows/prepare-release.yml)
