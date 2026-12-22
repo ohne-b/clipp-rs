@@ -38,6 +38,27 @@ test('selects by publication time including prereleases, skipping drafts and mis
   assert.equal(url, beta.assets[0]!.browser_download_url);
 });
 
+test('continues past releases without setup using the same API and timeout', async () => {
+  const paths: string[] = [];
+  const signals: unknown[] = [];
+  const url = await resolveDownload(async (path, options) => {
+    paths.push(String(path));
+    signals.push(options?.signal);
+    return paths.length === 1
+      ? Response.json([{ ...stable, assets: [] }], {
+          headers: { Link: '<https://evil.example/>; rel="next"' },
+        })
+      : Response.json([beta]);
+  });
+  assert.equal(url, beta.assets[0]!.browser_download_url);
+  assert.deepEqual(paths, [
+    'https://api.github.com/repos/ohne-b/clipp-rs/releases?per_page=100',
+    'https://api.github.com/repos/ohne-b/clipp-rs/releases?per_page=100&page=2',
+  ]);
+  assert.ok(signals[0] instanceof AbortSignal);
+  assert.equal(signals[0], signals[1]);
+});
+
 test('accepts only the matching published Windows x64 setup attachment', () => {
   const asset = beta.assets[0]!;
   for (const invalid of [

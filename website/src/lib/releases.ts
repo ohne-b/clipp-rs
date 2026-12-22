@@ -2,7 +2,7 @@ export const repository = 'https://github.com/ohne-b/clipp-rs';
 export const releases = repository + '/releases';
 const api = 'https://api.github.com/repos/ohne-b/clipp-rs/releases?per_page=100';
 
-// Like CrosshairRS, consider published prereleases, including before the first stable build.
+// Consider published prereleases, including before the first stable build.
 export function selectInstaller(payload: unknown): string | null {
   if (!Array.isArray(payload)) return null;
   let latest = -Infinity;
@@ -41,12 +41,21 @@ export function selectInstaller(payload: unknown): string | null {
 
 export async function resolveDownload(request = fetch): Promise<string> {
   try {
-    const response = await request(api, {
-      headers: { Accept: 'application/vnd.github+json' },
-      credentials: 'omit',
-      signal: AbortSignal.timeout(6000),
-    });
-    if (response.ok) return selectInstaller(await response.json()) ?? releases;
+    const signal = AbortSignal.timeout(6000);
+    for (let page = 1; !signal.aborted; page++) {
+      // Keep requests on the repository API even when the Link header points elsewhere.
+      const response = await request(page === 1 ? api : `${api}&page=${page}`, {
+        headers: { Accept: 'application/vnd.github+json' },
+        credentials: 'omit',
+        signal,
+      });
+      if (!response.ok) break;
+      const entries: unknown = await response.json();
+      if (!Array.isArray(entries) || !entries.length) break;
+      const installer = selectInstaller(entries);
+      if (installer) return installer;
+      if (!/\brel="next"/i.test(response.headers.get('link') ?? '')) break;
+    }
   } catch {
     // The static releases link remains usable when GitHub is offline or rate limited.
   }
