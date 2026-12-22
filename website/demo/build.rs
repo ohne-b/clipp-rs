@@ -1,46 +1,38 @@
 use std::{env, fs, path::PathBuf};
 
-// Only the browser needs a DOM video surface for a hovered tile. Add its
-// geometry binding to a build-local copy, leaving the desktop UI untouched.
+// The browser overlays a DOM video on the hovered card. Only override the
+// library view, resolving all other imports from the original dashboard UI.
 fn main() {
     let output = PathBuf::from(env::var_os("OUT_DIR").unwrap());
-    let ui = format!("{}/../../apps/dashboard/ui", env!("CARGO_MANIFEST_DIR")).replace('\\', "/");
-    let mut library = include_str!("../../apps/dashboard/ui/features/library.slint")
-        .replace("\"../", &format!("\"{ui}/features/../"));
-    for (anchor, addition) in [
+    let mut library = include_str!("../../apps/dashboard/ui/features/library.slint").to_owned();
+    for (marker, code) in [
+        ("/* @demo-hover */", include_str!("hover.slint")),
         (
-            "component Tile inherits Rectangle {",
-            include_str!("hover.slint"),
-        ),
-        (
-            "for card[index] in group.cards: Tile {",
-            "
-            clip-top: toolbar.absolute-position.y + toolbar.height + 4px;
-            clip-bottom: root.absolute-position.y + root.height - 4px;",
+            "/* @demo-viewport */",
+            "clip-top: toolbar.absolute-position.y + toolbar.height + 4px;
+             clip-bottom: root.absolute-position.y + root.height - 4px;",
         ),
     ] {
-        assert_eq!(
-            library.matches(anchor).count(),
-            1,
-            "Missing Slint hook: {anchor}"
-        );
-        library = library.replace(anchor, &format!("{anchor}\n{addition}"));
+        assert_eq!(library.matches(marker).count(), 1, "Expected one {marker}");
+        library = library.replace(marker, code);
     }
     library.push_str("\nexport global BrowserPreview { callback layout(string, length, length, length, length, length, length, length, length, length, bool); }");
-    fs::write(output.join("library.slint"), library).unwrap();
-    let app = include_str!("../../apps/dashboard/ui/app.slint")
-        .replace("\"../../../assets/", &format!("\"{ui}/../../../assets/"))
-        .replace("\"features/library.slint\"", "\"library.slint\"")
-        .replace("\"features/", &format!("\"{ui}/features/"))
-        .replace("\"shell/", &format!("\"{ui}/shell/"))
-        .replace("\"shared/", &format!("\"{ui}/shared/"));
+    fs::create_dir_all(output.join("features")).unwrap();
+    fs::write(output.join("features/library.slint"), library).unwrap();
     let entry = output.join("app.slint");
     fs::write(
         &entry,
-        format!("{app}\nexport {{ BrowserPreview }} from \"library.slint\";"),
+        concat!(
+            include_str!("../../apps/dashboard/ui/app.slint"),
+            "\nexport { BrowserPreview } from \"features/library.slint\";"
+        ),
     )
     .unwrap();
     let config = slint_build::CompilerConfiguration::new()
+        .with_include_paths(vec![
+            "../../apps/dashboard/ui".into(),
+            "../../apps/dashboard/ui/features".into(),
+        ])
         .with_style("fluent-dark".into())
         .embed_resources(slint_build::EmbedResourcesKind::EmbedFiles);
     slint_build::compile_with_config(entry, config)
