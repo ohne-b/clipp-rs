@@ -16,7 +16,8 @@ pub(crate) fn load_settings(root: &Path) -> Result<Settings> {
             );
             let mut s = String::new();
             file.take(64 * 1024).read_to_string(&mut s)?;
-            let settings: Settings = serde_json::from_str(&s).context("Invalid settings.json")?;
+            let json = s.strip_prefix('\u{feff}').unwrap_or(&s);
+            let settings: Settings = serde_json::from_str(json).context("Invalid settings.json")?;
             settings.validate()?;
             Ok(settings)
         }
@@ -36,6 +37,29 @@ pub(crate) fn store_settings(root: &Path, settings: &Settings) -> Result<()> {
     file.sync_all()?;
     drop(file);
     fs::rename(tmp, root.join("settings.json"))?;
+    Ok(())
+}
+
+#[test]
+fn settings_accept_a_utf8_bom_without_relaxing_validation() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let path = root.path().join("settings.json");
+    fs::write(&path, "\u{feff} {\r\n  \"fps\": 25\r\n}\r\n")?;
+    let settings = load_settings(root.path())?;
+    assert_eq!(settings.fps, 25);
+    store_settings(root.path(), &settings)?;
+    assert_eq!(load_settings(root.path())?, settings);
+
+    for invalid in [
+        r#"{"fps":25,"fps":30}"#,
+        r#"{"fps":0}"#,
+        r#"{"unknown_recording_option":true}"#,
+    ] {
+        let contents = format!("\u{feff}{invalid}");
+        fs::write(&path, &contents)?;
+        assert!(load_settings(root.path()).is_err());
+        assert_eq!(fs::read_to_string(&path)?, contents);
+    }
     Ok(())
 }
 
