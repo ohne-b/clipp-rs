@@ -14,7 +14,6 @@ workspace = true
 sha2 = "0.10"
 png = "0.18"
 base64 = "0.22"
-chrono = { version = "0.4", default-features = false, features = ["std"] }
 minisign-verify = "0.3"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 semver = "1"

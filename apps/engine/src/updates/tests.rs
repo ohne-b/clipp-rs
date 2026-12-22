@@ -54,6 +54,38 @@ fn manifest_restricts_release_and_verifies_installer_bytes() {
 }
 
 #[test]
+fn manifest_accepts_optional_metadata_but_requires_unambiguous_installation_fields() -> Result<()> {
+    let (key, json, setup) = fixture();
+    let tag = version(TAG)?;
+    let mut data: serde_json::Value = serde_json::from_slice(&json)?;
+    data["notes"] = "New release".into();
+    data["pub_date"] = "2026-01-02T04:04:05.123+01:00".into();
+    data["extra"] = serde_json::json!({"revision": 3});
+    data["platforms"]["future"] = serde_json::json!({});
+    data["platforms"]["windows-x86_64-nsis"]["size"] = setup.len().into();
+    manifest::parse(&serde_json::to_vec(&data)?, &tag)?.verify_setup(
+        setup.as_bytes(),
+        &key,
+        || Ok(()),
+    )?;
+    let object = data.as_object_mut().unwrap();
+    object.remove("notes");
+    object.remove("pub_date");
+    let minimal = serde_json::to_string(&data)?;
+    manifest::parse(minimal.as_bytes(), &tag)?;
+    for invalid in [
+        minimal.replace(r#""schemaVersion":2"#, r#""schemaVersion":3"#),
+        minimal.replace(r#""version":"#, r#""version":"1.0.0","version":"#),
+        minimal.replace(r#""url":"#, r#""url":"other","url":"#),
+        minimal.replace("windows-x86_64-nsis", "unsupported"),
+        format!("{minimal}{}", " ".repeat(manifest::MANIFEST_LIMIT)),
+    ] {
+        assert!(manifest::parse(invalid.as_bytes(), &tag).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn channels_advance_only_to_supported_newer_releases() {
     let (_key, json, _) = fixture();
     let beta = manifest::parse(&json, &version(TAG).unwrap()).unwrap();

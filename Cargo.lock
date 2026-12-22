@@ -799,7 +799,6 @@ version = "0.1.0-alpha.9"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
- "chrono",
  "clipp-protocol",
  "cpal",
  "embed-resource",
