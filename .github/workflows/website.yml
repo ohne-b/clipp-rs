@@ -1,0 +1,42 @@
+name: Website
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    paths: &website
+      - '.github/workflows/website.yml'
+      - 'website/**'
+      - 'apps/dashboard/ui/**'
+      - 'assets/**'
+      - 'LICENSE.md'
+      - 'rust-toolchain.toml'
+  push:
+    branches: [main]
+    paths: *website
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: website-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  website:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: website
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: website/.nvmrc
+          package-manager-cache: false
+      - run: cargo fmt --manifest-path demo/Cargo.toml -- --check
+      - run: npm ci
+      - run: npm test
+      - run: npm run check

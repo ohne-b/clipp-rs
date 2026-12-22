@@ -79,7 +79,19 @@ pub(crate) fn populate_shortcuts(ui: &Dashboard, settings: &Settings, shortcuts:
     ui.set_session_shortcut_display(settings.session_hotkey.as_str().into());
 }
 
-pub(crate) fn populate(ui: &Dashboard, settings: &Settings, sources: &mut Sources) {
+// A custom choice stays in the dropdown until the form is repopulated, even
+// after another value has been submitted or acknowledged by the recorder.
+#[derive(Default)]
+pub(crate) struct SavedChoices {
+    size: (u32, u32),
+    fps: u32,
+    replay_seconds: u32,
+    bitrate_kbps: u32,
+    budget_gib: u32,
+    alternate_seconds: u32,
+}
+
+pub(crate) fn populate(ui: &Dashboard, settings: &Settings, sources: &mut Sources) -> SavedChoices {
     let store = ui.global::<Store>();
     store.set_has_discord_game(settings.discord_game.is_some());
     store.set_discord_game(settings.discord_game.unwrap_or(true));
@@ -102,18 +114,23 @@ pub(crate) fn populate(ui: &Dashboard, settings: &Settings, sources: &mut Source
                 .unwrap_or_default()
                 .into(),
         );
-        store.set_budget_index(
-            BUDGET
-                .iter()
-                .position(|v| *v == p.budget_gib)
-                .map_or(-1, |i| i as i32),
-        );
-        store.set_alternate_index(
-            BUFFER
-                .iter()
-                .position(|v| *v == p.alternate_seconds)
-                .unwrap_or(1) as i32,
-        );
+        let (index, labels) = options(&BUDGET, p.budget_gib, |limit| match limit {
+            0 => "Unlimited".into(),
+            _ => format!("{limit} GiB"),
+        });
+        store.set_budget_options(labels);
+        store.set_budget_index(index);
+        let alternate = match p.alternate_seconds {
+            0 => 30,
+            seconds => seconds,
+        };
+        let (index, labels) = options(&BUFFER, alternate, |seconds| match seconds {
+            1 => "1 second".into(),
+            120 | 180 | 300 => format!("{} minutes", seconds / 60),
+            _ => format!("{seconds} seconds"),
+        });
+        store.set_alternate_options(labels);
+        store.set_alternate_index(index);
         store.set_include_game_audio(p.game_volume.is_some());
         store.set_game_volume(f32::from(p.game_volume.unwrap_or(100)));
         store.set_talk_index(
@@ -198,6 +215,17 @@ pub(crate) fn populate(ui: &Dashboard, settings: &Settings, sources: &mut Source
             .position(|encoder| *encoder == settings.encoder)
             .unwrap_or_default() as i32,
     );
+    SavedChoices {
+        size: (settings.width, settings.height),
+        fps: settings.fps,
+        replay_seconds: settings.replay_seconds,
+        bitrate_kbps: settings.bitrate_kbps,
+        budget_gib: settings.preferences.as_ref().map_or(0, |p| p.budget_gib),
+        alternate_seconds: settings
+            .preferences
+            .as_ref()
+            .map_or(0, |p| p.alternate_seconds),
+    }
 }
 
 pub(crate) fn capture_caption(ui: &Dashboard, settings: &Settings, sources: &Sources) {
@@ -261,7 +289,12 @@ pub(crate) fn active_sources(ui: &Dashboard, settings: &Settings, sources: &Sour
     store.set_active_system_audio(system.map_or("Off", |v| v.label.as_str()).into());
 }
 
-pub(crate) fn read(ui: &Dashboard, mut settings: Settings, sources: &Sources) -> Settings {
+pub(crate) fn read(
+    ui: &Dashboard,
+    mut settings: Settings,
+    sources: &Sources,
+    saved: &SavedChoices,
+) -> Settings {
     use slint::Model;
     let store = ui.global::<Store>();
     if settings.discord_game.is_some() {
@@ -279,8 +312,12 @@ pub(crate) fn read(ui: &Dashboard, mut settings: Settings, sources: &Sources) ->
     if let Some(p) = &mut settings.preferences {
         let path = store.get_storage_folder();
         p.library_folder = (!path.is_empty()).then(|| std::path::PathBuf::from(path.as_str()));
-        p.budget_gib = choice(&BUDGET, store.get_budget_index(), p.budget_gib);
-        p.alternate_seconds = choice(&BUFFER, store.get_alternate_index(), p.alternate_seconds);
+        p.budget_gib = choice(&BUDGET, store.get_budget_index(), saved.budget_gib);
+        p.alternate_seconds = choice(
+            &BUFFER,
+            store.get_alternate_index(),
+            saved.alternate_seconds,
+        );
         p.talk_key = choice(&TALK, store.get_talk_index(), p.talk_key);
         p.separate_tracks = store.get_separate_tracks();
         p.game_volume = store
@@ -309,14 +346,10 @@ pub(crate) fn read(ui: &Dashboard, mut settings: Settings, sources: &Sources) ->
         options.mono_mic = store.get_mono_mic();
         options.recording_sounds = store.get_recording_sounds();
     }
-    (settings.width, settings.height) = choice(
-        &SIZES,
-        ui.get_size_index(),
-        (settings.width, settings.height),
-    );
-    settings.fps = choice(&FPS, ui.get_fps_index(), settings.fps);
-    settings.replay_seconds = choice(&BUFFER, ui.get_buffer_index(), settings.replay_seconds);
-    settings.bitrate_kbps = choice(&BITRATE, ui.get_quality_index(), settings.bitrate_kbps);
+    (settings.width, settings.height) = choice(&SIZES, ui.get_size_index(), saved.size);
+    settings.fps = choice(&FPS, ui.get_fps_index(), saved.fps);
+    settings.replay_seconds = choice(&BUFFER, ui.get_buffer_index(), saved.replay_seconds);
+    settings.bitrate_kbps = choice(&BITRATE, ui.get_quality_index(), saved.bitrate_kbps);
     settings.encoder = choice(&ENCODERS, ui.get_encoder_index(), settings.encoder.as_str()).into();
     settings.target = picked(&sources.targets, ui.get_target_index(), &settings.target);
     settings.desktop_audio = picked(
@@ -578,6 +611,64 @@ mod tests {
         assert_eq!((options.system_volume, options.mic_volume), (35, 15));
         assert_eq!(current.session_hotkey, "F23");
         assert_ne!(current.replay_enabled, before.replay_enabled);
+    }
+
+    #[test]
+    fn custom_storage_and_replay_choices_survive_unrelated_edits() -> anyhow::Result<()> {
+        use slint::Model;
+        let ui = crate::test_dashboard()?;
+        let store = ui.global::<Store>();
+        let mut sources = Sources::default();
+        let base = Settings {
+            fps: 25,
+            width: 1440,
+            height: 900,
+            bitrate_kbps: 9000,
+            replay_seconds: 50,
+            preferences: Some(clipp_protocol::Preferences {
+                budget_gib: 42,
+                alternate_seconds: 45,
+                alternate_key: "F9".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        base.validate()?;
+        let saved = populate(&ui, &base, &mut sources);
+        assert_eq!(
+            store
+                .get_budget_options()
+                .row_data(store.get_budget_index() as usize)
+                .unwrap(),
+            "42 GiB"
+        );
+        assert_eq!(
+            store
+                .get_alternate_options()
+                .row_data(store.get_alternate_index() as usize)
+                .unwrap(),
+            "45 seconds"
+        );
+        ui.set_fps_index(0);
+        let updated = read(&ui, base.clone(), &sources, &saved);
+        assert_eq!(updated.fps, 24);
+        assert_eq!(updated.preferences, base.preferences);
+        store.set_budget_index(0);
+        store.set_alternate_index(1);
+        ui.set_size_index(0);
+        ui.set_quality_index(0);
+        ui.set_buffer_index(0);
+        let chosen = read(&ui, updated, &sources, &saved);
+        let prefs = chosen.preferences.as_ref().unwrap();
+        assert_eq!((prefs.budget_gib, prefs.alternate_seconds), (0, 30));
+        store.set_budget_index(BUDGET.len() as i32);
+        store.set_alternate_index(BUFFER.len() as i32);
+        ui.set_size_index(SIZES.len() as i32);
+        ui.set_fps_index(FPS.len() as i32);
+        ui.set_quality_index(BITRATE.len() as i32);
+        ui.set_buffer_index(BUFFER.len() as i32);
+        assert_eq!(read(&ui, chosen, &sources, &saved), base);
+        Ok(())
     }
 
     #[test]

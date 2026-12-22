@@ -84,8 +84,22 @@ It checks the portable build and setup with a separate per-user installer identi
 [Validation](../.github/workflows/validation.yml) skips draft PRs and most
 documentation changes. Changes to the changelog, license, packaged media guide
 or packaging files can trigger it. Ready PRs check formatting and run dashboard
-or workspace tests. Main and manual runs also lint, package and test installation.
+or workspace tests. Changes to scripts, workflows, release resources or the
+changelog also run the release tool tests. Main and manual runs also lint,
+package and test installation.
 Dispatch Validation on the branch for full checks before merging.
+
+[Website](../.github/workflows/website.yml) checks the site and its browser
+demo when their sources, shared dashboard UI, assets, license or Rust toolchain
+change. Website-only PRs skip desktop validation. To reproduce the site checks,
+use Node.js 24 and run these commands from `website`.
+
+```powershell
+cargo fmt --manifest-path demo/Cargo.toml -- --check
+npm ci
+npm test
+npm run check
+```
 
 ## For maintainers
 

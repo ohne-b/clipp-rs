@@ -114,6 +114,7 @@ component ClipMenu inherits Action {
 }
 
 component Tile inherits Rectangle {
+    /* @demo-hover */
     in property <ClipCard> card;
     private property <length> control-inset: 10px;
     private property <bool> pointer-focus;
@@ -547,6 +548,7 @@ export component Library inherits Rectangle {
                     height: self.header-height + ceil(group.cards.length / self.columns) * (self.tile-height + self.gap);
                     if group.heading != "": Text { x: 0px; y: 0px; height: 22px; text: group.heading; font-size: 12px; font-weight: 600; color: Theme.muted; vertical-alignment: center; }
                     for card[index] in group.cards: Tile {
+                        /* @demo-viewport */
                         property <length> left: mod(index, grid.columns) * (grid.column + grid.gap);
                         x: grid.snap(self.left);
                         y: grid.snap(grid.header-height + floor(index / grid.columns) * (grid.tile-height + grid.gap));

@@ -48,26 +48,23 @@ pub fn asset(v: &Version, name: &str) -> String {
     format!("{RELEASES}/download/v{v}/{name}")
 }
 
+// Only consume installation fields. Notes, dates and other platforms are
+// publisher metadata and can evolve independently of this client.
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct Manifest {
     #[serde(rename = "schemaVersion")]
     schema: u32,
     version: String,
-    notes: String,
-    pub_date: String,
     platforms: Platforms,
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct Platforms {
     #[serde(rename = "windows-x86_64-nsis")]
     windows: Artifact,
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct Artifact {
     url: String,
     signature: String,
@@ -99,17 +96,6 @@ pub fn parse(json: &[u8], expected: &Version) -> Result<Release> {
     ensure!(
         manifest.schema == 2 && v == *expected,
         "Metadata does not match the selected release"
-    );
-    ensure!(
-        manifest.notes == format!("[Check release notes on GitHub]({RELEASES}/tag/v{v})"),
-        "Unexpected release notes URL"
-    );
-    let date = chrono::NaiveDateTime::parse_from_str(&manifest.pub_date, "%Y-%m-%dT%H:%M:%SZ")?;
-    ensure!(
-        manifest.pub_date.len() == 20
-            && !manifest.pub_date.ends_with("60Z")
-            && date.format("%Y-%m-%dT%H:%M:%SZ").to_string() == manifest.pub_date,
-        "Invalid release date"
     );
     let artifact = manifest.platforms.windows;
     ensure!(

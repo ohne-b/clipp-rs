@@ -97,6 +97,15 @@ function checkSize(file) {
   if (size === 0 || size > 512 * 1024 * 1024) fail('Setup must be nonempty and at most 512 MiB.');
 }
 
+function parseManifest(source) {
+  const data = JSON.parse(source);
+  // Every colon outside a JSON string is an object member. JSON.parse drops
+  // duplicate members, even when their names use different escape sequences.
+  const members = text => text.replace(/"(?:[^"\\]|\\.)*"/g, '').split(':').length - 1;
+  if (members(source) !== members(JSON.stringify(data))) fail('Duplicate manifest key.');
+  return data;
+}
+
 export function verifyAssets(directory, version, setupHash) {
   const names = [...assetNames(version), 'SHA256SUMS'].sort();
   if (!isDeepStrictEqual(readdirSync(directory).sort(), names)) fail('Unexpected release asset set.');
@@ -104,7 +113,7 @@ export function verifyAssets(directory, version, setupHash) {
   checkSize(setup);
   if (digest(setup) !== setupHash) fail('Setup differs from the tested build.');
   if (statSync(join(directory, 'latest.json')).size > 65536) fail('Manifest is too large.');
-  const data = readJson(join(directory, 'latest.json'));
+  const data = parseManifest(read(join(directory, 'latest.json')));
   const encoded = data.platforms?.[platform]?.signature;
   if (typeof encoded !== 'string' || encoded.length > 4096) fail('Missing or oversized installer signature.');
   const signature = Buffer.from(encoded, 'base64').toString('utf8');
@@ -136,14 +145,17 @@ export function workspaceVersion(cwd = root) {
 }
 
 const releaseHeading = version => `## [v${version}](${url}/releases/tag/v${version})`;
+const unreleasedHeading = /^ {0,3}##[ \t]+Unreleased[ \t]*\r?$/gm;
+const issueFooter = `Please [open an issue](${url}/issues/new) to report bugs or request features.`;
 
 export function notesFor(version, source) {
   packageVersion(version);
-  const sections = source.replaceAll('\r\n', '\n').split(/^## /m).slice(1);
-  const entries = sections.filter(section => !section.startsWith('Unreleased\n')).map(section => {
+  const sections = source.replaceAll('\r\n', '\n').split(/^ {0,3}##[ \t]+/m).slice(1);
+  const entries = sections.filter(section => !/^Unreleased[ \t]*(?:\n|$)/.test(section)).map(section => {
     const [heading, ...lines] = section.split('\n');
     const match = /^\[v([^\]]+)\]/.exec(heading);
-    if (!match || !heading.startsWith(releaseHeading(match[1]).slice(3) + ' ') || !/ \d{4}-\d\d-\d\d$/.test(heading))
+    const title = heading.trimEnd().replace(/[ \t]+/g, ' ');
+    if (!match || !title.startsWith(releaseHeading(match[1]).slice(3) + ' ') || !/ \d{4}-\d\d-\d\d$/.test(title))
       fail('Use a linked version and ISO date for every changelog release heading.');
     packageVersion(match[1]);
     return { version: match[1], notes: lines.join('\n').trim() };
@@ -153,11 +165,14 @@ export function notesFor(version, source) {
   }
   if (entries[0]?.version !== version) fail('The newest changelog entry must match the release.');
   const notes = entries[0].notes;
-  if (!notes.startsWith('- ') || notes.length > 16000 || notes.split('\n').some(line => line && !/^(?:- \S|  \S|   )/.test(line)) ||
-      /Changelog:|open an issue/i.test(notes)) fail('Write release notes as Markdown bullets without generated footers.');
+  const lines = notes.split('\n').map(line => line.trim());
+  if (notes.length > 16000 || !lines.some(line => line && !/^#{1,6}(?:\s|$)/.test(line)))
+    fail('Write release notes with content of at most 16000 characters.');
+  if (lines.some(line => line === issueFooter || line.startsWith(`Changelog: ${url}/compare/`) || line.startsWith(`Changelog: ${url}/commits/`)))
+    fail('Omit the generated release footers.');
   const previous = entries.slice(1).find(entry => version.includes('-') || !entry.version.includes('-'));
   const change = previous ? `compare/v${previous.version}...v${version}` : `commits/v${version}`;
-  return `${notes}\n\nChangelog: ${url}/${change}\n\nPlease [open an issue](${url}/issues/new) to report bugs or request features.\n`;
+  return `${notes}\n\nChangelog: ${url}/${change}\n\n${issueFooter}\n`;
 }
 
 export function prepare(next, cwd = root) {
@@ -165,10 +180,10 @@ export function prepare(next, cwd = root) {
   const changePath = join(cwd, 'CHANGELOG.md');
   const log = read(changePath);
   const order = compareVersions(next, current);
-  if (order < 0 || (order === 0 && /^## \[v/m.test(log))) fail('The next release must advance the workspace version.');
-  if ([...log.matchAll(/^## Unreleased\r?$/gm)].length !== 1) fail('Expected one Unreleased changelog section.');
+  if (order < 0 || (order === 0 && /^ {0,3}##[ \t]+\[v/m.test(log))) fail('The next release must advance the workspace version.');
+  if ([...log.matchAll(unreleasedHeading)].length !== 1) fail('Expected one Unreleased changelog section.');
   const day = new Date().toISOString().slice(0, 10);
-  const changedLog = log.replace(/^## Unreleased\r?$/m, `## Unreleased\n\n${releaseHeading(next)} ${day}`);
+  const changedLog = log.replace(unreleasedHeading, `## Unreleased\n\n${releaseHeading(next)} ${day}`);
   notesFor(next, changedLog);
   const cargo = join(cwd, 'Cargo.toml');
   const lock = join(cwd, 'Cargo.lock');

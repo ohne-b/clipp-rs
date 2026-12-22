@@ -51,7 +51,7 @@ export component StorageSettings inherits VerticalLayout {
             label: "Recording storage limit"; last: true;
             SettingChoice {
                 accessible-label: "Recording storage limit";
-                model: ["Unlimited", "5 GiB", "10 GiB", "25 GiB", "50 GiB", "100 GiB", "250 GiB", "500 GiB"];
+                model: Store.budget-options;
                 current-index <=> Store.budget-index;
             }
         }

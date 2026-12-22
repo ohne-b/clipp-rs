@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{media_process::mp4_metadata, work::Render};
 use clipp_protocol::{
-    Clip, ClipEdit, EditOutput, Quality, RenderState,
+    Clip, ClipEdit, EditOutput, MAX_EDIT_TITLE_CHARS, Quality, RenderState,
     media::{file_input, media_command, run_media},
 };
 use std::{
@@ -32,10 +32,12 @@ impl Library {
         let target = match &edit.output {
             EditOutput::Library { title } => {
                 if title.trim().is_empty()
-                    || title.chars().count() > 120
+                    || title.chars().count() > MAX_EDIT_TITLE_CHARS
                     || title.contains(char::is_control)
                 {
-                    return Err("Choose a clip title of 1–120 characters".into());
+                    return Err(format!(
+                        "Choose a clip title of 1–{MAX_EDIT_TITLE_CHARS} characters"
+                    ));
                 }
                 self.root.join("media").join(&filename)
             }

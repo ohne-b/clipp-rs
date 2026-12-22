@@ -6,6 +6,7 @@ on:
       - '**'
       - '!**/*.md'
       - '!docs/images/**'
+      - '!website/**'
       - 'CHANGELOG.md'
       - 'LICENSE.md'
       - 'docs/media-tools.md'
@@ -46,18 +47,20 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
-      - name: Identify dashboard-only pull requests
+      - name: Identify affected pull request checks
         id: scope
         if: github.event_name == 'pull_request'
         run: |
-          $changed = git diff --name-only HEAD^1 HEAD
+          $changed = git diff --name-only --no-renames HEAD^1 HEAD
           if ($LASTEXITCODE) { throw 'Could not determine which files changed.' }
           $other = $changed | Where-Object { $_ -notmatch '^(apps/dashboard/(src|ui)/|assets/icons/|docs/images/|docs/usage\.md$|CHANGELOG\.md$)' }
           "dashboard_only=$([int](-not $other))" >> $env:GITHUB_OUTPUT
+          $release = $changed -match '^(scripts/|\.github/workflows/|assets/(clipp\.rc|update-key\.pub)$|CHANGELOG\.md$)'
+          "release_tools=$([int][bool]$release)" >> $env:GITHUB_OUTPUT
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Check release tools
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || steps.scope.outputs.release_tools == '1'
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           ./scripts/get-minisign.ps1

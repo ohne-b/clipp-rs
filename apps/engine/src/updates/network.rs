@@ -1,5 +1,5 @@
 use super::manifest::{self, MANIFEST_LIMIT, RELEASES, asset, version};
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use reqwest::{Client, StatusCode, header::LOCATION};
 use semver::Version;
 use serde::Deserialize;
@@ -7,7 +7,7 @@ use std::{io::Write, time::Duration};
 
 const API: &str = "https://api.github.com/repos/ohne-b/clipp-rs/releases";
 const PAGE_LIMIT: u64 = 2 * 1024 * 1024;
-const PAGES: usize = 10;
+const HISTORY_LIMIT: u64 = 20 * 1024 * 1024;
 
 pub fn client() -> Result<Client> {
     Ok(Client::builder()
@@ -163,13 +163,24 @@ async fn latest(client: &Client, prereleases: bool) -> Result<Option<Version>> {
             "Latest stable release has invalid or missing update metadata",
         )?));
     }
+    latest_in_history(HISTORY_LIMIT, async |page| {
+        get(client, &format!("{API}?per_page=100&page={page}")).await
+    })
+    .await
+}
+
+// Keep the total download budget and the check's outer timeout. GitHub's
+// release order need not match version order, so scan through the last page.
+async fn latest_in_history(
+    mut remaining: u64,
+    mut fetch: impl AsyncFnMut(usize) -> Result<reqwest::Response>,
+) -> Result<Option<Version>> {
     let mut best = None;
-    for page in 1..=PAGES {
-        let data = bytes(
-            get(client, &format!("{API}?per_page=100&page={page}")).await?,
-            PAGE_LIMIT,
-        )
-        .await?;
+    let mut page = 1;
+    loop {
+        ensure!(remaining > 0, "Release history exceeds the download budget");
+        let data = bytes(fetch(page).await?, PAGE_LIMIT.min(remaining)).await?;
+        remaining -= data.len() as u64;
         let entries: Vec<Entry> = serde_json::from_slice(&data)?;
         ensure!(entries.len() <= 100, "Too many releases on one page");
         best = best.max(
@@ -181,8 +192,8 @@ async fn latest(client: &Client, prereleases: bool) -> Result<Option<Version>> {
         if entries.len() < 100 {
             return Ok(best);
         }
+        page += 1;
     }
-    bail!("Release history exceeds the update check limit")
 }
 
 pub async fn discover(prereleases: bool) -> Result<Option<(Version, Vec<u8>)>> {
@@ -235,6 +246,38 @@ pub async fn write_setup(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prerelease_search_scans_beyond_ten_pages_within_the_download_budget() -> Result<()> {
+        let entry = serde_json::json!({
+            "tag_name": "v1.0.0", "draft": false, "prerelease": false,
+            "assets": [{"name": "latest.json"}]
+        });
+        let full = serde_json::to_string(&vec![entry.clone(); 100])?;
+        let mut beta = entry.clone();
+        beta["tag_name"] = "v2.0.0-beta.1".into();
+        beta["prerelease"] = true.into();
+        let mut draft = entry;
+        draft["tag_name"] = "v3.0.0".into();
+        draft["draft"] = true.into();
+        let last = serde_json::to_string(&[beta, draft])?;
+        let fetch = async |page| {
+            let body = if page <= 10 { &full } else { &last };
+            Ok(http::Response::builder().body(body.clone())?.into())
+        };
+        let runtime = tokio::runtime::Builder::new_current_thread().build()?;
+        assert_eq!(
+            runtime.block_on(latest_in_history(HISTORY_LIMIT, fetch))?,
+            Some(version("2.0.0-beta.1")?)
+        );
+        assert!(
+            runtime
+                .block_on(latest_in_history(full.len() as u64 + 1, fetch))
+                .is_err()
+        );
+        Ok(())
+    }
+
     #[test]
     fn redirects_stay_on_github_asset_storage() {
         let good = "https://release-assets.githubusercontent.com/github-production-release-asset/123/abc-42?token=xx%2F";

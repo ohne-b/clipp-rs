@@ -30,6 +30,7 @@ use tempfile::TempDir;
 use tokio::sync::watch;
 
 const PREFS: &str = "update-settings.json";
+const PREFS_LIMIT: u64 = 4096;
 
 pub fn print_public_key() -> Result<()> {
     public_key()?;
@@ -37,17 +38,20 @@ pub fn print_public_key() -> Result<()> {
     Ok(())
 }
 
-#[derive(Clone, Copy, Serialize, Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(default)]
 struct Preferences {
     auto_check: bool,
     allow_prereleases: bool,
+    #[serde(flatten, skip_deserializing)]
+    extra: std::collections::BTreeMap<String, Box<serde_json::value::RawValue>>,
 }
 impl Default for Preferences {
     fn default() -> Self {
         Self {
             auto_check: true,
             allow_prereleases: false,
+            extra: Default::default(),
         }
     }
 }
@@ -55,8 +59,20 @@ impl Preferences {
     fn read(root: &Path) -> Result<Self> {
         match File::open(root.join(PREFS)) {
             Ok(file) => {
-                ensure!(file.metadata()?.len() <= 4096, "Invalid update preferences");
-                Ok(serde_json::from_reader(file.take(4097))?)
+                let mut text = String::new();
+                file.take(PREFS_LIMIT + 1).read_to_string(&mut text)?;
+                ensure!(
+                    text.len() as u64 <= PREFS_LIMIT,
+                    "Invalid update preferences"
+                );
+                let json = text.strip_prefix('\u{feff}').unwrap_or(&text);
+                // Validate known fields (including duplicates) before collecting
+                // opaque values. Keeping raw JSON avoids rounding future IDs.
+                let mut prefs: Self = serde_json::from_str(json)?;
+                prefs.extra = serde_json::from_str(json)?;
+                prefs.extra.remove("auto_check");
+                prefs.extra.remove("allow_prereleases");
+                Ok(prefs)
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
             Err(e) => Err(e.into()),
@@ -141,7 +157,7 @@ impl Updates {
             .map(|e| format!("Could not read update preferences. {e}"));
         let prefs = prefs.unwrap_or(Preferences {
             auto_check: false,
-            allow_prereleases: false,
+            ..Default::default()
         });
         let mut state = UpdateStatus {
             installed: install_dir.is_some(),
@@ -208,11 +224,15 @@ impl Updates {
 
     pub fn preferences(&mut self, channel: Option<bool>, automatic: Option<bool>) -> Result<()> {
         self.idle()?;
-        let next = Preferences {
-            allow_prereleases: channel.unwrap_or(self.state.allow_prereleases),
-            auto_check: automatic.unwrap_or(self.state.auto_check),
-        };
-        helper::write_json(&self.root, PREFS, &next)?;
+        let mut next = Preferences::read(&self.root)?;
+        next.allow_prereleases = channel.unwrap_or(self.state.allow_prereleases);
+        next.auto_check = automatic.unwrap_or(self.state.auto_check);
+        let bytes = serde_json::to_vec(&next)?;
+        ensure!(
+            bytes.len() as u64 <= PREFS_LIMIT,
+            "Update preferences are too large"
+        );
+        helper::write_bytes(&self.root, PREFS, &bytes)?;
         if self.state.allow_prereleases != next.allow_prereleases {
             self.clear_offer();
             self.state.phase = Phase::Idle;
