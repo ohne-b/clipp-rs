@@ -240,6 +240,15 @@ test('Windows signing and hosted publication round trip rejects altered artifact
     const setupSig = Buffer.from(entry.signature, 'base64').toString();
     assert.equal(entry.url, `https://github.com/${repo}/releases/download/${tag}/${name}`);
     assert.ok(setupSig.includes('trusted comment: desktop:' + version));
+    const reordered = Object.fromEntries(Object.entries(manifest).reverse());
+    writeFileSync(manifestFile, JSON.stringify(reordered, null, '\t'));
+    checksum();
+    assert.equal(verifyAssets(signed, version, hash), setupSig);
+    for (const [field, duplicate] of [['"version"', '"vers\\u0069on"'], ['"url"', '"url"']]) {
+      writeFileSync(manifestFile, original.toString().replace(field, duplicate + ': "ignored", ' + field));
+      checksum();
+      assert.throws(() => verifyAssets(signed, version, hash), /Duplicate/);
+    }
     // A changed installer signature must fail even with matching checksums.
     const lines = setupSig.split('\n');
     lines[3] = (lines[3][0] === 'A' ? 'B' : 'A') + lines[3].slice(1);

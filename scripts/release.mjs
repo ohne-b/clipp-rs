@@ -97,6 +97,15 @@ function checkSize(file) {
   if (size === 0 || size > 512 * 1024 * 1024) fail('Setup must be nonempty and at most 512 MiB.');
 }
 
+function parseManifest(source) {
+  const data = JSON.parse(source);
+  // Every colon outside a JSON string is an object member. JSON.parse drops
+  // duplicate members, even when their names use different escape sequences.
+  const members = text => text.replace(/"(?:[^"\\]|\\.)*"/g, '').split(':').length - 1;
+  if (members(source) !== members(JSON.stringify(data))) fail('Duplicate manifest key.');
+  return data;
+}
+
 export function verifyAssets(directory, version, setupHash) {
   const names = [...assetNames(version), 'SHA256SUMS'].sort();
   if (!isDeepStrictEqual(readdirSync(directory).sort(), names)) fail('Unexpected release asset set.');
@@ -104,7 +113,7 @@ export function verifyAssets(directory, version, setupHash) {
   checkSize(setup);
   if (digest(setup) !== setupHash) fail('Setup differs from the tested build.');
   if (statSync(join(directory, 'latest.json')).size > 65536) fail('Manifest is too large.');
-  const data = readJson(join(directory, 'latest.json'));
+  const data = parseManifest(read(join(directory, 'latest.json')));
   const encoded = data.platforms?.[platform]?.signature;
   if (typeof encoded !== 'string' || encoded.length > 4096) fail('Missing or oversized installer signature.');
   const signature = Buffer.from(encoded, 'base64').toString('utf8');
