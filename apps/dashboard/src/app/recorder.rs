@@ -210,7 +210,7 @@ impl App {
         let current = self.settings.insert(status.settings);
         if refresh_settings {
             if self.pending_settings == 0 {
-                settings::populate(ui, current, &mut self.sources);
+                self.settings_choices = settings::populate(ui, current, &mut self.sources);
             } else {
                 settings::capture_caption(ui, current, &self.sources);
             }
@@ -244,7 +244,10 @@ impl App {
 
     pub(super) fn save_settings(&mut self, ui: &Dashboard) {
         if let Some(base) = self.submitted_settings.as_ref().or(self.settings.as_ref()) {
-            self.submit_settings(ui, settings::read(ui, base.clone(), &self.sources));
+            self.submit_settings(
+                ui,
+                settings::read(ui, base.clone(), &self.sources, &self.settings_choices),
+            );
         }
     }
 
@@ -263,7 +266,7 @@ impl App {
             self.sync_pending_settings(ui);
             return;
         }
-        settings::populate(ui, base, &mut self.sources);
+        self.settings_choices = settings::populate(ui, base, &mut self.sources);
     }
 
     pub(super) fn settings_result(&mut self, ui: &Dashboard, result: Result<(), String>) {
@@ -274,7 +277,7 @@ impl App {
             if let Some(current) = &self.settings
                 && (result.is_err() || Some(current) != submitted.as_ref())
             {
-                settings::populate(ui, current, &mut self.sources);
+                self.settings_choices = settings::populate(ui, current, &mut self.sources);
             }
         }
         if let Err(e) = result {
