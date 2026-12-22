@@ -302,6 +302,36 @@ fn verified_download_handoff_waits_for_exact_child_and_recovers_on_failure() -> 
 }
 
 #[test]
+fn preference_edits_keep_future_fields_and_preserve_unreadable_files() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let path = root.path().join(PREFS);
+    let extra = r#"{"id":1234567890123456789012345}"#;
+    fs::write(
+        &path,
+        format!("\u{feff}{{\"future\":{extra},\"auto_check\":false}}"),
+    )?;
+    let (events, _) = mpsc::sync_channel(2);
+    let mut updater = Updates::new(root.path(), events);
+    updater.preferences(Some(true), None)?;
+    let prefs = Preferences::read(root.path())?;
+    assert!(!prefs.auto_check && prefs.allow_prereleases);
+    assert_eq!(prefs.extra["future"].get(), extra);
+
+    for contents in [
+        r#"{"auto_check":false,"auto_check":true}"#.to_owned(),
+        r#"{"allow_prereleases":"yes"}"#.to_owned(),
+        format!(r#"{{"future":"{}"}}"#, "x".repeat(4070)),
+        " ".repeat(4097),
+    ] {
+        fs::write(&path, &contents)?;
+        assert!(updater.preferences(Some(false), None).is_err());
+        assert!(updater.status().allow_prereleases);
+        assert_eq!(fs::read_to_string(&path)?, contents);
+    }
+    Ok(())
+}
+
+#[test]
 fn cancelling_invalidates_completion_and_channel_change_discards_offer() -> Result<()> {
     let root = tempfile::tempdir()?;
     let (events, rx) = mpsc::sync_channel(2);

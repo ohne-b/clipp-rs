@@ -27,8 +27,12 @@ pub struct Outcome {
 }
 
 pub fn write_json(root: &Path, name: &str, value: &impl Serialize) -> Result<()> {
+    write_bytes(root, name, &serde_json::to_vec(value)?)
+}
+
+pub(super) fn write_bytes(root: &Path, name: &str, bytes: &[u8]) -> Result<()> {
     let mut tmp = tempfile::NamedTempFile::new_in(root)?;
-    serde_json::to_writer(&mut tmp, value)?;
+    tmp.write_all(bytes)?;
     tmp.as_file().sync_all()?;
     tmp.persist(root.join(name))?;
     Ok(())
