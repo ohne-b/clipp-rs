@@ -8,6 +8,7 @@ use crate::{
     features::library::timestamp,
     platform::filmstrip::{self, Filmstrip, Info, Sample},
 };
+use clipp_protocol::MAX_EDIT_TITLE_CHARS;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::{cell::RefCell, rc::Rc};
 
@@ -105,6 +106,15 @@ impl Session {
     }
 }
 
+fn suggested_title(source: &str) -> String {
+    const SUFFIX: &str = " – Clip";
+    let mut title: String = source.chars().take(MAX_EDIT_TITLE_CHARS).collect();
+    if title.chars().count() + SUFFIX.chars().count() <= MAX_EDIT_TITLE_CHARS {
+        title.push_str(SUFFIX);
+    }
+    title
+}
+
 impl App {
     fn open_editor(&mut self, ui: &Dashboard) {
         let Some(clip) = self
@@ -148,13 +158,7 @@ impl App {
         session.reset_frames(ui);
         self.editor = Some(session);
         ui.global::<Store>().set_bookmarks_open(false);
-        editor.set_title(
-            format!(
-                "{} – Clip",
-                clip.title.chars().take(110).collect::<String>()
-            )
-            .into(),
-        );
+        editor.set_title(suggested_title(&clip.title).into());
         editor.set_quality(1);
         editor.set_size_index(0);
         editor.set_custom_size("25".into());
@@ -525,6 +529,16 @@ mod tests {
             end: 10_010_000,
             cursor: 0,
         }
+    }
+
+    #[test]
+    fn suggested_titles_keep_the_original_name_before_adding_a_suffix() {
+        assert_eq!(suggested_title("Replay"), "Replay – Clip");
+        let fits = "🎥".repeat(MAX_EDIT_TITLE_CHARS - " – Clip".chars().count());
+        assert_eq!(suggested_title(&fits), format!("{fits} – Clip"));
+        let full = "🎥".repeat(MAX_EDIT_TITLE_CHARS);
+        assert_eq!(suggested_title(&full), full);
+        assert_eq!(suggested_title(&format!("{full} extra")), full);
     }
 
     #[test]
