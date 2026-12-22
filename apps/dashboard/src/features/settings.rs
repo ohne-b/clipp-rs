@@ -102,18 +102,23 @@ pub(crate) fn populate(ui: &Dashboard, settings: &Settings, sources: &mut Source
                 .unwrap_or_default()
                 .into(),
         );
-        store.set_budget_index(
-            BUDGET
-                .iter()
-                .position(|v| *v == p.budget_gib)
-                .map_or(-1, |i| i as i32),
-        );
-        store.set_alternate_index(
-            BUFFER
-                .iter()
-                .position(|v| *v == p.alternate_seconds)
-                .unwrap_or(1) as i32,
-        );
+        let (index, labels) = options(&BUDGET, p.budget_gib, |limit| match limit {
+            0 => "Unlimited".into(),
+            _ => format!("{limit} GiB"),
+        });
+        store.set_budget_options(labels);
+        store.set_budget_index(index);
+        let alternate = match p.alternate_seconds {
+            0 => 30,
+            seconds => seconds,
+        };
+        let (index, labels) = options(&BUFFER, alternate, |seconds| match seconds {
+            1 => "1 second".into(),
+            120 | 180 | 300 => format!("{} minutes", seconds / 60),
+            _ => format!("{seconds} seconds"),
+        });
+        store.set_alternate_options(labels);
+        store.set_alternate_index(index);
         store.set_include_game_audio(p.game_volume.is_some());
         store.set_game_volume(f32::from(p.game_volume.unwrap_or(100)));
         store.set_talk_index(
@@ -578,6 +583,48 @@ mod tests {
         assert_eq!((options.system_volume, options.mic_volume), (35, 15));
         assert_eq!(current.session_hotkey, "F23");
         assert_ne!(current.replay_enabled, before.replay_enabled);
+    }
+
+    #[test]
+    fn custom_storage_and_replay_choices_survive_unrelated_edits() -> anyhow::Result<()> {
+        use slint::Model;
+        let ui = crate::test_dashboard()?;
+        let store = ui.global::<Store>();
+        let mut sources = Sources::default();
+        let base = Settings {
+            preferences: Some(clipp_protocol::Preferences {
+                budget_gib: 42,
+                alternate_seconds: 45,
+                alternate_key: "F9".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        base.validate()?;
+        populate(&ui, &base, &mut sources);
+        assert_eq!(
+            store
+                .get_budget_options()
+                .row_data(store.get_budget_index() as usize)
+                .unwrap(),
+            "42 GiB"
+        );
+        assert_eq!(
+            store
+                .get_alternate_options()
+                .row_data(store.get_alternate_index() as usize)
+                .unwrap(),
+            "45 seconds"
+        );
+        ui.set_fps_index(0);
+        let updated = read(&ui, base.clone(), &sources);
+        assert_eq!(updated.fps, 24);
+        assert_eq!(updated.preferences, base.preferences);
+        store.set_budget_index(0);
+        store.set_alternate_index(1);
+        let chosen = read(&ui, updated, &sources).preferences.unwrap();
+        assert_eq!((chosen.budget_gib, chosen.alternate_seconds), (0, 30));
+        Ok(())
     }
 
     #[test]

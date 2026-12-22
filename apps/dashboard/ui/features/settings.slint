@@ -202,7 +202,7 @@ export component Settings inherits Rectangle {
             if root.quality && Store.has-preferences: GroupLabel { text: "SECOND REPLAY SHORTCUT"; }
             if root.quality && Store.has-preferences: SettingsGroup {
                 SettingRow { label: "Shortcut"; Action { label: "Edit second replay shortcut"; display-text: Store.saved-shortcuts.alternate == "" ? "Set shortcut" : Store.saved-shortcuts.alternate; symbol: @image-url("../../../../assets/icons/keyboard.svg"); clicked => { root.visit-settings(SettingsSection.shortcuts); } } }
-                SettingRow { label: "Save the last"; last:true; SettingChoice { model:["15 seconds","30 seconds","60 seconds","2 minutes","3 minutes","5 minutes"]; current-index <=> Store.alternate-index; } }
+                SettingRow { label: "Save the last"; last:true; SettingChoice { model: Store.alternate-options; current-index <=> Store.alternate-index; } }
             }
             if root.storage: StorageSettings {}
             if root.alerts && Store.has-theme: GroupLabel { text: "THEME"; }

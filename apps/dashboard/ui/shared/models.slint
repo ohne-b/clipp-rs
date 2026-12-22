@@ -78,8 +78,10 @@ export global Store {
     in property <string> storage-free;
     in property <float> storage-fraction: -1;
     out property <string> storage-usage: storage-used + (storage-used != "" && storage-free != "" ? ", " : "") + storage-free;
+    in property <[string]> budget-options: ["Unlimited", "5 GiB", "10 GiB", "25 GiB", "50 GiB", "100 GiB", "250 GiB", "500 GiB"];
     in-out property <int> budget-index;
     in-out property <int> retention-index: -1;
+    in property <[string]> alternate-options: ["15 seconds", "30 seconds", "60 seconds", "2 minutes", "3 minutes", "5 minutes"];
     in-out property <int> alternate-index;
     in property <[string]> playing-apps: ["Choose a running app"];
     in-out property <bool> include-game-audio;
