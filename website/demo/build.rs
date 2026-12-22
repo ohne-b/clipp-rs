@@ -28,13 +28,32 @@ fn main() {
         ),
     )
     .unwrap();
+    let ui = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../apps/dashboard/ui");
     let config = slint_build::CompilerConfiguration::new()
-        .with_include_paths(vec![
-            "../../apps/dashboard/ui".into(),
-            "../../apps/dashboard/ui/features".into(),
-        ])
+        .with_include_paths(vec![ui.clone(), ui.join("features")])
         .with_style("fluent-dark".into())
         .embed_resources(slint_build::EmbedResourcesKind::EmbedFiles);
-    slint_build::compile_with_config(entry, config)
+    // Slint also reports the generated copies as inputs. Watching those makes
+    // every build invalidate itself. include_str! already tracks their sources.
+    let rust = output.join("app.rs");
+    let inputs = slint_build::compile_with_output_path(entry, &rust, config)
         .expect("compile the desktop dashboard for the browser preview");
+    for path in inputs {
+        if !path.starts_with(&output) {
+            println!("cargo:rerun-if-changed={}", path.display());
+        }
+    }
+    for var in [
+        "SLINT_STYLE",
+        "SLINT_FONT_SIZES",
+        "SLINT_SCALE_FACTOR",
+        "SLINT_ASSET_SECTION",
+        "SLINT_EMBED_RESOURCES",
+        "SLINT_EMIT_DEBUG_INFO",
+        "SLINT_LIVE_PREVIEW",
+        "SLINT_BUNDLE_TRANSLATIONS",
+    ] {
+        println!("cargo:rerun-if-env-changed={var}");
+    }
+    println!("cargo:rustc-env=SLINT_INCLUDE_GENERATED={}", rust.display());
 }
