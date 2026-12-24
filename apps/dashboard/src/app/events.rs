@@ -1,6 +1,6 @@
 use super::{App, message};
 use crate::{
-    Dashboard,
+    AppPage, Dashboard,
     features::library::export_name,
     platform::{
         client::{Job, Update},
@@ -160,7 +160,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
                 let mut app = app.borrow_mut();
                 let error = app.meter.as_ref().and_then(|m| m.error());
                 let level = app.meter.as_ref().and_then(|m| m.level());
-                if ui.get_page() != super::SETTINGS
+                if ui.get_page() != AppPage::Settings
                     || ui.get_settings_section() != crate::SettingsSection::Audio
                     || index != ui.get_mic_index()
                     || start.elapsed().as_secs() >= 5
@@ -212,7 +212,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         let mut app = selection_app.borrow_mut();
         let ids = app.selection(&ui);
         if !ids.is_empty() {
-            let action = if app.browse.view == super::TRASH {
+            let action = if app.browse.view == AppPage::Trash {
                 TrashAction::Restore(ids)
             } else {
                 TrashAction::Move(ids)
@@ -224,7 +224,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     let state = app.clone();
     store.on_delete_trash(move |all| {
         let Some(ui) = weak.upgrade() else { return };
-        if state.borrow().browse.view != super::TRASH {
+        if state.borrow().browse.view != AppPage::Trash {
             return;
         }
         let ids = state.borrow().selection(&ui);

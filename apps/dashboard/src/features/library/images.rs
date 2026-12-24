@@ -1,6 +1,6 @@
 //! Decode off the event loop. Each loader owns one worker and retains the
 //! nearby cards only. Invalidating a batch also invalidates queued UI replies.
-use crate::{Dashboard, Store};
+use crate::{AppPage, Dashboard, Store};
 use slint::{ComponentHandle, Image, Model, Rgb8Pixel, Rgba8Pixel, SharedPixelBuffer};
 use std::{
     collections::HashMap,
@@ -213,7 +213,7 @@ impl Thumbnails {
         let mut y = 0.;
         let mut window = Vec::new();
         if !ui.get_player_open()
-            && ui.get_page() != crate::app::SETTINGS
+            && ui.get_page() != AppPage::Settings
             && let Some(viewport) = self.viewport
         {
             for group in groups.iter() {

@@ -1,5 +1,5 @@
-use super::{App, SETTINGS};
-use crate::{Dashboard, Store, platform::preview::Preview};
+use super::App;
+use crate::{AppPage, Dashboard, Store, platform::preview::Preview};
 use slint::{ComponentHandle, Image, TimerMode};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
@@ -59,7 +59,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
             return;
         }
         state.stop_preview(&ui);
-        if id.is_empty() || ui.get_player_open() || ui.get_page() == SETTINGS {
+        if id.is_empty() || ui.get_player_open() || ui.get_page() == AppPage::Settings {
             return;
         }
         let Some(clip) = state

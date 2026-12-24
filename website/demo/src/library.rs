@@ -65,25 +65,26 @@ impl Library {
             .filter(|item| {
                 let video = !item.card.duration.is_empty();
                 let matches_page = match page {
-                    1 => item.session,
-                    4 => !video,
-                    6 => item.card.favorite,
+                    AppPage::Sessions => item.session,
+                    AppPage::Screenshots => !video,
+                    AppPage::Favorites => item.card.favorite,
                     _ => true,
                 };
                 let matches_kind = match (page, kind) {
-                    (0 | 2, 1) => video && !item.session,
-                    (0 | 2, 2) => item.session,
-                    (2, 3) => !video,
+                    (AppPage::Clips | AppPage::Trash, 1) => video && !item.session,
+                    (AppPage::Clips | AppPage::Trash, 2) => item.session,
+                    (AppPage::Trash, 3) => !video,
                     _ => true,
                 };
-                item.trashed == (page == 2)
+                item.trashed == (page == AppPage::Trash)
                     && matches_page
                     && matches_kind
-                    && (page == 5
+                    && (page == AppPage::Games
                         || games.row_count() == 0
                         || games.iter().any(|g| g == item.card.game))
                     && (item.card.game.to_lowercase().contains(&query)
-                        || (page != 5 && item.card.title.to_lowercase().contains(&query)))
+                        || (page != AppPage::Games
+                            && item.card.title.to_lowercase().contains(&query)))
             })
             .collect();
         match ui.get_sort_index() {
@@ -94,7 +95,7 @@ impl Library {
         let mut cards: Vec<ClipCard> = Vec::new();
         for row in &rows {
             let mut card = row.card.clone();
-            if page == 5 {
+            if page == AppPage::Games {
                 if cards.iter().any(|c| c.game == card.game) {
                     continue;
                 }
@@ -130,7 +131,7 @@ impl Library {
         ui.set_can_go_back(false);
     }
 
-    fn navigate(&self, page: i32) {
+    fn navigate(&self, page: AppPage) {
         let ui = self.ui.unwrap();
         self.close_player();
         ui.set_page(page);
@@ -251,7 +252,7 @@ pub fn connect(ui: &Dashboard) {
     });
     let lib = library.clone();
     store.on_open_game(move |game| {
-        lib.navigate(0);
+        lib.navigate(AppPage::Clips);
         lib.ui
             .unwrap()
             .global::<Store>()

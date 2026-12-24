@@ -1,6 +1,6 @@
-use super::{App, LIBRARY, SCREENSHOTS, SESSIONS, SETTINGS, TRASH, message};
+use super::{App, message};
 use crate::{
-    Dashboard, SettingsSection,
+    AppPage, Dashboard, SettingsSection,
     features::library,
     platform::client::{Browse, Job},
 };
@@ -90,8 +90,8 @@ pub(super) struct DetailRequest {
 }
 
 impl App {
-    pub(super) fn navigate(&mut self, ui: &Dashboard, view: i32) {
-        let route = if view == SETTINGS {
+    pub(super) fn navigate(&mut self, ui: &Dashboard, view: AppPage) {
+        let route = if view == AppPage::Settings {
             Route::Settings(ui.get_settings_section())
         } else {
             Route::Browse(Browse {
@@ -143,7 +143,7 @@ impl App {
                 self.stop_player(ui);
                 let section = *section;
                 ui.set_settings_section(section);
-                ui.set_page(SETTINGS);
+                ui.set_page(AppPage::Settings);
                 if ui.get_connected()
                     && matches!(section, SettingsSection::Capture | SettingsSection::Audio)
                 {
@@ -289,13 +289,13 @@ impl App {
         fullscreen: Option<FullscreenStart>,
     ) {
         let page = if clip.trashed {
-            TRASH
+            AppPage::Trash
         } else if clip.kind == "screenshot" {
-            SCREENSHOTS
-        } else if browse.view == SESSIONS && clip.kind == "session" {
-            SESSIONS
+            AppPage::Screenshots
+        } else if browse.view == AppPage::Sessions && clip.kind == "session" {
+            AppPage::Sessions
         } else {
-            LIBRARY
+            AppPage::Clips
         };
         if browse.view != page {
             browse = Browse {
@@ -354,7 +354,7 @@ mod tests {
     fn history_preserves_direction_and_replaces_the_forward_path() {
         let mut history = History::new();
         let browse = Browse {
-            view: SESSIONS,
+            view: AppPage::Sessions,
             number: 2,
             kind_index: 1,
             query: "test".into(),

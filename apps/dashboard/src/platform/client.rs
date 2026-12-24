@@ -1,7 +1,4 @@
-use crate::{
-    Dashboard, Shortcuts,
-    app::{SCREENSHOTS, SESSIONS, TRASH},
-};
+use crate::{AppPage, Dashboard, Shortcuts};
 use anyhow::{Context, Result, ensure};
 use clipp_protocol::{Clip, Command, Settings, Sources, Status, UpdatePhase, request};
 use std::os::windows::process::CommandExt;
@@ -25,9 +22,9 @@ pub enum Job {
     Stop,
 }
 
-#[derive(Clone, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq)]
 pub struct Browse {
-    pub view: i32,
+    pub view: AppPage,
     pub number: u32,
     pub kind_index: i32,
     pub query: String,
@@ -409,7 +406,7 @@ fn read_page(browse: &Browse, screenshot_support: bool) -> Result<Page> {
     const SIZE: u32 = 24;
     let mut number = browse.number;
     loop {
-        if browse.view == crate::app::GAMES {
+        if browse.view == AppPage::Games {
             let (total, catalog): (u64, Vec<clipp_protocol::GameSummary>) =
                 serde_json::from_value(request(&Command::Games {
                     query: browse.query.clone(),
@@ -433,7 +430,7 @@ fn read_page(browse: &Browse, screenshot_support: bool) -> Result<Page> {
             total,
             mut games,
         } = serde_json::from_value(request(&Command::Browse {
-            trashed: browse.view == TRASH,
+            trashed: browse.view == AppPage::Trash,
             offset: number.saturating_mul(SIZE),
             limit: SIZE,
             query: browse.query.clone(),
@@ -447,12 +444,12 @@ fn read_page(browse: &Browse, screenshot_support: bool) -> Result<Page> {
                 Vec::new()
             },
             kind: match (browse.view, browse.kind_index) {
-                (crate::app::FAVORITES, _) => "favorites",
-                (SCREENSHOTS, _) | (TRASH, 3) => "screenshot",
-                (SESSIONS, 1) => "unmarked_sessions",
-                (SESSIONS, _) | (_, 2) => "session",
+                (AppPage::Favorites, _) => "favorites",
+                (AppPage::Screenshots, _) | (AppPage::Trash, 3) => "screenshot",
+                (AppPage::Sessions, 1) => "unmarked_sessions",
+                (AppPage::Sessions, _) | (_, 2) => "session",
                 (_, 1) => "clip",
-                (TRASH, _) if screenshot_support => "all_media",
+                (AppPage::Trash, _) if screenshot_support => "all_media",
                 _ => "",
             }
             .into(),
@@ -468,7 +465,7 @@ fn read_page(browse: &Browse, screenshot_support: bool) -> Result<Page> {
         clips.truncate(SIZE as usize);
         while !games.is_empty() && games.len().is_multiple_of(clipp_protocol::GAME_PAGE_SIZE) {
             let more: Vec<String> = serde_json::from_value(request(&Command::GameNames {
-                trashed: browse.view == TRASH,
+                trashed: browse.view == AppPage::Trash,
                 after: games.last().unwrap().clone(),
             })?)?;
             if more.is_empty() {

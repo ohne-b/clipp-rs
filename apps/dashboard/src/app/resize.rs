@@ -1,6 +1,6 @@
 //! Keep native size and input events flowing when the software renderer
 //! cannot finish one library repaint before the next resize arrives.
-use super::{Dashboard, SETTINGS};
+use crate::{AppPage, Dashboard};
 use slint::{
     ComponentHandle, Timer, TimerMode,
     winit_030::{WinitWindowAccessor, winit::event::WindowEvent},
@@ -33,7 +33,7 @@ impl Resize {
             WindowEvent::RedrawRequested if self.pending => (),
             _ => return false,
         }
-        if ui.get_player_open() || ui.get_page() == SETTINGS || !ui.get_library_ready() {
+        if ui.get_player_open() || ui.get_page() == AppPage::Settings || !ui.get_library_ready() {
             self.pending = false;
             self.trailing.stop();
             self.painted = None;

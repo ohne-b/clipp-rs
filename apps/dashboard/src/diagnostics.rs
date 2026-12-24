@@ -221,7 +221,7 @@ mod tests {
 fn diagnostics_are_closed_by_default_and_cleared_on_navigation() -> anyhow::Result<()> {
     let ui = crate::test_dashboard()?;
     let store = ui.global::<Store>();
-    store.set_page(3);
+    store.set_page(crate::AppPage::Settings);
     store.set_settings_section(crate::SettingsSection::About);
     ui.show()?;
     slint::platform::update_timers_and_animations();
@@ -230,7 +230,7 @@ fn diagnostics_are_closed_by_default_and_cleared_on_navigation() -> anyhow::Resu
     store.set_diagnostics_open(true);
     store.set_diagnostic_text("Local snapshot".into());
     store.set_diagnostic_feedback("Copied".into());
-    store.set_page(0);
+    store.set_page(crate::AppPage::Clips);
     slint::platform::update_timers_and_animations();
     assert!(!store.get_diagnostics_open());
     assert!(store.get_diagnostic_text().is_empty());

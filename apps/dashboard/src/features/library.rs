@@ -1,6 +1,6 @@
 mod images;
 use crate::{
-    ClipCard, ClipGroup, Dashboard,
+    AppPage, ClipCard, ClipGroup, Dashboard,
     platform::{client::Page, local_time},
 };
 use clipp_protocol::Clip;
@@ -14,7 +14,7 @@ fn date(local: &SYSTEMTIME) -> String {
     format!("{:04}-{:02}-{:02}", local.wYear, local.wMonth, local.wDay)
 }
 
-pub(crate) fn render_page(ui: &Dashboard, page: &Page, view: i32, loader: &mut Thumbnails) {
+pub(crate) fn render_page(ui: &Dashboard, page: &Page, view: AppPage, loader: &mut Thumbnails) {
     let mut jobs = Vec::new();
     let mut groups = Vec::new();
     let day_of = |clip: &Clip| {
@@ -24,7 +24,7 @@ pub(crate) fn render_page(ui: &Dashboard, page: &Page, view: i32, loader: &mut T
             .unwrap_or_default()
     };
 
-    if view == crate::app::GAMES {
+    if view == AppPage::Games {
         let tiles: Vec<_> = page
             .catalog
             .iter()
