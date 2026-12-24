@@ -3,7 +3,7 @@ use crate::{
     app::{SCREENSHOTS, SESSIONS, TRASH},
 };
 use anyhow::{Context, Result, ensure};
-use clipp_protocol::{Clip, Command, Sources, Status, UpdatePhase, request};
+use clipp_protocol::{Clip, Command, Settings, Sources, Status, UpdatePhase, request};
 use std::os::windows::process::CommandExt;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::thread;
@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 pub enum Job {
     Connect,
     Microphone(String),
-    Settings(Box<(clipp_protocol::Settings, clipp_protocol::Settings)>),
+    Settings(Box<(Settings, Settings)>),
     Favorite(String, bool),
     Preset(Command),
     SaveShortcuts(Shortcuts),
@@ -166,52 +166,25 @@ fn run(jobs: Receiver<Job>, initial: Result<Status>, send: impl Fn(Update)) {
             }
         };
         let connect = matches!(job, Some(Job::Connect));
-        let mut updater_result = None;
-        let mut shortcuts_result = None;
-        let mut preset_result = None;
-        let mut settings_result = None;
+        let mut after_status = None;
         match job {
             Some(Job::Stop) => return,
             Some(Job::Connect) => send(Update::Connecting),
             Some(Job::Settings(edit)) => {
                 let (before, after) = *edit;
-                settings_result = Some(
-                    status()
-                        .and_then(|current| {
-                            let mut settings = current.settings;
-                            crate::features::settings::apply_edit(&mut settings, &before, after);
-                            request(&Command::Configure {
-                                settings: Box::new(settings),
-                            })
-                            .map(|_| ())
-                        })
-                        .map_err(|e| e.to_string()),
-                );
+                let result = configure(|settings| {
+                    crate::features::settings::apply_edit(settings, &before, after);
+                });
+                after_status = Some(Update::SettingsResult(result));
             }
             Some(Job::Microphone(id)) => {
-                if let Err(error) = status().and_then(|current| {
-                    let mut settings = current.settings;
-                    settings.microphone = id;
-                    request(&Command::Configure {
-                        settings: Box::new(settings),
-                    })
-                }) {
-                    send(Update::Message(error.to_string()));
+                if let Err(error) = configure(|settings| settings.microphone = id) {
+                    send(Update::Message(error));
                 }
             }
             Some(Job::SaveShortcuts(shortcuts)) => {
-                shortcuts_result = Some(
-                    status()
-                        .and_then(|current| {
-                            let mut settings = current.settings;
-                            shortcuts.apply(&mut settings);
-                            request(&Command::Configure {
-                                settings: Box::new(settings),
-                            })
-                            .map(|_| ())
-                        })
-                        .map_err(|error| error.to_string()),
-                );
+                let result = configure(|settings| shortcuts.apply(settings));
+                after_status = Some(Update::ShortcutsResult(result));
             }
             Some(Job::Render(edit)) => {
                 let result = request(&Command::Render { edit }).and_then(|reply| {
@@ -248,18 +221,15 @@ fn run(jobs: Receiver<Job>, initial: Result<Status>, send: impl Fn(Update)) {
                     Command::RemoveGamePreset { executable } => (executable.clone(), true),
                     _ => unreachable!(),
                 };
-                preset_result = Some(Update::PresetResult(
+                after_status = Some(Update::PresetResult(
                     path,
                     removed,
                     request(&command).map(|_| ()).map_err(|e| e.to_string()),
                 ));
             }
             Some(Job::Updater(command)) => {
-                updater_result = Some(
-                    request(&command)
-                        .map(|_| ())
-                        .map_err(|error| error.to_string()),
-                );
+                let result = request(&command).map(|_| ()).map_err(|e| e.to_string());
+                after_status = Some(Update::UpdaterResult(result));
             }
             Some(Job::Sources) => match sources() {
                 Ok(value) => send(Update::Sources(value)),
@@ -348,19 +318,20 @@ fn run(jobs: Receiver<Job>, initial: Result<Status>, send: impl Fn(Update)) {
                 send(Update::Offline(error.to_string()));
             }
         }
-        if let Some(result) = settings_result {
-            send(Update::SettingsResult(result));
-        }
-        if let Some(result) = updater_result {
-            send(Update::UpdaterResult(result));
-        }
-        if let Some(result) = preset_result {
-            send(result);
-        }
-        if let Some(result) = shortcuts_result {
-            send(Update::ShortcutsResult(result));
+        if let Some(update) = after_status {
+            send(update);
         }
     }
+}
+
+fn configure(edit: impl FnOnce(&mut Settings)) -> Result<(), String> {
+    let mut settings = status().map_err(|e| e.to_string())?.settings;
+    edit(&mut settings);
+    request(&Command::Configure {
+        settings: Box::new(settings),
+    })
+    .map(|_| ())
+    .map_err(|e| e.to_string())
 }
 
 fn same_status(old: &Status, new: &Status) -> bool {
