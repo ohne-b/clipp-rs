@@ -239,20 +239,7 @@ fn run(jobs: Receiver<Job>, initial: Result<Status>, send: impl Fn(Update)) {
                 browse = latest_browse(next, &jobs, &mut pending);
                 revision = None;
                 if let Some(current) = &status_before {
-                    match read_page(&browse, current.screenshot_hotkey.is_some()) {
-                        Ok(page) => {
-                            revision = Some((current.pid, current.library_revision));
-                            let requested = browse.clone();
-                            browse.number = page.number;
-                            send(Update::Library {
-                                browse: requested,
-                                page,
-                            });
-                        }
-                        Err(error) => {
-                            send(Update::Message(format!("Could not load clips. {error}")))
-                        }
-                    }
+                    refresh_page(&mut browse, &mut revision, current, &send);
                     continue;
                 }
             }
@@ -285,23 +272,7 @@ fn run(jobs: Receiver<Job>, initial: Result<Status>, send: impl Fn(Update)) {
                     send(Update::TrashSettled(std::mem::take(&mut pending_trash)));
                     revision = None;
                 }
-                let marker = (status.pid, status.library_revision);
-                if revision != Some(marker) {
-                    match read_page(&browse, status.screenshot_hotkey.is_some()) {
-                        Ok(page) => {
-                            revision = Some(marker);
-                            let requested = browse.clone();
-                            browse.number = page.number;
-                            send(Update::Library {
-                                browse: requested,
-                                page,
-                            });
-                        }
-                        Err(error) => {
-                            send(Update::Message(format!("Could not load clips. {error}")))
-                        }
-                    }
-                }
+                refresh_page(&mut browse, &mut revision, &status, &send);
                 if first_connection {
                     match sources() {
                         Ok(value) => send(Update::Sources(value)),
@@ -407,6 +378,31 @@ fn start_engine() -> Result<Status> {
 
 fn detail(id: String) -> Result<Clip> {
     Ok(serde_json::from_value(request(&Command::Detail { id })?)?)
+}
+
+fn refresh_page(
+    browse: &mut Browse,
+    revision: &mut Option<(u32, u64)>,
+    status: &Status,
+    send: impl Fn(Update),
+) {
+    let marker = (status.pid, status.library_revision);
+    if *revision == Some(marker) {
+        return;
+    }
+    match read_page(browse, status.screenshot_hotkey.is_some()) {
+        Ok(page) => {
+            *revision = Some(marker);
+            // The UI matches the original request even if the last page disappeared.
+            let requested = browse.clone();
+            browse.number = page.number;
+            send(Update::Library {
+                browse: requested,
+                page,
+            });
+        }
+        Err(error) => send(Update::Message(format!("Could not load clips. {error}"))),
+    }
 }
 
 fn read_page(browse: &Browse, screenshot_support: bool) -> Result<Page> {
