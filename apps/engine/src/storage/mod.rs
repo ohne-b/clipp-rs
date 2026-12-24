@@ -14,7 +14,11 @@ use anyhow::Context;
 use clipp_protocol::Clip;
 use files::{delete_managed, valid_media_name};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
-use std::{fs, path::PathBuf, time::Duration};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 pub(crate) fn data_root() -> anyhow::Result<PathBuf> {
     let scope = clipp_protocol::scope()?;
@@ -320,6 +324,15 @@ impl Library {
                 clip.game,
             ],
         ))?;
+        Ok(())
+    }
+
+    fn finish_publish(&self, id: &str, path: &Path) -> Result<(), String> {
+        self.try_thumbnail(id, path);
+        checked(
+            self.db
+                .execute("UPDATE clips SET ready=1 WHERE id=?1", [id]),
+        )?;
         Ok(())
     }
 

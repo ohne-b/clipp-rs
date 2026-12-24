@@ -109,12 +109,7 @@ impl Library {
             )?;
             return Err(error.to_string());
         }
-        self.try_thumbnail(&clip.id, &clip.path);
-        checked(
-            self.db
-                .execute("UPDATE clips SET ready=1 WHERE id=?1", [&clip.id]),
-        )?;
-        Ok(())
+        self.finish_publish(&clip.id, &clip.path)
     }
 
     pub fn ingest_recording(&self, path: &Path, kind: &str) -> Result<(), String> {

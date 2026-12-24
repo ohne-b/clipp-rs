@@ -42,11 +42,7 @@ impl Library {
                 continue;
             }
             if path.is_file() {
-                self.try_thumbnail(&id, &path);
-                checked(
-                    self.db
-                        .execute("UPDATE clips SET ready=1 WHERE id=?1", [&id]),
-                )?;
+                self.finish_publish(&id, &path)?;
             } else {
                 checked(
                     self.db
