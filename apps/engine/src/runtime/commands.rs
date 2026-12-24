@@ -168,11 +168,7 @@ impl Engine {
                 p.game_volume,
                 p.talk_key,
                 p.separate_tracks,
-                if p.alternate_key.is_empty() {
-                    s.replay_seconds
-                } else {
-                    s.replay_seconds.max(p.alternate_seconds)
-                },
+                s.replay_buffer_seconds(),
             )
         };
         let graph_changed = graph_options(&old_capture) != graph_options(&next_capture);

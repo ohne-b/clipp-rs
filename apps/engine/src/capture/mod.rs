@@ -208,13 +208,7 @@ impl Capture {
                         segments: Segments::for_codec(format.codec()),
                         first: 0,
                         closed: 0,
-                        retain: settings.replay_seconds.max(
-                            settings
-                                .preferences
-                                .as_ref()
-                                .filter(|p| !p.alternate_key.is_empty())
-                                .map_or(0, |p| p.alternate_seconds),
-                        ),
+                        retain: settings.replay_buffer_seconds(),
                         disk_check: Instant::now(),
                         audio_game_check: (settings.desktop_audio
                             == clipp_protocol::APPLICATION_AUDIO

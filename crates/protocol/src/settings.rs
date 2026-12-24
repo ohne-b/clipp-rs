@@ -135,6 +135,15 @@ impl Default for Settings {
     }
 }
 impl Settings {
+    pub fn replay_buffer_seconds(&self) -> u32 {
+        let alternate = self
+            .preferences
+            .as_ref()
+            .filter(|p| !p.alternate_key.is_empty())
+            .map_or(0, |p| p.alternate_seconds);
+        self.replay_seconds.max(alternate)
+    }
+
     pub fn retention_days(&self) -> u32 {
         self.trash_retention_days.unwrap_or(30)
     }
