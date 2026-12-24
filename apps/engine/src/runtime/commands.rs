@@ -281,6 +281,13 @@ impl Engine {
         self.last = "Capture settings saved".into();
         Ok(())
     }
+
+    fn queue_media(&mut self, job: MediaJob) -> Result<()> {
+        self.media.enqueue(job)?;
+        self.last = "Library job queued".into();
+        Ok(())
+    }
+
     pub(super) fn command(&mut self, cmd: Command) -> Result<Value> {
         match cmd {
             Command::Status => return Ok(serde_json::to_value(self.status())?),
@@ -398,12 +405,25 @@ impl Engine {
                 return Ok(json!({"pid": std::process::id(), "token": self.media.render(edit)?}));
             }
             Command::CancelRender { token } => self.media.cancel_render(token)?,
-            job => {
-                if let Command::Import { path } | Command::Export { path, .. } = &job {
-                    local_path(path)?;
-                }
-                self.media.enqueue(MediaJob::Command(job))?;
-                self.last = "Library job queued".into();
+            Command::Import { path } => {
+                local_path(&path)?;
+                self.queue_media(MediaJob::Import(path))?;
+            }
+            Command::Export { id, path } => {
+                local_path(&path)?;
+                self.queue_media(MediaJob::Export { id, path })?;
+            }
+            Command::TrashBatch { action } => self.queue_media(MediaJob::TrashBatch(action))?,
+            Command::Trash { id } => self.queue_media(MediaJob::Trash(id))?,
+            Command::Purge { id } => self.queue_media(MediaJob::Purge(id))?,
+            Command::Restore { id } => self.queue_media(MediaJob::Restore(id))?,
+            Command::Favorite { .. }
+            | Command::List { .. }
+            | Command::Games { .. }
+            | Command::Browse { .. }
+            | Command::Detail { .. }
+            | Command::GameNames { .. } => {
+                anyhow::bail!("Library command sent to the recorder instead of the catalog worker")
             }
         }
         Ok(json!({"accepted":true}))

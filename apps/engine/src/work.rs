@@ -6,7 +6,7 @@ use crate::{
     storage::{Library, screenshot::stage},
 };
 use anyhow::{Result, bail};
-use clipp_protocol::{ClipEdit, Command, RenderState, RenderStatus};
+use clipp_protocol::{ClipEdit, Command, RenderState, RenderStatus, TrashAction};
 use serde_json::Value;
 use std::{
     path::{Path, PathBuf},
@@ -20,7 +20,12 @@ use std::{
 };
 
 pub(crate) enum MediaJob {
-    Command(Command),
+    Import(PathBuf),
+    Export { id: String, path: PathBuf },
+    TrashBatch(TrashAction),
+    Trash(String),
+    Purge(String),
+    Restore(String),
     Render(Box<ClipEdit>, Arc<Render>),
     Recording(PathBuf, String),
     Screenshot { path: PathBuf, game: Option<String> },
@@ -111,13 +116,6 @@ impl Media {
                         Err(mpsc::RecvTimeoutError::Timeout) => continue,
                         Err(mpsc::RecvTimeoutError::Disconnected) => break,
                     };
-                    if let MediaJob::Flush(done) = job {
-                        let _ = done.send(());
-                        continue;
-                    }
-                    if matches!(job, MediaJob::Scan) {
-                        continue;
-                    }
                     let saved_id = match &job {
                         MediaJob::Recording(path, _) | MediaJob::Screenshot { path, .. } => path
                             .file_stem()
@@ -126,6 +124,11 @@ impl Media {
                         _ => None,
                     };
                     let result = match job {
+                        MediaJob::Flush(done) => {
+                            let _ = done.send(());
+                            continue;
+                        }
+                        MediaJob::Scan => continue,
                         MediaJob::Recording(p, k) => library.ingest_recording(&p, &k).map(|_| {
                             format!(
                                 "Saved {}",
@@ -150,31 +153,24 @@ impl Media {
                             n.fetch_sub(1, Ordering::Release);
                             continue;
                         }
-                        MediaJob::Command(Command::Import { path }) => {
-                            library.import(&path).map(|added| {
-                                if added {
-                                    "Import complete".into()
-                                } else {
-                                    "Already in the library".into()
-                                }
-                            })
-                        }
-                        MediaJob::Command(Command::Export { id, path }) => library
+                        MediaJob::Import(path) => library.import(&path).map(|added| {
+                            if added {
+                                "Import complete".into()
+                            } else {
+                                "Already in the library".into()
+                            }
+                        }),
+                        MediaJob::Export { id, path } => library
                             .export(&id, &path)
                             .map(|_| "Original file exported".into()),
-                        MediaJob::Command(Command::TrashBatch { action }) => {
-                            library.trash_batch(action)
-                        }
-                        MediaJob::Command(Command::Trash { id }) => {
-                            library.trash(&id).map(|_| "Moved to Trash".into())
-                        }
-                        MediaJob::Command(Command::Purge { id }) => {
+                        MediaJob::TrashBatch(action) => library.trash_batch(action),
+                        MediaJob::Trash(id) => library.trash(&id).map(|_| "Moved to Trash".into()),
+                        MediaJob::Purge(id) => {
                             library.purge(&id).map(|_| "Deleted from Trash".into())
                         }
-                        MediaJob::Command(Command::Restore { id }) => {
+                        MediaJob::Restore(id) => {
                             library.restore(&id).map(|_| "Restored from Trash".into())
                         }
-                        _ => unreachable!(),
                     };
                     let result = result.and_then(|mut msg| {
                         let limit = budget.load(Ordering::Acquire);
