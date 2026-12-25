@@ -3,7 +3,7 @@ import { Theme } from "../shared/tokens.slint";
 import { StorageUsage } from "../shared/storage-usage.slint";
 import { Action, SearchField } from "../shared/controls.slint";
 import { DropDown, DropdownViewport, MenuGlyph } from "../shared/dropdown.slint";
-import { ClipCard, Store } from "../shared/models.slint";
+import { AppPage, ClipCard, Store } from "../shared/models.slint";
 
 component GameFilter inherits Action {
     property <string> query;
@@ -120,9 +120,14 @@ component Tile inherits Rectangle {
     private property <bool> pointer-focus;
     private property <bool> focus-visible: focus.has-focus && !root.pointer-focus;
     callback opened(string, bool);
+    private property <bool> game-card: Store.page == AppPage.games;
     private property <bool> selecting: Store.selected-ids.length > 0;
     private property <bool> checked: root.selecting && Store.clip-is-selected(Store.selected-ids, root.card.id);
-    function activate() { if root.selecting { Store.toggle-selection(root.card.id); } else if Store.page == 5 { Store.open-game(root.card.game); } else { root.opened(root.card.id, false); } }
+    function activate() {
+        if root.selecting { Store.toggle-selection(root.card.id); }
+        else if root.game-card { Store.open-game(root.card.game); }
+        else { root.opened(root.card.id, false); }
+    }
     border-radius: Theme.group-radius;
     // Only the footer needs a fill. The poster covers the entire upper area.
     Rectangle {
@@ -134,7 +139,7 @@ component Tile inherits Rectangle {
     accessible-label: card.title + (card.game == "" ? "" : " · " + card.game);
     accessible-action-default => { if root.card.id != "" { root.activate(); } }
     forward-focus: focus;
-    private property <bool> video: Store.page != 5 && root.card.duration != "";
+    private property <bool> video: !root.game-card && root.card.duration != "";
     private property <bool> hovering: root.video && !root.selecting && (mouse.has-hover || root.focus-visible || sound.hovered || sound.focus-visible || expand.hovered || expand.focus-visible);
     private property <string> hovered-clip: root.hovering && root.visible ? root.card.id : "";
     private property <bool> show-controls: root.hovering || (root.card.id != "" && Store.preview-id == root.card.id);
@@ -201,7 +206,7 @@ component Tile inherits Rectangle {
                         vertical-alignment: center;
                     }
                 }
-                if Store.supports-selection && Store.page != 5 && Store.connected: CardButton {
+                if Store.supports-selection && !root.game-card && Store.connected: CardButton {
                     x: root.control-inset; y: root.control-inset;
                     opacity: root.selecting || root.reveal || self.focus-visible || self.hovered ? 1 : 0;
                     label: (root.checked ? "Deselect " : "Select ") + root.card.title;
@@ -225,7 +230,7 @@ component Tile inherits Rectangle {
                     symbol: @image-url("../../../../assets/icons/fullscreen.svg");
                     clicked => { root.opened(root.card.id, true); }
                 }
-                if !root.selecting && Store.page != 5 && Store.page != 2: CardButton {
+                if !root.selecting && !root.game-card && Store.page != AppPage.trash: CardButton {
                     x: parent.width - self.width - root.control-inset; y: root.control-inset;
                     opacity: root.card.favorite || root.reveal || self.hovered || self.focus-visible ? 1 : 0;
                     label: root.card.favorite ? "Remove from favorites" : "Add to favorites";
@@ -236,7 +241,7 @@ component Tile inherits Rectangle {
             }
             HorizontalLayout {
                 height: 44px; padding-left: 10px; padding-right: 6px; spacing: 8px;
-                if root.card.game != "" && Store.page != 5: Action {
+                if root.card.game != "" && !root.game-card: Action {
                     y: (parent.height - self.height) / 2;
                     width: 32px; height: 32px; icon-size: 26px; icon-only: true; quiet: true;
                     label: root.card.game; hint: "Show clips from " + root.card.game;
@@ -244,7 +249,7 @@ component Tile inherits Rectangle {
                     preserve-icon-colors: true;
                     clicked => { Store.open-game(root.card.game); }
                 }
-                if Store.page == 5 && root.card.game != "": Image {
+                if root.game-card && root.card.game != "": Image {
                     width: 32px; height: 32px; y: (parent.height - self.height) / 2; image-fit: contain;
                     source: root.card.game-icon.width > 0 ? root.card.game-icon : Store.fallback-game-icon;
                 }
@@ -259,16 +264,16 @@ component Tile inherits Rectangle {
                         font-weight: 600;
                         overflow: elide;
                     }
-                    if Store.page == 5: Text {
+                    if root.game-card: Text {
                         text: root.card.subtitle; color: Theme.muted; font-size: 12px; overflow: elide;
                     }
                 }
-                if Store.page != 5 && root.width >= 220px && root.card.file-size != "": Text {
+                if !root.game-card && root.width >= 220px && root.card.file-size != "": Text {
                     horizontal-stretch: 0; min-width: self.preferred-width;
                     text: root.card.file-size; color: Theme.muted; font-size: 11px; vertical-alignment: center;
                 }
                 Rectangle { horizontal-stretch: 1; }
-                if Store.supports-selection && Store.connected && !root.selecting && Store.page != 5 && Store.page != 2: ClipMenu {
+                if Store.supports-selection && Store.connected && !root.selecting && !root.game-card && Store.page != AppPage.trash: ClipMenu {
                     y: (parent.height - self.height) / 2;
                     clip-id: root.card.id; reveal: root.reveal;
                 }
@@ -303,24 +308,24 @@ component EmptyLibrary inherits Rectangle {
     vertical-stretch: 1;
     private property <bool> filtered: Store.library-ready && Store.library-filtered;
     private property <image> symbol: root.filtered ? @image-url("../../../../assets/icons/search.svg")
-        : Store.page == 6 ? @image-url("../../../../assets/icons/star.svg")
-        : Store.page == 5 ? @image-url("../../../../assets/icons/device-gamepad.svg")
-        : Store.page == 4 ? @image-url("../../../../assets/icons/photo-video.svg")
-        : Store.page == 2 ? @image-url("../../../../assets/icons/trash.svg")
-        : Store.page == 1 ? @image-url("../../../../assets/icons/movie.svg")
+        : Store.page == AppPage.favorites ? @image-url("../../../../assets/icons/star.svg")
+        : Store.page == AppPage.games ? @image-url("../../../../assets/icons/device-gamepad.svg")
+        : Store.page == AppPage.screenshots ? @image-url("../../../../assets/icons/photo-video.svg")
+        : Store.page == AppPage.trash ? @image-url("../../../../assets/icons/trash.svg")
+        : Store.page == AppPage.sessions ? @image-url("../../../../assets/icons/movie.svg")
         : @image-url("../../../../assets/icons/layout-grid.svg");
     private property <string> title: !Store.library-ready ? (Store.connecting || Store.connected ? "Loading library…" : "Library unavailable")
-        : Store.page == 5 ? (root.filtered ? "No matching games" : "No recorded games yet")
-        : Store.page == 4 ? (root.filtered ? "No matching screenshots" : "No screenshots yet")
-        : Store.page == 1 ? (root.filtered ? "No matching sessions" : "No sessions yet")
-        : Store.page == 6 ? (root.filtered ? "No matching favorites" : "No favorites yet")
-        : root.filtered ? "No matching clips" : Store.page == 2 ? "Trash is empty" : "No clips yet";
-    private property <string> guidance: Store.page == 6 ? "Select the star on a clip to keep it here."
-        : Store.page == 5 ? "Record a recognized game to see it here."
-        : Store.page == 4 ? (Store.saved-shortcuts.screenshot == "" ? "Use the camera button above to take a screenshot."
+        : Store.page == AppPage.games ? (root.filtered ? "No matching games" : "No recorded games yet")
+        : Store.page == AppPage.screenshots ? (root.filtered ? "No matching screenshots" : "No screenshots yet")
+        : Store.page == AppPage.sessions ? (root.filtered ? "No matching sessions" : "No sessions yet")
+        : Store.page == AppPage.favorites ? (root.filtered ? "No matching favorites" : "No favorites yet")
+        : root.filtered ? "No matching clips" : Store.page == AppPage.trash ? "Trash is empty" : "No clips yet";
+    private property <string> guidance: Store.page == AppPage.favorites ? "Select the star on a clip to keep it here."
+        : Store.page == AppPage.games ? "Record a recognized game to see it here."
+        : Store.page == AppPage.screenshots ? (Store.saved-shortcuts.screenshot == "" ? "Use the camera button above to take a screenshot."
             : "Press " + Store.saved-shortcuts.screenshot + " to take a screenshot.")
-        : Store.page == 2 ? "Clips you move to Trash can be restored here."
-        : Store.page == 1 ? (Store.saved-shortcuts.session == "" ? "Use Long recording to start a session."
+        : Store.page == AppPage.trash ? "Clips you move to Trash can be restored here."
+        : Store.page == AppPage.sessions ? (Store.saved-shortcuts.session == "" ? "Use Long recording to start a session."
             : "Press " + Store.saved-shortcuts.session + " to start or stop a session.")
         : "Start a recording or save a replay.";
 
@@ -349,17 +354,17 @@ component EmptyLibrary inherits Rectangle {
 }
 
 export component Library inherits Rectangle {
-    callback navigate(int);
+    callback navigate(AppPage);
     callback search-changed(string);
     callback browse-current;
     callback change-page(bool);
     callback open-clip(string, bool);
     callback take-screenshot;
 
-    private property <bool> filter-kind: Store.page == 0 || Store.page == 1 || Store.page == 2;
-    private property <bool> filter-game: Store.page != 5 && (Store.game-options.length > 0 || root.game-selected);
-    private property <[string]> kinds: Store.page == 1 ? ["All sessions", "No bookmarks"]
-        : Store.page == 2 && Store.has-screenshot-support ? ["All types", "Replays", "Sessions", "Screenshots"]
+    private property <bool> filter-kind: Store.page == AppPage.clips || Store.page == AppPage.sessions || Store.page == AppPage.trash;
+    private property <bool> filter-game: Store.page != AppPage.games && (Store.game-options.length > 0 || root.game-selected);
+    private property <[string]> kinds: Store.page == AppPage.sessions ? ["All sessions", "No bookmarks"]
+        : Store.page == AppPage.trash && Store.has-screenshot-support ? ["All types", "Replays", "Sessions", "Screenshots"]
         : ["All types", "Replays", "Sessions"];
     private property <bool> kind-selected: root.filter-kind && Store.kind-index > 0;
     private property <bool> game-selected: Store.selected-games.length > 0;
@@ -376,24 +381,24 @@ export component Library inherits Rectangle {
             Text { text: "\{Store.selected-ids.length} selected"; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
             Rectangle { horizontal-stretch: 1; }
             Action { label: "Cancel"; quiet: true; clicked => { Store.selected-ids = []; } }
-            if Store.page == 2: Action {
+            if Store.page == AppPage.trash: Action {
                 label: "Restore"; enabled: Store.connected;
                 clicked => { Store.trash-selection(); }
             }
-            Action { label: Store.page == 2 ? "Delete permanently" : "Move to trash"; symbol: @image-url("../../../../assets/icons/trash.svg"); enabled: Store.connected;
-                clicked => { if Store.page == 2 { Store.delete-trash(false); } else { Store.trash-selection(); } } }
+            Action { label: Store.page == AppPage.trash ? "Delete permanently" : "Move to trash"; symbol: @image-url("../../../../assets/icons/trash.svg"); enabled: Store.connected;
+                clicked => { if Store.page == AppPage.trash { Store.delete-trash(false); } else { Store.trash-selection(); } } }
         }
         HorizontalLayout {
             visible: Store.selected-ids.length == 0;
             y: (parent.height - self.height) / 2; height: 32px;
             padding-left: Theme.edge; padding-right: Theme.edge; spacing: 8px;
-            if Store.page == 2: Action {
+            if Store.page == AppPage.trash: Action {
                 label: "Empty Trash"; icon-only: toolbar.width < 850px; quiet: true;
                 symbol: @image-url("../../../../assets/icons/trash.svg");
                 enabled: Store.connected && Store.library-ready && (Store.clip-groups.length > 0 || Store.library-filtered);
                 clicked => { Store.delete-trash(true); }
             }
-            if Store.page == 4: Action {
+            if Store.page == AppPage.screenshots: Action {
                 label: "Take screenshot"; icon-only: true; quiet: true;
                 hint: Store.saved-shortcuts.screenshot == "" ? self.label : self.label + " (" + Store.saved-shortcuts.screenshot + ")";
                 symbol: @image-url("../../../../assets/icons/photo-video.svg");
@@ -414,10 +419,10 @@ export component Library inherits Rectangle {
             if root.filter-kind: DropDown {
                 width: 46px; toolbar-icon: @image-url("../../../../assets/icons/movie.svg");
                 model: root.kinds; current-index <=> Store.kind-index;
-                accessible-label: Store.page == 1 ? "Filter sessions" : "Filter clip type";
+                accessible-label: Store.page == AppPage.sessions ? "Filter sessions" : "Filter clip type";
                 selected => { root.browse-current(); }
             }
-            if Store.page != 5: DropDown {
+            if Store.page != AppPage.games: DropDown {
                 width: 46px; toolbar-icon: @image-url("../../../../assets/icons/sort.svg");
                 model: ["Newest first", "Oldest first", "Largest first"];
                 current-index <=> Store.sort-index; accessible-label: "Clip sort order";
@@ -426,9 +431,9 @@ export component Library inherits Rectangle {
             clip-search := SearchField {
                 width: clamp(toolbar.width * 0.19, 160px, 184px); show-icon: true;
                 value <=> Store.search;
-                hint: Store.page == 5 ? "Search games" : Store.page == 4 ? "Search screenshots"
-                    : Store.page == 1 ? "Search sessions" : Store.page == 6 ? "Search favorites"
-                    : Store.page == 2 ? "Search trash" : "Search clips";
+                hint: Store.page == AppPage.games ? "Search games" : Store.page == AppPage.screenshots ? "Search screenshots"
+                    : Store.page == AppPage.sessions ? "Search sessions" : Store.page == AppPage.favorites ? "Search favorites"
+                    : Store.page == AppPage.trash ? "Search trash" : "Search clips";
                 edited(query) => { root.search-changed(query); }
                 cleared => { root.browse-current(); }
             }
@@ -445,33 +450,30 @@ export component Library inherits Rectangle {
         VerticalLayout {
             y: toolbar.height; height: parent.height - self.y;
             padding: Store.library-collapsed ? 8px : 12px; padding-top: 0px; spacing: 4px; alignment: start;
-            for section[index] in ["All clips", "Sessions"]: Action {
-                height: 38px; horizontal-stretch: 1;
-                label: section; quiet: true; selected: Store.page == index;
+            for section in [
+                { page: AppPage.clips, label: "All clips", icon: @image-url("../../../../assets/icons/layout-grid.svg") },
+                { page: AppPage.sessions, label: "Sessions", icon: @image-url("../../../../assets/icons/movie.svg") },
+                { page: AppPage.games, label: "Games", icon: Store.fallback-game-icon },
+                { page: AppPage.favorites, label: "Favorites", icon: @image-url("../../../../assets/icons/star.svg") }
+            ]: Action {
+                height: 38px; horizontal-stretch: 1; quiet: true;
+                label: section.label; symbol: section.icon; selected: Store.page == section.page;
                 icon-only: Store.library-collapsed; align-left: !Store.library-collapsed;
-                symbol: index == 0 ? @image-url("../../../../assets/icons/layout-grid.svg") :
-                    @image-url("../../../../assets/icons/movie.svg");
-                clicked => { root.navigate(index); }
-            }
-            for section[index] in ["Games","Favorites"]: Action {
-                height: 38px; horizontal-stretch: 1; quiet: true; label: section;
-                selected: Store.page == index + 5; icon-only: Store.library-collapsed; align-left: !Store.library-collapsed;
-                symbol: index == 0 ? Store.fallback-game-icon : @image-url("../../../../assets/icons/star.svg");
-                clicked => { root.navigate(index+5); }
+                clicked => { root.navigate(section.page); }
             }
             if Store.has-screenshot-support: Action {
                 height: 38px; horizontal-stretch: 1;
-                label: "Screenshots"; quiet: true; selected: Store.page == 4;
+                label: "Screenshots"; quiet: true; selected: Store.page == AppPage.screenshots;
                 icon-only: Store.library-collapsed; align-left: !Store.library-collapsed;
                 symbol: @image-url("../../../../assets/icons/photo-video.svg");
-                clicked => { root.navigate(4); }
+                clicked => { root.navigate(AppPage.screenshots); }
             }
             Action {
                 height: 38px; horizontal-stretch: 1;
-                label: "Trash"; quiet: true; selected: Store.page == 2;
+                label: "Trash"; quiet: true; selected: Store.page == AppPage.trash;
                 icon-only: Store.library-collapsed; align-left: !Store.library-collapsed;
                 symbol: @image-url("../../../../assets/icons/trash.svg");
-                clicked => { root.navigate(2); }
+                clicked => { root.navigate(AppPage.trash); }
             }
         }
         StorageUsage {

@@ -20,6 +20,7 @@ export struct ClipGroup {
 export struct PresetItem { name: string, path: string, mode: string }
 export struct PresetField { label: string, options: [string], index: int }
 export struct PresetGroup { name: string, fields: [PresetField] }
+export enum AppPage { clips, sessions, games, favorites, screenshots, trash, settings }
 export enum SettingsSection { capture, presets, quality, audio, storage, alerts, shortcuts, updates, about }
 export struct Shortcuts { replay: string, session: string, bookmark: string, screenshot: string, alternate: string }
 export enum UpdateAction { none, download, cancel, install }
@@ -52,7 +53,7 @@ export global Store {
         self.diagnostic-text = "";
         self.diagnostic-feedback = "";
     }
-    private property <bool> on-about: self.page == 3 && self.settings-section == SettingsSection.about;
+    private property <bool> on-about: self.page == AppPage.settings && self.settings-section == SettingsSection.about;
     changed on-about => { if (!self.on-about) { self.close-diagnostics(); } }
 
     in property <bool> has-presets;
@@ -124,7 +125,7 @@ export global Store {
     in property <bool> preview-has-audio;
     callback toggle-preview-sound(string);
     in-out property <SettingsSection> settings-section;
-    in-out property <int> page: 0;
+    in-out property <AppPage> page;
     in-out property <bool> player-open;
     in property <bool> player-fullscreen;
     callback toggle-fullscreen;
@@ -243,7 +244,7 @@ export global Store {
     callback save-settings;
     callback default-shortcuts;
     changed saved-shortcuts => { self.shortcut-draft = self.saved-shortcuts; }
-    private property <bool> editing-shortcuts: self.connected && self.page == 3 && self.settings-section == SettingsSection.shortcuts && !self.player-open;
+    private property <bool> editing-shortcuts: self.connected && self.page == AppPage.settings && self.settings-section == SettingsSection.shortcuts && !self.player-open;
     changed editing-shortcuts => {
         if !self.editing-shortcuts {
             if self.capture-row >= 0 { self.record-shortcut(-1); }

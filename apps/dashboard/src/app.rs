@@ -27,14 +27,6 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, SyncSender, TrySendError};
 
-const LIBRARY: i32 = 0;
-pub(crate) const SESSIONS: i32 = 1;
-pub(crate) const TRASH: i32 = 2;
-pub(crate) const SETTINGS: i32 = 3;
-pub(crate) const GAMES: i32 = 5;
-pub(crate) const FAVORITES: i32 = 6;
-pub(crate) const SCREENSHOTS: i32 = 4;
-
 struct App {
     jobs: SyncSender<Job>,
     updates: Receiver<Update>,

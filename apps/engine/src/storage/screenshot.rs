@@ -24,12 +24,7 @@ impl Library {
     ) -> Result<(), String> {
         let clip = self.journal_screenshot(staging, game)?;
         checked(publish_new(staging, &clip.path))?;
-        self.try_thumbnail(&clip.id, &clip.path);
-        checked(
-            self.db
-                .execute("UPDATE clips SET ready=1 WHERE id=?1", [&clip.id]),
-        )?;
-        Ok(())
+        self.finish_publish(&clip.id, &clip.path)
     }
 
     fn journal_screenshot(&self, staging: &Path, game: Option<String>) -> Result<Clip, String> {

@@ -223,7 +223,7 @@ mod tests {
 
     #[test]
     fn sidebar_opens_updates_only_for_a_connected_versioned_offer() -> anyhow::Result<()> {
-        use crate::{SettingsSection, app};
+        use crate::{AppPage, SettingsSection, app};
         use slint::{
             ComponentHandle, LogicalPosition,
             platform::{PointerEventButton, WindowEvent},
@@ -253,7 +253,7 @@ mod tests {
             (Phase::Installing, Some("0.2.0"), true, false),
             (Phase::UpToDate, None, true, false),
         ] {
-            ui.set_page(app::LIBRARY);
+            ui.set_page(AppPage::Clips);
             ui.set_settings_section(SettingsSection::Capture);
             ui.set_connected(connected);
             ui.set_update(update_view(&UpdateStatus {
@@ -282,7 +282,7 @@ mod tests {
                 .dispatch_event(WindowEvent::PointerPressed { position, button });
             ui.window()
                 .dispatch_event(WindowEvent::PointerReleased { position, button });
-            assert_eq!(ui.get_page() == app::SETTINGS, visible, "{phase:?}");
+            assert_eq!(ui.get_page() == AppPage::Settings, visible, "{phase:?}");
             assert_eq!(
                 ui.get_settings_section() == SettingsSection::Updates,
                 visible

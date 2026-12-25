@@ -1,9 +1,6 @@
-use crate::{
-    Dashboard, Shortcuts,
-    app::{SCREENSHOTS, SESSIONS, TRASH},
-};
+use crate::{AppPage, Dashboard, Shortcuts};
 use anyhow::{Context, Result, ensure};
-use clipp_protocol::{Clip, Command, Sources, Status, UpdatePhase, request};
+use clipp_protocol::{Clip, Command, Settings, Sources, Status, UpdatePhase, request};
 use std::os::windows::process::CommandExt;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::thread;
@@ -12,7 +9,7 @@ use std::time::{Duration, Instant};
 pub enum Job {
     Connect,
     Microphone(String),
-    Settings(Box<(clipp_protocol::Settings, clipp_protocol::Settings)>),
+    Settings(Box<(Settings, Settings)>),
     Favorite(String, bool),
     Preset(Command),
     SaveShortcuts(Shortcuts),
@@ -25,9 +22,9 @@ pub enum Job {
     Stop,
 }
 
-#[derive(Clone, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq)]
 pub struct Browse {
-    pub view: i32,
+    pub view: AppPage,
     pub number: u32,
     pub kind_index: i32,
     pub query: String,
@@ -166,52 +163,25 @@ fn run(jobs: Receiver<Job>, initial: Result<Status>, send: impl Fn(Update)) {
             }
         };
         let connect = matches!(job, Some(Job::Connect));
-        let mut updater_result = None;
-        let mut shortcuts_result = None;
-        let mut preset_result = None;
-        let mut settings_result = None;
+        let mut after_status = None;
         match job {
             Some(Job::Stop) => return,
             Some(Job::Connect) => send(Update::Connecting),
             Some(Job::Settings(edit)) => {
                 let (before, after) = *edit;
-                settings_result = Some(
-                    status()
-                        .and_then(|current| {
-                            let mut settings = current.settings;
-                            crate::features::settings::apply_edit(&mut settings, &before, after);
-                            request(&Command::Configure {
-                                settings: Box::new(settings),
-                            })
-                            .map(|_| ())
-                        })
-                        .map_err(|e| e.to_string()),
-                );
+                let result = configure(|settings| {
+                    crate::features::settings::apply_edit(settings, &before, after);
+                });
+                after_status = Some(Update::SettingsResult(result));
             }
             Some(Job::Microphone(id)) => {
-                if let Err(error) = status().and_then(|current| {
-                    let mut settings = current.settings;
-                    settings.microphone = id;
-                    request(&Command::Configure {
-                        settings: Box::new(settings),
-                    })
-                }) {
-                    send(Update::Message(error.to_string()));
+                if let Err(error) = configure(|settings| settings.microphone = id) {
+                    send(Update::Message(error));
                 }
             }
             Some(Job::SaveShortcuts(shortcuts)) => {
-                shortcuts_result = Some(
-                    status()
-                        .and_then(|current| {
-                            let mut settings = current.settings;
-                            shortcuts.apply(&mut settings);
-                            request(&Command::Configure {
-                                settings: Box::new(settings),
-                            })
-                            .map(|_| ())
-                        })
-                        .map_err(|error| error.to_string()),
-                );
+                let result = configure(|settings| shortcuts.apply(settings));
+                after_status = Some(Update::ShortcutsResult(result));
             }
             Some(Job::Render(edit)) => {
                 let result = request(&Command::Render { edit }).and_then(|reply| {
@@ -248,18 +218,15 @@ fn run(jobs: Receiver<Job>, initial: Result<Status>, send: impl Fn(Update)) {
                     Command::RemoveGamePreset { executable } => (executable.clone(), true),
                     _ => unreachable!(),
                 };
-                preset_result = Some(Update::PresetResult(
+                after_status = Some(Update::PresetResult(
                     path,
                     removed,
                     request(&command).map(|_| ()).map_err(|e| e.to_string()),
                 ));
             }
             Some(Job::Updater(command)) => {
-                updater_result = Some(
-                    request(&command)
-                        .map(|_| ())
-                        .map_err(|error| error.to_string()),
-                );
+                let result = request(&command).map(|_| ()).map_err(|e| e.to_string());
+                after_status = Some(Update::UpdaterResult(result));
             }
             Some(Job::Sources) => match sources() {
                 Ok(value) => send(Update::Sources(value)),
@@ -269,20 +236,7 @@ fn run(jobs: Receiver<Job>, initial: Result<Status>, send: impl Fn(Update)) {
                 browse = latest_browse(next, &jobs, &mut pending);
                 revision = None;
                 if let Some(current) = &status_before {
-                    match read_page(&browse, current.screenshot_hotkey.is_some()) {
-                        Ok(page) => {
-                            revision = Some((current.pid, current.library_revision));
-                            let requested = browse.clone();
-                            browse.number = page.number;
-                            send(Update::Library {
-                                browse: requested,
-                                page,
-                            });
-                        }
-                        Err(error) => {
-                            send(Update::Message(format!("Could not load clips. {error}")))
-                        }
-                    }
+                    refresh_page(&mut browse, &mut revision, current, &send);
                     continue;
                 }
             }
@@ -315,23 +269,7 @@ fn run(jobs: Receiver<Job>, initial: Result<Status>, send: impl Fn(Update)) {
                     send(Update::TrashSettled(std::mem::take(&mut pending_trash)));
                     revision = None;
                 }
-                let marker = (status.pid, status.library_revision);
-                if revision != Some(marker) {
-                    match read_page(&browse, status.screenshot_hotkey.is_some()) {
-                        Ok(page) => {
-                            revision = Some(marker);
-                            let requested = browse.clone();
-                            browse.number = page.number;
-                            send(Update::Library {
-                                browse: requested,
-                                page,
-                            });
-                        }
-                        Err(error) => {
-                            send(Update::Message(format!("Could not load clips. {error}")))
-                        }
-                    }
-                }
+                refresh_page(&mut browse, &mut revision, &status, &send);
                 if first_connection {
                     match sources() {
                         Ok(value) => send(Update::Sources(value)),
@@ -348,19 +286,20 @@ fn run(jobs: Receiver<Job>, initial: Result<Status>, send: impl Fn(Update)) {
                 send(Update::Offline(error.to_string()));
             }
         }
-        if let Some(result) = settings_result {
-            send(Update::SettingsResult(result));
-        }
-        if let Some(result) = updater_result {
-            send(Update::UpdaterResult(result));
-        }
-        if let Some(result) = preset_result {
-            send(result);
-        }
-        if let Some(result) = shortcuts_result {
-            send(Update::ShortcutsResult(result));
+        if let Some(update) = after_status {
+            send(update);
         }
     }
+}
+
+fn configure(edit: impl FnOnce(&mut Settings)) -> Result<(), String> {
+    let mut settings = status().map_err(|e| e.to_string())?.settings;
+    edit(&mut settings);
+    request(&Command::Configure {
+        settings: Box::new(settings),
+    })
+    .map(|_| ())
+    .map_err(|e| e.to_string())
 }
 
 fn same_status(old: &Status, new: &Status) -> bool {
@@ -438,11 +377,36 @@ fn detail(id: String) -> Result<Clip> {
     Ok(serde_json::from_value(request(&Command::Detail { id })?)?)
 }
 
+fn refresh_page(
+    browse: &mut Browse,
+    revision: &mut Option<(u32, u64)>,
+    status: &Status,
+    send: impl Fn(Update),
+) {
+    let marker = (status.pid, status.library_revision);
+    if *revision == Some(marker) {
+        return;
+    }
+    match read_page(browse, status.screenshot_hotkey.is_some()) {
+        Ok(page) => {
+            *revision = Some(marker);
+            // The UI matches the original request even if the last page disappeared.
+            let requested = browse.clone();
+            browse.number = page.number;
+            send(Update::Library {
+                browse: requested,
+                page,
+            });
+        }
+        Err(error) => send(Update::Message(format!("Could not load clips. {error}"))),
+    }
+}
+
 fn read_page(browse: &Browse, screenshot_support: bool) -> Result<Page> {
     const SIZE: u32 = 24;
     let mut number = browse.number;
     loop {
-        if browse.view == crate::app::GAMES {
+        if browse.view == AppPage::Games {
             let (total, catalog): (u64, Vec<clipp_protocol::GameSummary>) =
                 serde_json::from_value(request(&Command::Games {
                     query: browse.query.clone(),
@@ -466,7 +430,7 @@ fn read_page(browse: &Browse, screenshot_support: bool) -> Result<Page> {
             total,
             mut games,
         } = serde_json::from_value(request(&Command::Browse {
-            trashed: browse.view == TRASH,
+            trashed: browse.view == AppPage::Trash,
             offset: number.saturating_mul(SIZE),
             limit: SIZE,
             query: browse.query.clone(),
@@ -480,12 +444,12 @@ fn read_page(browse: &Browse, screenshot_support: bool) -> Result<Page> {
                 Vec::new()
             },
             kind: match (browse.view, browse.kind_index) {
-                (crate::app::FAVORITES, _) => "favorites",
-                (SCREENSHOTS, _) | (TRASH, 3) => "screenshot",
-                (SESSIONS, 1) => "unmarked_sessions",
-                (SESSIONS, _) | (_, 2) => "session",
+                (AppPage::Favorites, _) => "favorites",
+                (AppPage::Screenshots, _) | (AppPage::Trash, 3) => "screenshot",
+                (AppPage::Sessions, 1) => "unmarked_sessions",
+                (AppPage::Sessions, _) | (_, 2) => "session",
                 (_, 1) => "clip",
-                (TRASH, _) if screenshot_support => "all_media",
+                (AppPage::Trash, _) if screenshot_support => "all_media",
                 _ => "",
             }
             .into(),
@@ -501,7 +465,7 @@ fn read_page(browse: &Browse, screenshot_support: bool) -> Result<Page> {
         clips.truncate(SIZE as usize);
         while !games.is_empty() && games.len().is_multiple_of(clipp_protocol::GAME_PAGE_SIZE) {
             let more: Vec<String> = serde_json::from_value(request(&Command::GameNames {
-                trashed: browse.view == TRASH,
+                trashed: browse.view == AppPage::Trash,
                 after: games.last().unwrap().clone(),
             })?)?;
             if more.is_empty() {

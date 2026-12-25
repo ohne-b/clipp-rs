@@ -382,7 +382,7 @@ mod tests {
     #[test]
     fn dashboard_acceleration_is_optional_and_rolls_back_on_save_failure() -> anyhow::Result<()> {
         use super::{Job, settings};
-        use crate::{SettingsSection, Store, app};
+        use crate::{AppPage, SettingsSection, Store, app};
         use clipp_protocol::{AppTheme, Settings};
         use slint::ComponentHandle;
         use std::sync::mpsc;
@@ -393,7 +393,7 @@ mod tests {
         let store = ui.global::<Store>();
         ui.window().set_size(slint::LogicalSize::new(1170., 900.));
         ui.set_connected(true);
-        store.set_page(app::SETTINGS);
+        store.set_page(AppPage::Settings);
         store.set_settings_section(SettingsSection::Alerts);
         store.set_has_presets(true);
         let mut base = Settings {
@@ -454,7 +454,7 @@ mod tests {
     #[test]
     fn theme_picker_keeps_the_latest_edit_and_rolls_back_a_failed_save() -> anyhow::Result<()> {
         use super::{Job, settings};
-        use crate::{SettingsSection, Store, Theme, app};
+        use crate::{AppPage, SettingsSection, Store, Theme, app};
         use clipp_protocol::{AppTheme, Settings};
         use slint::{
             ComponentHandle,
@@ -469,7 +469,7 @@ mod tests {
         let theme = ui.global::<Theme>();
         ui.window().set_size(slint::LogicalSize::new(1170., 760.));
         ui.set_connected(true);
-        store.set_page(app::SETTINGS);
+        store.set_page(AppPage::Settings);
         store.set_settings_section(SettingsSection::Alerts);
         let base = Settings {
             theme: Some(AppTheme::Default),
@@ -530,7 +530,7 @@ mod tests {
     #[test]
     fn trash_retention_settings() -> anyhow::Result<()> {
         use super::{Job, settings};
-        use crate::{SettingsSection, Store, app};
+        use crate::{AppPage, SettingsSection, Store, app};
         use clipp_protocol::Settings;
         use slint::ComponentHandle;
         use std::sync::mpsc;
@@ -541,7 +541,7 @@ mod tests {
         ui.window().set_size(slint::LogicalSize::new(1170., 800.));
         ui.set_connected(true);
         ui.set_capture_source("Display 1".into());
-        store.set_page(app::SETTINGS);
+        store.set_page(AppPage::Settings);
         store.set_settings_section(SettingsSection::Storage);
         store.set_has_presets(true);
         store.set_library_path("Example library".into());

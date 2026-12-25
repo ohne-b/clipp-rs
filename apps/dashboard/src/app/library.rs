@@ -1,6 +1,6 @@
-use super::{App, SETTINGS};
+use super::App;
 use crate::{
-    Dashboard,
+    AppPage, Dashboard,
     features::library,
     platform::client::{Browse, Job, Page},
 };
@@ -34,7 +34,7 @@ impl App {
         if let Some(clip) = self.page.clips.iter_mut().find(|c| c.id == id) {
             clip.favorite = enabled;
         }
-        if self.browse.view == super::FAVORITES && !enabled {
+        if self.browse.view == AppPage::Favorites && !enabled {
             self.page.clips.retain(|c| c.id != id);
             library::render_page(ui, &self.page, self.browse.view, &mut self.thumbnails);
         } else {
@@ -60,7 +60,7 @@ impl App {
                     clip.favorite = *enabled;
                 }
             }
-            if browse.view == super::FAVORITES {
+            if browse.view == AppPage::Favorites {
                 page.clips.retain(|clip| clip.favorite);
             }
             let changed = self.page.clips != page.clips
@@ -96,7 +96,7 @@ impl App {
     pub(super) fn browse_current(&mut self, ui: &Dashboard, number: u32) {
         self.search_timer.stop();
         let view = ui.get_page();
-        if view == SETTINGS {
+        if view == AppPage::Settings {
             return;
         }
         let input = ui.get_search();
@@ -232,15 +232,15 @@ impl App {
     }
 }
 
-fn hide_pending(page: &mut Page, action: &TrashAction, view: i32) {
+fn hide_pending(page: &mut Page, action: &TrashAction, view: AppPage) {
     match action {
-        TrashAction::Move(ids) if view != super::TRASH => {
+        TrashAction::Move(ids) if view != AppPage::Trash => {
             page.clips.retain(|c| !ids.contains(&c.id))
         }
-        TrashAction::Restore(ids) | TrashAction::Delete(ids) if view == super::TRASH => {
+        TrashAction::Restore(ids) | TrashAction::Delete(ids) if view == AppPage::Trash => {
             page.clips.retain(|c| !ids.contains(&c.id))
         }
-        TrashAction::Empty if view == super::TRASH => {
+        TrashAction::Empty if view == AppPage::Trash => {
             page.clips.clear();
             page.has_next = false;
         }
@@ -339,7 +339,7 @@ fn trash_actions() -> anyhow::Result<()> {
     ui.set_connected(true);
     ui.set_capture_source("Display 1".into());
     let browse = Browse {
-        view: super::TRASH,
+        view: AppPage::Trash,
         ..Default::default()
     };
     app.borrow_mut().browse = browse.clone();

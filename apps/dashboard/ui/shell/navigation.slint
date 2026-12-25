@@ -1,6 +1,6 @@
 import { Theme } from "../shared/tokens.slint";
 import { Action } from "../shared/controls.slint";
-import { SettingsSection, Store, UpdateAction } from "../shared/models.slint";
+import { AppPage, SettingsSection, Store, UpdateAction } from "../shared/models.slint";
 
 component SidebarAction inherits Action {
     width: 40px; height: 38px; icon-only: true; quiet: true;
@@ -26,14 +26,14 @@ component SidebarAction inherits Action {
 export component Navigation inherits Rectangle {
     callback open-discord;
     callback open-repository;
-    callback navigate(int);
+    callback navigate(AppPage);
     callback visit-settings(SettingsSection);
 
     background: Theme.surface;
     VerticalLayout {
         x: 8px; y: 14px; width: 40px; height: 82px; spacing: 6px;
-        Action { width: 40px; height: 38px; icon-only: true; quiet: true; label: "Library"; symbol: @image-url("../../../../assets/icons/layout-grid.svg"); selected: Store.page != 3; clicked => { root.navigate(0); } }
-        Action { width: 40px; height: 38px; icon-only: true; quiet: true; label: "Keyboard shortcuts"; symbol: @image-url("../../../../assets/icons/keyboard.svg"); selected: Store.page == 3 && Store.settings-section == SettingsSection.shortcuts; clicked => { root.visit-settings(SettingsSection.shortcuts); } }
+        Action { width: 40px; height: 38px; icon-only: true; quiet: true; label: "Library"; symbol: @image-url("../../../../assets/icons/layout-grid.svg"); selected: Store.page != AppPage.settings; clicked => { root.navigate(AppPage.clips); } }
+        Action { width: 40px; height: 38px; icon-only: true; quiet: true; label: "Keyboard shortcuts"; symbol: @image-url("../../../../assets/icons/keyboard.svg"); selected: Store.page == AppPage.settings && Store.settings-section == SettingsSection.shortcuts; clicked => { root.visit-settings(SettingsSection.shortcuts); } }
     }
     VerticalLayout {
         x: 8px; y: parent.height - self.height - 12px; width: 40px; height: self.preferred-height; spacing: 6px;
@@ -43,7 +43,7 @@ export component Navigation inherits Rectangle {
             icon-ink: Theme.high-contrast ? Theme.text : Theme.accent;
             clicked => { root.visit-settings(SettingsSection.updates); }
         }
-        Action { width: 40px; height: 38px; icon-only: true; quiet: true; label: "Settings"; symbol: @image-url("../../../../assets/icons/settings.svg"); selected: Store.page == 3 && Store.settings-section != SettingsSection.shortcuts; clicked => { root.visit-settings(SettingsSection.capture); } }
+        Action { width: 40px; height: 38px; icon-only: true; quiet: true; label: "Settings"; symbol: @image-url("../../../../assets/icons/settings.svg"); selected: Store.page == AppPage.settings && Store.settings-section != SettingsSection.shortcuts; clicked => { root.visit-settings(SettingsSection.capture); } }
         SidebarAction {
             label: "Join Discord";
             symbol: @image-url("../../../../assets/icons/brand-discord.svg");
@@ -56,7 +56,7 @@ export component Navigation inherits Rectangle {
 
 export component SectionHeader inherits Rectangle {
     callback refresh-sources;
-    private property <bool> capture: Store.page == 3 && Store.settings-section == SettingsSection.capture;
+    private property <bool> capture: Store.page == AppPage.settings && Store.settings-section == SettingsSection.capture;
     vertical-stretch: 0;
     background: Theme.surface; border-top-left-radius: Theme.workspace-radius;
     Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
@@ -68,11 +68,11 @@ export component SectionHeader inherits Rectangle {
             color: Theme.text; font-size: 14px; font-weight: 600; vertical-alignment: center;
         }
         Rectangle { horizontal-stretch: 1; }
-        if Store.page == 3 && Store.settings-section == SettingsSection.presets && Store.preset-path != "": HorizontalLayout {
+        if Store.page == AppPage.settings && Store.settings-section == SettingsSection.presets && Store.preset-path != "": HorizontalLayout {
             spacing: 8px;
             if Store.existing-preset: Action { label: "Remove preset"; quiet: true; enabled: Store.connected && !Store.preset-pending; clicked => { Store.submit-preset(true); } }
             Action { label: "All presets"; quiet: true; clicked => { Store.close-preset(); } }
         }
-        if root.capture || (Store.page == 3 && Store.settings-section == SettingsSection.audio): Action { label: "Refresh sources"; symbol: @image-url("../../../../assets/icons/refresh.svg"); quiet: true; enabled: Store.connected; clicked => { root.refresh-sources(); } }
+        if root.capture || (Store.page == AppPage.settings && Store.settings-section == SettingsSection.audio): Action { label: "Refresh sources"; symbol: @image-url("../../../../assets/icons/refresh.svg"); quiet: true; enabled: Store.connected; clicked => { root.refresh-sources(); } }
     }
 }

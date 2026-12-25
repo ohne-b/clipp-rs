@@ -3,7 +3,7 @@ import { AboutSlint } from "std-widgets.slint";
 import { Theme } from "shared/tokens.slint";
 import { Action } from "shared/controls.slint";
 import { DropdownViewport } from "shared/dropdown.slint";
-import { SettingsSection, Store, UpdateAction } from "shared/models.slint";
+import { AppPage, SettingsSection, Store, UpdateAction } from "shared/models.slint";
 import { TitleBar } from "shell/titlebar.slint";
 import { Navigation, SectionHeader } from "shell/navigation.slint";
 import { Library } from "features/library.slint";
@@ -15,7 +15,7 @@ import { Settings } from "features/settings.slint";
 import { RecorderMenu } from "features/recorder-menu.slint";
 
 export { Theme } from "shared/tokens.slint";
-export { AudioApp, ClipCard, ClipGroup, PresetField, PresetGroup, PresetItem, SettingsSection, Shortcuts, Store, UpdateAction, UpdateView } from "shared/models.slint";
+export { AppPage, AudioApp, ClipCard, ClipGroup, PresetField, PresetGroup, PresetItem, SettingsSection, Shortcuts, Store, UpdateAction, UpdateView } from "shared/models.slint";
 
 export component Dashboard inherits Window {
     title: "clipp-rs";
@@ -60,7 +60,7 @@ export component Dashboard inherits Window {
     private property <bool> immersive: root.player-open && Store.player-fullscreen;
     private property <length> content-x: root.immersive ? 0px : Theme.rail-width + 1px;
     private property <length> content-y: root.immersive ? 0px : root.caption-height + 1px;
-    private property <bool> shortcuts-page: page == 3 && !player-open && settings-section == SettingsSection.shortcuts;
+    private property <bool> shortcuts-page: page == AppPage.settings && !player-open && settings-section == SettingsSection.shortcuts;
     private property <length> section-height: 48px;
     private property <length> editor-width: Editor.active && !root.immersive ? clamp(root.width * 0.235, 248px, 304px) : 0px;
     private property <length> bookmark-width: !Editor.active && Store.bookmarks-open && mark-options.length > 0 ? clamp(root.width * 0.19, 186px, 250px) : 0px;
@@ -102,11 +102,11 @@ export component Dashboard inherits Window {
     in-out property settings-section <=> Store.settings-section;
     in-out property page <=> Store.page;
     in-out property player-open <=> Store.player-open;
-    private property <bool> library-hidden: root.player-open || root.page == 3;
+    private property <bool> library-hidden: root.player-open || root.page == AppPage.settings;
     changed library-hidden => { Store.library-visibility-changed(); }
     in property connected <=> Store.connected;
     in property connecting <=> Store.connecting;
-    callback navigate(int);
+    callback navigate(AppPage);
     callback open-discord <=> rail.open-discord;
     callback open-repository <=> rail.open-repository;
     in-out property <string> message;
@@ -200,7 +200,7 @@ export component Dashboard inherits Window {
 
     function visit-settings(section: SettingsSection) {
         root.settings-section = section;
-        root.navigate(3);
+        root.navigate(AppPage.settings);
     }
 
     titlebar := TitleBar {
@@ -223,7 +223,7 @@ export component Dashboard inherits Window {
         Rectangle {
             x: root.immersive ? 0px : 1px; y: self.x; width: parent.width - self.x; height: parent.height - self.y;
             background: Theme.canvas; border-top-left-radius: root.immersive ? 0px : Theme.workspace-radius; clip: true;
-            if root.page != 3: Library {
+            if root.page != AppPage.settings: Library {
                 visible: !root.player-open;
                 width: parent.width; height: parent.height;
                 take-screenshot => { root.take-screenshot(); }
@@ -233,9 +233,9 @@ export component Dashboard inherits Window {
                 change-page(forward) => { root.change-page(forward); }
                 open-clip(id, fullscreen) => { root.open-clip(id, fullscreen); }
             }
-            if root.page == 3 || root.player-open: VerticalLayout {
+            if root.page == AppPage.settings || root.player-open: VerticalLayout {
                 spacing: 0px;
-                if root.page == 3 && !root.shortcuts-page && !root.player-open: SectionHeader {
+                if root.page == AppPage.settings && !root.shortcuts-page && !root.player-open: SectionHeader {
                     height: root.section-height;
                     refresh-sources => { root.refresh-sources(); }
                 }
@@ -258,7 +258,7 @@ export component Dashboard inherits Window {
                     jump-mark => { root.jump-mark(); }
                 }
                 if root.shortcuts-page: Keybinds {}
-                if root.page == 3 && !root.shortcuts-page && !root.player-open: Settings {
+                if root.page == AppPage.settings && !root.shortcuts-page && !root.player-open: Settings {
                     visit-settings(section) => { root.visit-settings(section); }
                     show-about => { about.show(); }
                     open-repository => { root.open-repository(); }
