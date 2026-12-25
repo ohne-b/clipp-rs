@@ -40,6 +40,11 @@ the current image. Choose the closest presentation timestamp with at most
 40 ms scheduling delay. Repeat the last image for still or occluded windows
 until another arrives or the window closes.
 
+After a delay, the worker can skip up to two overdue repeats per encoded
+frame without changing the video clock or skipping audio. It keeps the first
+and last frames of each second so replay segments start on keyframes and
+fragmented MP4 preserves the full duration of each segment.
+
 ### Encoding
 
 Automatic tries NVENC, AMF and QSV before libx264, libx265 or libaom-av1
@@ -86,7 +91,8 @@ During warm-up only available footage can be saved.
 | --- | --- |
 | 8 export jobs | Count pending, active and failed jobs together |
 | 4,096 bookmarks | Per session, including while replay exports run |
-| Worker lag over 2 seconds or no encoded frames for 3 seconds | Stop capture or terminate the stalled worker, preserve completed segments and report an error |
+| Video trails real time or audio trails video by over 2 seconds for 500 ms | Stop capture and report which stream fell behind |
+| No frame progress for 3 seconds | Terminate the stalled worker, preserve completed segments and report an error |
 | Free space | Require 256 MiB at startup. Check every two seconds and stop below the 192 MiB threshold. Remux needs room for a second copy plus 32 MiB. |
 
 **Save.** Record the intent on disk. Hard-link completed segments before
