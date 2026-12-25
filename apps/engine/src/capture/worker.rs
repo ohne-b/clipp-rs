@@ -145,6 +145,76 @@ fn sample_frame<T>(
     }
 }
 
+struct VideoClock {
+    start: Instant,
+    fps: i64,
+    lookahead: Duration,
+    early: Duration,
+}
+
+impl VideoClock {
+    fn new(start: Instant, fps: i64) -> Self {
+        let period = Duration::from_secs_f64(1.0 / fps as f64);
+        let lookahead = (period + period / 2).min(Duration::from_millis(40));
+        Self {
+            start,
+            fps,
+            lookahead,
+            early: (period / 2).min(lookahead),
+        }
+    }
+
+    fn presentation(&self, index: i64) -> Instant {
+        self.start + Duration::from_secs_f64(index as f64 / self.fps as f64)
+    }
+
+    // Stop publishes a cutoff relative to the process origin before closing
+    // the pipe. Only an unexpected disconnect should end video immediately.
+    fn stop_time(&self, origin: Instant, deadline: u64, input_closed: bool) -> Duration {
+        match (deadline, input_closed) {
+            (u64::MAX, false) => Duration::MAX,
+            (u64::MAX, true) => Duration::ZERO,
+            _ => Duration::from_micros(deadline).saturating_sub(self.start.duration_since(origin)),
+        }
+    }
+
+    fn catch_up(
+        &self,
+        mut index: i64,
+        now: Instant,
+        stop: Duration,
+        queued: Option<Instant>,
+    ) -> i64 {
+        // Bound catch-up so sustained overload still trips the lag check.
+        for _ in 0..2 {
+            // The first frame forces a keyframe. The last gives fMP4 its full
+            // duration across the cut between one-second replay segments.
+            let offset = index % self.fps;
+            if offset == 0 || offset == self.fps - 1 {
+                break;
+            }
+            // Skip only repeats. A late wakeup may still have the image we need.
+            if queued.is_some_and(|at| at <= self.presentation(index) + self.early) {
+                break;
+            }
+            let next = self.presentation(index + 1);
+            if next + self.lookahead > now || next.duration_since(self.start) >= stop {
+                break;
+            }
+            index += 1;
+        }
+        index
+    }
+}
+
+fn sustained_lag(since: &mut Option<Instant>, now: Instant, behind: bool) -> bool {
+    if !behind {
+        *since = None;
+        return false;
+    }
+    now.duration_since(*since.get_or_insert(now)) >= Duration::from_millis(500)
+}
+
 type Frames = Arc<Mutex<VecDeque<TimedFrame<Frame>>>>;
 fn receive_frames(api: &Api, graph: &CString, adapter: i32, frames: &Frames) -> Result<()> {
     let mut source = ptr::null_mut();
@@ -286,63 +356,68 @@ pub fn worker(args: &[OsString]) -> Result<()> {
             result
         }
     });
-    let period = Duration::from_secs_f64(1.0 / fps as f64);
-    let lookahead = (period + period / 2).min(Duration::from_millis(40));
-    let mut count = 0i64;
+    let fps = i64::from(fps);
+    let clock = VideoClock::new(start, fps);
+    // The presentation clock can advance faster than the submitted frame count.
+    let mut next = 0i64;
+    let mut count = 0u64;
     let mut encoder_ready = false;
     let mut samples = 0i64;
     let (mut previous, mut duplicates, mut drops) = (0u64, 0u64, 0u64);
     let mut report = Instant::now() - Duration::from_secs(1);
     let mut source_error = None;
-    let mut overdue_since: Option<Instant> = None;
-    'encode: loop {
-        let presentation = start + Duration::from_secs_f64(count as f64 / fps as f64);
-        let due = presentation + lookahead;
+    let (mut video_lag, mut audio_lag) = (None, None);
+    let mut input_closed = false;
+    loop {
+        let scheduled = clock.presentation(next);
+        let due = scheduled + clock.lookahead;
         let wait = due.saturating_duration_since(Instant::now());
-        if !wait.is_zero() {
+        if !input_closed && !wait.is_zero() {
             match audio_rx.recv_timeout(wait) {
                 Ok(block) => {
                     api.write_audio(writer, block, &mut samples)?;
                     continue;
                 }
-                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                Err(mpsc::RecvTimeoutError::Disconnected) => input_closed = true,
                 Err(mpsc::RecvTimeoutError::Timeout) => (),
             }
-        }
-        let behind = due.elapsed() > Duration::from_secs(2)
-            || (sound && count * 48_000 > (samples + 96_000) * i64::from(fps));
-        if behind {
-            if overdue_since.get_or_insert_with(Instant::now).elapsed()
-                >= Duration::from_millis(500)
-            {
-                source_error = Some(anyhow::anyhow!(
-                    "The encoder or storage fell more than two seconds behind. Capture stopped at its last encoded frame"
-                ));
-                break;
-            }
-        } else {
-            overdue_since = None;
         }
         if let Ok(err) = finish_rx.try_recv() {
             source_error = err.err();
             break;
         }
-        let deadline = cutoff.deadline();
-        let frame_us = presentation.duration_since(origin).as_micros() as u64;
-        if frame_us >= deadline {
+        let now = Instant::now();
+        let stop = clock.stop_time(origin, cutoff.deadline(), input_closed);
+        if scheduled.duration_since(start) >= stop {
             for block in &audio_rx {
                 api.write_audio(writer, block, &mut samples)?;
             }
             break;
         }
+        let mut pending = frames.lock().unwrap();
+        let index = clock.catch_up(next, now, stop, pending.front().map(|f| f.at));
+        let presentation = clock.presentation(index);
         sample_frame(
-            &mut frames.lock().unwrap(),
+            &mut pending,
             &mut current,
             presentation,
-            (period / 2)
-                .min(lookahead)
-                .min(Duration::from_micros(deadline - frame_us)),
+            clock.early.min(stop - presentation.duration_since(start)),
         );
+        drop(pending);
+        let late = now.saturating_duration_since(presentation + clock.lookahead);
+        if sustained_lag(&mut video_lag, now, late > Duration::from_secs(2)) {
+            source_error = Some(anyhow::anyhow!(
+                "Video fell more than two seconds behind. Set Encoding priority to Performance or lower the frame rate"
+            ));
+            break;
+        }
+        let audio_behind = sound && index * 48_000 > (samples + 96_000) * fps;
+        if sustained_lag(&mut audio_lag, now, audio_behind) {
+            source_error = Some(anyhow::anyhow!(
+                "Audio fell more than two seconds behind video. Check your recording audio sources"
+            ));
+            break;
+        }
         let seq = current.sequence;
         if seq == previous {
             duplicates += 1;
@@ -350,7 +425,7 @@ pub fn worker(args: &[OsString]) -> Result<()> {
             drops += seq.saturating_sub(previous + 1);
         }
         previous = seq;
-        let written = unsafe { (api.video)(writer, current.frame.0, count) };
+        let written = unsafe { (api.video)(writer, current.frame.0, index) };
         if let Err(error) = api.check(written) {
             source_error = Some(error.context("Writing captured video"));
             break;
@@ -359,18 +434,22 @@ pub fn worker(args: &[OsString]) -> Result<()> {
             encoder_ready = true;
             eprintln!("encoder_ready=1");
         }
+        next = index + 1;
         count += 1;
         for _ in 0..8 {
             match audio_rx.try_recv() {
                 Ok(block) => api.write_audio(writer, block, &mut samples)?,
-                Err(mpsc::TryRecvError::Disconnected) => break 'encode,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    input_closed = true;
+                    break;
+                }
                 Err(mpsc::TryRecvError::Empty) => break,
             }
         }
         if report.elapsed() >= Duration::from_millis(250) {
             eprintln!(
                 "frame={count}\nout_time_us={}\ndup_frames={duplicates}\ndrop_frames={drops}",
-                (start.elapsed().as_micros() as i64).min(count * 1_000_000 / i64::from(fps))
+                (start.elapsed().as_micros() as i64).min(next * 1_000_000 / fps)
             );
             report = Instant::now();
         }
@@ -378,7 +457,7 @@ pub fn worker(args: &[OsString]) -> Result<()> {
     api.check(unsafe { (api.finish)(writer) })?;
     eprintln!(
         "frame={count}\nout_time_us={}\ndup_frames={duplicates}\ndrop_frames={drops}",
-        count * 1_000_000 / i64::from(fps)
+        next * 1_000_000 / fps
     );
     if let Some(e) = source_error {
         return Err(e);
@@ -395,6 +474,88 @@ mod hdr_test;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_temporary_stall_recovers_at_normal_encoding_speed() {
+        let clock = VideoClock::new(Instant::now(), 60);
+        let due = |index| clock.presentation(index) + clock.lookahead;
+        let mut next = 30;
+        let mut lag = None;
+        // After a 2.35 s pause, writing every overdue repeat would leave us
+        // 2.35 s behind indefinitely and stop capture after another 500 ms.
+        let resume = next + 141;
+        for tick in resume..resume + 90 {
+            let now = due(tick);
+            let index = clock.catch_up(next, now, Duration::MAX, None);
+            assert!((next..=next + 2).contains(&index));
+            let late = now.duration_since(due(index));
+            assert!(!sustained_lag(&mut lag, now, late > Duration::from_secs(2)));
+            next = index + 1;
+        }
+        assert_eq!(next, resume + 90);
+    }
+
+    #[test]
+    fn catch_up_preserves_both_edges_of_each_replay_segment() {
+        let start = Instant::now();
+        let now = start + Duration::from_secs(3);
+        for fps in 1..=120 {
+            let clock = VideoClock::new(start, fps);
+            let catch_up = |index| clock.catch_up(index, now, Duration::MAX, None);
+            assert_eq!(catch_up(fps), fps);
+            assert_eq!(catch_up(fps - 1), fps - 1);
+            if fps >= 4 {
+                assert_eq!(catch_up(fps - 3), fps - 1);
+            }
+        }
+    }
+
+    #[test]
+    fn catch_up_skips_only_due_repeats_before_stop() {
+        let start = Instant::now();
+        let clock = VideoClock::new(start, 25);
+        let now = start + Duration::from_secs(1);
+        let queued = |index| Some(clock.presentation(index));
+        assert_eq!(clock.catch_up(5, now, Duration::MAX, queued(5)), 5);
+        assert_eq!(clock.catch_up(5, now, Duration::MAX, queued(6)), 6);
+        assert_eq!(clock.catch_up(5, now, Duration::MAX, queued(9)), 7);
+        let due = clock.presentation(6) + clock.lookahead;
+        assert_eq!(clock.catch_up(5, due, Duration::MAX, None), 6);
+        assert_eq!(clock.catch_up(5, now, Duration::from_millis(240), None), 5);
+        assert_eq!(clock.catch_up(5, now, Duration::from_millis(280), None), 6);
+    }
+
+    #[test]
+    fn closing_the_audio_pipe_does_not_cut_short_video_catch_up() {
+        let origin = Instant::now();
+        let clock = VideoClock::new(origin + Duration::from_millis(250), 60);
+        assert_eq!(clock.stop_time(origin, u64::MAX, false), Duration::MAX);
+        assert_eq!(clock.stop_time(origin, u64::MAX, true), Duration::ZERO);
+        for closed in [false, true] {
+            assert_eq!(
+                clock.stop_time(origin, 6_250_000, closed),
+                Duration::from_secs(6)
+            );
+        }
+    }
+
+    #[test]
+    fn recovery_resets_the_lag_grace_period() {
+        let start = Instant::now();
+        let mut lag = None;
+        for (ms, behind, expired) in [
+            (0, true, false),
+            (490, false, false),
+            (500, true, false),
+            (999, true, false),
+            (1000, true, true),
+        ] {
+            assert_eq!(
+                sustained_lag(&mut lag, start + Duration::from_millis(ms), behind),
+                expired
+            );
+        }
+    }
 
     #[test]
     fn late_wakeups_sample_each_deadline_and_hold_still_frames() {
