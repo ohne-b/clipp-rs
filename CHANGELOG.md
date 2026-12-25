@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- fix: Recording can recover from brief encoder stalls and keep the last frames when you stop during recovery. If capture still falls behind, the error tells you whether the delay affected video or audio. ([#80](https://github.com/ohne-b/clipp-rs/pull/80))
+- fix: Custom replay lengths and storage limits stay visible in Settings and survive unrelated edits. The storage warning also appears for custom limits that can delete older recordings. ([#78](https://github.com/ohne-b/clipp-rs/pull/78))
+- fix: The clip editor keeps up to 120 characters of the original title and adds “ – Clip” only when it fits. ([#78](https://github.com/ohne-b/clipp-rs/pull/78))
+- fix: Update checks can find prereleases farther back in the release history and accept extra details in update metadata. ([#78](https://github.com/ohne-b/clipp-rs/pull/78))
+
 ## [v0.1.0-alpha.9](https://github.com/ohne-b/clipp-rs/releases/tag/v0.1.0-alpha.9) 2026-12-21
 
 - feat: Trash now permanently deletes each item after **30 days** by default. Items already in Trash get a fresh timer on upgrade. Choose **Never**, **7 days**, **14 days** or **30 days** in **Settings > Storage > Auto-empty Trash**. A storage limit can still remove items sooner. ([#75](https://github.com/ohne-b/clipp-rs/pull/75))
