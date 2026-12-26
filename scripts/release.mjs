@@ -84,12 +84,48 @@ function manifest(signature, version, date) {
   };
 }
 
-function assetNames(version) {
-  return [setupName(version), 'latest.json'];
+function linuxPackages(version) {
+  packageVersion(version);
+  return ['AppImage', 'deb'].map(ext => ({
+    name: 'clipp-rs-' + version + '-linux-x64.' + ext,
+    platform: 'linux-x86_64-' + ext.toLowerCase()
+  }));
+}
+
+function linuxRecord(directory, version) {
+  return Object.fromEntries(linuxPackages(version).map(({ name }) => {
+    const file = join(directory, name);
+    checkSize(file);
+    return [name, digest(file)];
+  }));
+}
+
+// The installed Windows alpha still requires its original exact platform set.
+function desktopManifest(legacy, signatures) {
+  const { version } = legacy;
+  const platforms = { ...legacy.platforms };
+  for (const { name, platform } of linuxPackages(version)) {
+    const signature = checkSignature(signatures[platform], platform + ':' + version);
+    platforms[platform] = {
+      url: url + '/releases/download/v' + version + '/' + name,
+      signature: Buffer.from(signature).toString('base64')
+    };
+  }
+  return { ...legacy, platforms };
+}
+
+function assetNames(version, desktop) {
+  const names = [setupName(version), 'latest.json'];
+  if (desktop) names.push(...linuxPackages(version).map(p => p.name), 'latest-v2.json');
+  return names;
+}
+
+function hasDesktopManifest(directory) {
+  return readdirSync(directory).includes('latest-v2.json');
 }
 
 function checksums(directory, version) {
-  return assetNames(version).map(name => `${digest(join(directory, name))}  ${name}\n`).join('');
+  return assetNames(version, hasDesktopManifest(directory)).map(name => digest(join(directory, name)) + '  ' + name + '\n').join('');
 }
 
 function checkSize(file) {
@@ -107,7 +143,8 @@ function parseManifest(source) {
 }
 
 export function verifyAssets(directory, version, setupHash) {
-  const names = [...assetNames(version), 'SHA256SUMS'].sort();
+  const desktop = hasDesktopManifest(directory);
+  const names = [...assetNames(version, desktop), 'SHA256SUMS'].sort();
   if (!isDeepStrictEqual(readdirSync(directory).sort(), names)) fail('Unexpected release asset set.');
   const setup = join(directory, setupName(version));
   checkSize(setup);
@@ -118,6 +155,19 @@ export function verifyAssets(directory, version, setupHash) {
   if (typeof encoded !== 'string' || encoded.length > 4096) fail('Missing or oversized installer signature.');
   const signature = Buffer.from(encoded, 'base64').toString('utf8');
   if (!isDeepStrictEqual(data, manifest(signature, version, data.pub_date))) fail('Manifest differs from the signed setup metadata.');
+  if (desktop) {
+    linuxRecord(directory, version);
+    const file = join(directory, 'latest-v2.json');
+    if (statSync(file).size > 65536) fail('Desktop manifest is too large.');
+    const current = parseManifest(read(file));
+    const signatures = {};
+    for (const { platform } of linuxPackages(version)) {
+      const encoded = current.platforms?.[platform]?.signature;
+      if (typeof encoded !== 'string' || encoded.length > 4096) fail('Missing or oversized Linux signature.');
+      signatures[platform] = Buffer.from(encoded, 'base64').toString('utf8');
+    }
+    if (!isDeepStrictEqual(current, desktopManifest(data, signatures))) fail('Desktop manifest differs from the signed metadata.');
+  }
   if (read(join(directory, 'SHA256SUMS')) !== checksums(directory, version)) fail('Release checksum mismatch.');
   return signature;
 }
@@ -241,9 +291,25 @@ function stage(directory, commit) {
   writeJson(join(directory, 'build.json'), source);
 }
 
-export function verifyBuild(directory, version, commit) {
+function combine(directory, linux, commit) {
+  const version = workspaceVersion();
+  verifyBuild(directory, version, commit, false);
+  const packages = linuxRecord(linux, version);
+  if (!isDeepStrictEqual(readdirSync(linux).sort(), Object.keys(packages).sort())) fail('Unexpected Linux files.');
+  for (const name of Object.keys(packages)) copyFileSync(join(linux, name), join(directory, name));
+  const file = join(directory, 'build.json');
+  writeJson(file, { ...readJson(file), linux: packages });
+  verifyBuild(directory, version, commit);
+}
+
+export function verifyBuild(directory, version, commit, desktop = true) {
   const expected = buildInfo(directory, version, commit);
-  if (!isDeepStrictEqual(readdirSync(directory).sort(), [expected.setup, 'build.json'].sort())) fail('Unexpected files in the tested artifact.');
+  const names = [expected.setup, 'build.json'];
+  if (desktop) {
+    expected.linux = linuxRecord(directory, version);
+    names.push(...Object.keys(expected.linux));
+  }
+  if (!isDeepStrictEqual(readdirSync(directory).sort(), names.sort())) fail('Unexpected files in the tested artifact.');
   if (!isDeepStrictEqual(expected, readJson(join(directory, 'build.json')))) fail('Build commit, version, key or installer hash mismatch.');
   return expected.sha256;
 }
@@ -255,7 +321,7 @@ export function validateRun(runData, commit, expectedArtifact) {
       !['push', 'workflow_dispatch'].includes(r.event) || r.status !== 'completed' || r.conclusion !== 'success' ||
       !Number.isSafeInteger(r.id) || !Number.isSafeInteger(r.run_attempt))
     fail('The latest validation on canonical main must have succeeded.');
-  const name = `windows-${commit}-${r.id}-${r.run_attempt}`;
+  const name = `desktop-${commit}-${r.id}-${r.run_attempt}`;
   if (expectedArtifact && expectedArtifact !== name) fail('Validation was superseded.');
   return name;
 }
@@ -277,7 +343,7 @@ export function validatePublication(version, releases, refs, commit, draftId, ex
       draft.name !== `clipp-rs v${version}` || draft.body?.trimEnd() !== expectedBody.trimEnd() || draft.author?.login !== 'ohne-b' ||
       (requireTag && exactRefs.length !== 1) || exactRefs.some(ref => ref.object.type !== 'commit' || ref.object.sha !== commit))
     fail('Draft identity, notes, author, target or tag changed.');
-  const hashes = [...assetNames(version), 'SHA256SUMS'].sort().map(name => [name, 'sha256:' + digest(join(directory, name))]);
+  const hashes = [...assetNames(version, true), 'SHA256SUMS'].sort().map(name => [name, 'sha256:' + digest(join(directory, name))]);
   const remote = draft.assets.map(a => [a.name, a.state === 'uploaded' ? a.digest : null]).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
   if (!isDeepStrictEqual(remote, hashes)) fail('Draft assets differ from the verified release.');
 }
@@ -311,7 +377,7 @@ function releaseCandidate(version, expectedIdentity, draftId, directory, tagStat
   if (artifacts.length !== 1) fail('The exact tested artifact is unavailable.');
   const { id, digest: archiveDigest, size_in_bytes: size } = artifacts[0];
   if (!Number.isSafeInteger(id) || id <= 0 || !/^sha256:[a-f0-9]{64}$/.test(archiveDigest) ||
-      !Number.isSafeInteger(size) || size <= 0 || size > 513 * 1024 * 1024) fail('Invalid validation archive identity, digest or size.');
+      !Number.isSafeInteger(size) || size <= 0 || size > 1537 * 1024 * 1024) fail('Invalid validation archive identity, digest or size.');
   const archiveHash = archiveDigest.slice(7);
   const identity = `${artifact}/${id}/${archiveHash}`;
   if (expectedIdentity && expectedIdentity !== identity) fail('The tested archive or validation attempt was superseded.');
@@ -355,7 +421,7 @@ function downloadValidation(version, zipPath) {
 
 function validationComment(identity, commit, setupHash) {
   if (!/^[a-f0-9]{40}$/.test(commit) || !/^[a-f0-9]{64}$/.test(setupHash) ||
-      !new RegExp(`^windows-${commit}-[1-9]\\d*-[1-9]\\d*/[1-9]\\d*/[a-f0-9]{64}$`).test(identity))
+      !new RegExp(`^desktop-${commit}-[1-9]\\d*-[1-9]\\d*/[1-9]\\d*/[a-f0-9]{64}$`).test(identity))
     fail('Validation proof must identify the tested commit, run, attempt, archive ID and digest.');
   return `validation:${repo}:${identity}:${setupHash}`;
 }
@@ -371,12 +437,19 @@ function verifySigned(directory, version, hash, minisign) {
     const file = join(scratch, 'setup.minisig');
     writeFileSync(file, signature);
     verifySignature(minisign, join(directory, setupName(version)), file);
+    if (hasDesktopManifest(directory)) {
+      const { platforms } = readJson(join(directory, 'latest-v2.json'));
+      for (const { platform, name } of linuxPackages(version)) {
+        writeFileSync(file, Buffer.from(platforms[platform].signature, 'base64'));
+        verifySignature(minisign, join(directory, name), file);
+      }
+    }
   } finally { rmSync(scratch, { recursive: true, force: true }); }
 }
 
 function makeProof(directory, receipt, output, version, commit, identity, hash, minisign) {
   verifySigned(directory, version, hash, minisign);
-  const file = join(directory, 'latest.json');
+  const file = join(directory, 'latest-v2.json');
   const validation = signatureText(receipt, validationComment(identity, commit, hash));
   verifySignature(minisign, file, receipt);
   const proof = { manifest: readFileSync(file).toString('base64'), validation };
@@ -397,14 +470,18 @@ function restoreProof(source, destination, version, commit, identity, minisign) 
   try {
     const assets = join(scratch, 'assets');
     mkdirSync(assets);
-    const file = join(assets, 'latest.json');
+    const file = join(assets, 'latest-v2.json');
     const receipt = join(scratch, 'validation.minisig');
     writeFileSync(file, bytes);
     writeFileSync(receipt, proof.validation);
     signatureText(receipt, comment);
     verifySignature(minisign, file, receipt);
-    const name = setupName(version);
-    copyFileSync(join(source, name), join(assets, name));
+    const current = parseManifest(read(file));
+    const signature = Buffer.from(current.platforms[platform].signature, 'base64').toString('utf8');
+    writeJson(join(assets, 'latest.json'), manifest(signature, version, current.pub_date));
+    for (const name of [setupName(version), ...linuxPackages(version).map(p => p.name)]) {
+      copyFileSync(join(source, name), join(assets, name));
+    }
     writeFileSync(join(assets, 'SHA256SUMS'), checksums(assets, version));
     verifySigned(assets, version, hash, minisign);
     renameSync(assets, destination);
@@ -422,12 +499,20 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       case 'bump': prepare(a); break;
       case 'publish-flags': console.log(JSON.stringify(publicationFlags(a))); break;
       case 'body': writeFileSync(b, notesFor(a, read(join(root, 'CHANGELOG.md')))); break;
+      case 'combine': combine(a, b, c); break;
+      case 'linux-packages': console.log(JSON.stringify(linuxPackages(a))); break;
+      case 'desktop-manifest': {
+        const signatures = {};
+        for (const { platform } of linuxPackages(b)) signatures[platform] = signatureText(join(c, platform + '.minisig'), platform + ':' + b);
+        writeJson(join(a, 'latest-v2.json'), desktopManifest(readJson(join(a, 'latest.json')), signatures));
+        break;
+      }
       case 'stage': stage(a, b); break;
       case 'verify-build': console.log(verifyBuild(a, b, c)); break;
       case 'verify-local-build': {
         requireLocalPublicKey();
         const source = localSource(c);
-        if (source.version !== b || source.sha256 !== verifyBuild(a, b, c)) fail('Artifact differs from the local build of this checkout.');
+        if (source.version !== b || source.sha256 !== verifyBuild(a, b, c, false)) fail('Artifact differs from the local build of this checkout.');
         console.log(source.sha256);
         break;
       }

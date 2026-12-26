@@ -46,7 +46,7 @@ jobs:
           run-id: ${{ steps.validated.outputs.run }}
           github-token: ${{ github.token }}
           path: target/validated
-      - name: Verify the Windows signing proof against the hosted installer
+      - name: Verify the desktop signing proof against the validated packages
         env:
           CLIPP_RELEASE_PROOF: ${{ inputs.proof }}
           VALIDATION_IDENTITY: ${{ steps.validated.outputs.identity }}

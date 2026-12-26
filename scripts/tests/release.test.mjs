@@ -17,7 +17,7 @@ const heading = version => `## [v${version}](https://github.com/${repo}/releases
 const temp = () => mkdtempSync(join(tmpdir(), 'clipp-release-test-'));
 const cleanup = directory => rmSync(directory, { recursive: true, force: true });
 const cli = join(root, 'scripts/release.mjs');
-const pwsh = join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe');
+const pwsh = join(process.env.SystemRoot ?? '', 'System32/WindowsPowerShell/v1.0/powershell.exe');
 // Windows PowerShell must discover its own modules when Node runs under PowerShell 7.
 delete process.env.PSModulePath;
 const ps = (script, ...args) => ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', join(root, 'scripts', script), ...args];
@@ -111,7 +111,7 @@ test('empty public-key overrides use the project key and invalid overrides fail 
   assert.equal(invalid.status, 1);
 });
 
-test('Windows signing and hosted publication round trip rejects altered artifacts, proofs, commits and drafts', () => {
+test('Windows signing and hosted publication round trip rejects altered artifacts, proofs, commits and drafts', { skip: process.platform !== 'win32' }, () => {
   const dir = temp();
   try {
     const minisign = execFileSync(pwsh, ps('get-minisign.ps1', '-Offline'), { encoding: 'utf8' }).trim();
@@ -126,7 +126,10 @@ test('Windows signing and hosted publication round trip rejects altered artifact
     mkdirSync(source);
     copyFileSync(join(process.env.SystemRoot, 'System32/where.exe'), join(source, name));
     const hash = sha(join(source, name));
-    const record = { version, commit: gitSha, packageVersion: packageVersion(version), sha256: hash, setup: name, publicKey: key };
+    const linux = JSON.parse(execFileSync(process.execPath, [cli, 'linux-packages', version])).map(p => p.name);
+    for (const file of linux) writeFileSync(join(source, file), 'test package ' + file);
+    const record = { version, commit: gitSha, packageVersion: packageVersion(version), sha256: hash, setup: name, publicKey: key,
+      linux: Object.fromEntries(linux.map(file => [file, sha(join(source, file))])) };
     writeFileSync(join(source, 'build.json'), JSON.stringify(record));
     const env = { ...process.env, CLIPP_UPDATE_PUBLIC_KEY: key };
     const run = (binary, args, expected, override = env) => {
@@ -156,7 +159,7 @@ test('Windows signing and hosted publication round trip rejects altered artifact
     writeFileSync(join(dir, 'assets/clipp.rc'), resourceFor(read(join(root, 'assets/clipp.rc')), version));
     writeFileSync(join(dir, 'CHANGELOG.md'), heading(version));
     const zip = join(dir, 'validation.zip');
-    execFileSync('tar.exe', ['-acf', zip, '-C', source, name, 'build.json']);
+    execFileSync('tar.exe', ['-acf', zip, '-C', source, name, ...linux, 'build.json']);
     const validationRun = { repository: { full_name: repo }, head_repository: { full_name: repo }, head_sha: gitSha, head_branch: 'main',
       path: '.github/workflows/validation.yml', event: 'push', status: 'completed', conclusion: 'success', id: 33, run_number: 14, run_attempt: 2 };
     const artifact = validateRun(validationRun, gitSha);
@@ -184,7 +187,7 @@ test('Windows signing and hosted publication round trip rejects altered artifact
     run(pwsh, sign, false, { ...signingEnv, CLIPP_UPDATE_PUBLIC_KEY: differentKey.toString('base64') });
     assert.equal(existsSync(keyUses), false);
     run(pwsh, sign, true, signingEnv);
-    assert.equal(read(keyUses).trim().split(/\r?\n/).length, 2);
+    assert.equal(read(keyUses).trim().split(/\r?\n/).length, 4);
     const proof = JSON.parse(read(proofFile));
     const restore = (proof, expected, commit = gitSha, validation = identity, out = join(dir, 'rejected')) => {
       run(process.execPath, [cli, 'restore-proof', source, out, version, commit, validation, minisign], expected,
@@ -208,7 +211,7 @@ test('Windows signing and hosted publication round trip rejects altered artifact
     writeFileSync(join(source, 'build.json'), JSON.stringify(record));
     run(pwsh, verify, true);
     assert.equal(readdirSync(dir).filter(v => /^clipp-.*\.key$/.test(v)).length, 0);
-    assert.deepEqual(readdirSync(signed).sort(), [name, 'latest.json', 'SHA256SUMS'].sort());
+    assert.deepEqual(readdirSync(signed).sort(), [name, ...linux, 'latest.json', 'latest-v2.json', 'SHA256SUMS'].sort());
     assert.equal(sha(join(signed, name)), hash);
     run(pwsh, sign, false, signingEnv);
     for (const change of [{ sha256: 'f'.repeat(64) }, { publicKey: 'other' }, { commit: 'b'.repeat(40) }]) {
@@ -255,7 +258,8 @@ test('Windows signing and hosted publication round trip rejects altered artifact
     const forged = Buffer.from(lines.join('\n')).toString('base64');
     writeFileSync(manifestFile, original.toString().replace(entry.signature, forged));
     checksum();
-    verifyAssets(signed, version, hash);
+    // The compatibility feed must agree with the signed desktop feed.
+    assert.throws(() => verifyAssets(signed, version, hash));
     run(pwsh, verify, false);
     writeFileSync(manifestFile, original);
     checksum();
@@ -286,5 +290,62 @@ test('Windows signing and hosted publication round trip rejects altered artifact
     execFileSync(minisign, ['-G', '-W', '-p', wrongPub, '-s', join(dir, 'wrong.key')], { stdio: 'ignore' });
     run(pwsh, verify, false, { ...env, CLIPP_UPDATE_PUBLIC_KEY: read(wrongPub).trimEnd().split(/\r?\n/)[1] });
     assert.ok(existsSync(manifestFile));
+  } finally { cleanup(dir); }
+});
+
+test('desktop proof binds the tested packages and preserves the legacy Windows feed', { skip: process.platform !== 'linux' }, () => {
+  const dir = temp();
+  try {
+    const key = join(dir, 'temporary.key');
+    const pub = join(dir, 'temporary.pub');
+    execFileSync('minisign', ['-G', '-W', '-p', pub, '-s', key], { stdio: 'ignore' });
+    const publicKey = read(pub).trimEnd().split('\n')[1];
+    const env = { ...process.env, CLIPP_UPDATE_PUBLIC_KEY: publicKey };
+    const run = (...args) => execFileSync(process.execPath, [cli, ...args], { encoding: 'utf8', env, stdio: 'pipe' }).trim();
+    const sign = (message, file, comment) => execFileSync('minisign', ['-S', '-W', '-s', key, '-m', message, '-x', file, '-t', comment]);
+    const version = workspaceVersion();
+    const source = join(dir, 'windows');
+    const linux = join(dir, 'linux');
+    const assets = join(dir, 'assets');
+    for (const folder of [source, linux, assets]) mkdirSync(folder);
+    const setup = 'clipp-rs-' + version + '-windows-x64-setup.exe';
+    writeFileSync(join(source, setup), 'fixture installer');
+    const hash = sha(join(source, setup));
+    writeFileSync(join(source, 'build.json'), JSON.stringify({
+      version, packageVersion: packageVersion(version), commit: gitSha, publicKey, setup, sha256: hash
+    }));
+    const packages = JSON.parse(run('linux-packages', version));
+    for (const { name } of packages) writeFileSync(join(linux, name), 'fixture ' + name);
+    run('combine', source, linux, gitSha);
+    assert.equal(run('verify-build', source, version, gitSha), hash);
+    copyFileSync(join(source, setup), join(assets, setup));
+    const setupSig = join(dir, 'setup.minisig');
+    sign(join(assets, setup), setupSig, 'desktop:' + version);
+    run('manifest', assets, version, setupSig);
+    for (const { name, platform } of packages) {
+      copyFileSync(join(source, name), join(assets, name));
+      sign(join(assets, name), join(dir, platform + '.minisig'), platform + ':' + version);
+    }
+    run('desktop-manifest', assets, version, dir);
+    run('checksums', assets, version);
+    const identity = 'desktop-' + gitSha + '-33-2/997/' + 'a'.repeat(64);
+    const receipt = join(dir, 'receipt.minisig');
+    sign(join(assets, 'latest-v2.json'), receipt, run('validation-comment', identity, gitSha, hash));
+    const file = join(dir, 'proof.json');
+    run('make-proof', assets, receipt, file, version, gitSha, identity, hash, 'minisign');
+    env.CLIPP_RELEASE_PROOF = read(file);
+    const restored = join(dir, 'restored');
+    run('restore-proof', source, restored, version, gitSha, identity, 'minisign');
+    assert.deepEqual(Object.keys(JSON.parse(read(join(restored, 'latest.json'))).platforms), ['windows-x86_64-nsis']);
+    assert.equal(read(join(assets, 'SHA256SUMS')), read(join(restored, 'SHA256SUMS')));
+    for (const { name } of packages) {
+      writeFileSync(join(restored, name), 'changed');
+      run('checksums', restored, version);
+      assert.throws(() => run('verify-signed', restored, version, hash, 'minisign'));
+      copyFileSync(join(source, name), join(restored, name));
+      writeFileSync(join(source, name), 'changed');
+      assert.throws(() => run('verify-build', source, version, gitSha));
+      copyFileSync(join(restored, name), join(source, name));
+    }
   } finally { cleanup(dir); }
 });
