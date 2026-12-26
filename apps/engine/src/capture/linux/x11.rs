@@ -4,6 +4,7 @@ use anyhow::{Context, Result, ensure};
 use std::{
     collections::HashMap,
     fs,
+    hash::{BuildHasher, RandomState},
     path::PathBuf,
     sync::{LazyLock, Mutex, MutexGuard},
 };
@@ -66,7 +67,10 @@ impl Desktop {
             active: atom(b"_NET_ACTIVE_WINDOW")?,
             connection,
             watched: HashMap::new(),
-            next: 1,
+            // A dashboard can outlive this recorder and still hold its picker
+            // choices. Start each X connection above legacy 32-bit IDs and
+            // leave room for monotonic allocation without reusing tickets.
+            next: (RandomState::new().hash_one(std::process::id()) >> 1) | (1 << 32),
         })
     }
 
@@ -142,7 +146,7 @@ impl Desktop {
                     continue;
                 }
                 let ticket = Ticket { xid, id: self.next };
-                self.next += 1;
+                self.next = self.next.checked_add(1).context("No more window tickets")?;
                 self.watched.insert(xid, ticket);
             }
             if let Ok(attrs) = self.connection.get_window_attributes(xid)?.reply()

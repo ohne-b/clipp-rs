@@ -225,7 +225,7 @@ pub(crate) fn run() -> Result<()> {
     );
     let reader = Library::open_catalog(library_root.clone()).map_err(anyhow::Error::msg)?;
     let mut last = "Ready".to_string();
-    // An HWND is valid only for the lifetime of a particular window.
+    // Window choices are valid only in the recorder that issued them.
     if settings.target.starts_with("window:") {
         settings.target = "window:0".into();
         settings.replay_enabled = false;
