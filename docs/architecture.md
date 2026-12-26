@@ -64,10 +64,10 @@ This keeps the strict `status.settings` schema readable by older dashboards.
    in a child engine process. Windows 10 display targets use DXGI Desktop
    Duplication. All other targets use Windows Graphics Capture. A window or
    game never falls back to the entire desktop.
-2. **Encode.** The [worker](../apps/engine/src/capture/encoding.rs) selects
-   the codec and input layout. The C adapter handles [encoder options](../apps/engine/src/capture/encoding.h)
-   and [HDR conversion](../apps/engine/src/capture/hdr.h). WASAPI supplies
-   device or process-tree loopback and microphone audio. Apply [mic filtering](../apps/engine/src/capture/audio/denoise.rs)
+2. **Encode.** The [worker](../apps/engine/src/capture/windows/encoding.rs) selects
+   the codec and input layout. The C adapter handles [encoder options](../apps/engine/src/capture/windows/encoding.h)
+   and [HDR conversion](../apps/engine/src/capture/windows/hdr.h). WASAPI supplies
+   device or process-tree loopback and microphone audio. Apply [mic filtering](../apps/engine/src/capture/windows/audio/denoise.rs)
    before mixing. See [media tools](media-tools.md) for clocks and limits.
 3. **Save.** Pin the requested range in the [spool](../apps/engine/src/capture/spool.rs)
    before pruning. Sessions pin the same stream until stopped. The exporter

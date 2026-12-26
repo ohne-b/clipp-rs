@@ -1,25 +1,22 @@
-mod audio;
-mod desktop;
-mod encoding;
 pub(crate) mod games;
-mod offers;
-mod process;
 mod recovery;
-pub(crate) mod screenshot;
 mod spool;
-mod target;
+#[cfg(windows)]
 mod windows;
-mod worker;
-pub(crate) use target::Selector;
-pub(crate) use windows::{GameFinder, available_space};
-pub use worker::worker;
-pub(crate) use {offers::WindowOffers, target::Binding};
+pub(crate) use platform::{
+    Binding, GameFinder, Selector, WindowOffers, available_space, screenshot,
+};
+#[cfg(windows)]
+use windows as platform;
+#[cfg(windows)]
+pub use windows::worker;
+
 pub(crate) const FREE_SPACE_RESERVE: u64 = 256 << 20;
 
 use anyhow::{Context, Result, bail, ensure};
 use clipp_protocol::{Settings, Sources};
 use games::tracking::{Detector, Timeline};
-use process::Encoder;
+use platform::Encoder;
 use serde_json::{Value, json};
 use spool::{Job, Segments};
 use std::{
@@ -92,25 +89,33 @@ impl Capture {
         selected: Option<&Binding>,
         settings: &Settings,
     ) -> Result<Sources> {
-        Ok(Sources {
-            targets: windows::targets(
-                offers,
-                selected,
-                self.media.parent().context("Missing library root")?,
-                settings,
-            )?,
-            desktop_audio: audio::choices(true),
-            microphones: audio::choices(false),
-            audio_applications: audio::active_applications().unwrap_or_default(),
-        })
+        platform::sources(
+            offers,
+            selected,
+            self.media.parent().context("Missing library root")?,
+            settings,
+        )
     }
 
-    pub(crate) fn screenshot_selector(
-        &self,
+    fn source(
+        current: Option<Selector>,
         target: &str,
         selected: Option<&Binding>,
     ) -> Result<Selector> {
-        screenshot::selector(self.run.as_ref().map(|run| run.selector), target, selected)
+        if let Some(selector) = current {
+            selector.check()?;
+            return Ok(selector);
+        }
+        Selector::resolve(target, selected)
+    }
+
+    pub(crate) fn screenshot(
+        &self,
+        target: &str,
+        selected: Option<&Binding>,
+    ) -> Result<screenshot::Screenshot> {
+        let source = Self::source(self.run.as_ref().map(|run| run.selector), target, selected)?;
+        screenshot::prepare(source, self.run.as_ref().map(|run| &run.encoder))
     }
 
     pub fn new(root: PathBuf, tools: PathBuf) -> Result<Self> {
@@ -168,28 +173,10 @@ impl Capture {
             available_space(&self.spool)? > FREE_SPACE_RESERVE,
             "Capture needs at least 256 MiB free"
         );
-        let tool = self.tools.join(clipp_protocol::media::executable("ffmpeg"));
-        ensure!(
-            tool.is_file()
-                && self
-                    .tools
-                    .join(clipp_protocol::media::executable("ffprobe"))
-                    .is_file()
-                && self.tools.join("clipp-media.dll").is_file(),
-            "Missing media tools. Run scripts/fetch-media.ps1"
-        );
-        let selected = [settings.encoder.as_str()];
+        let input = platform::prepare(&self.tools, selector, settings)?;
         let format = settings.encoding.unwrap_or_default().format;
-        let candidates: &[&str] = match settings.encoder.as_str() {
-            "auto" if format.hdr() => &["nvenc", "amf", "qsv", "software"],
-            _ if format.hdr() => &selected,
-            "auto" => &["nvenc", "nvenc-nv12", "amf", "amf-nv12", "qsv", "software"],
-            "nvenc" => &["nvenc", "nvenc-nv12"],
-            "amf" => &["amf", "amf-nv12"],
-            _ => &selected,
-        };
         let mut failures = Vec::new();
-        for &name in candidates {
+        for name in platform::candidates(settings) {
             selector.check()?;
             let initial_exe = self.detector.sample(selector);
             let id = spool::id();
@@ -198,7 +185,7 @@ impl Capture {
             let initial_game = initial_exe
                 .clone()
                 .filter(|exe| self.detector.game(Some(exe.as_path())).is_some());
-            match Encoder::spawn(&dir, settings, selector, name, initial_game) {
+            match Encoder::spawn(&dir, settings, &input, name, initial_game) {
                 Ok(encoder) => {
                     let mut games = Timeline::default();
                     games.observe(0., initial_exe, 0., &self.detector);
@@ -220,7 +207,7 @@ impl Capture {
                                 .as_ref()
                                 .is_some_and(|p| p.game_volume.is_some()))
                         .then(Instant::now),
-                        backend: "wgc",
+                        backend: platform::backend(selector),
                         last_frame: 0,
                         last_frame_at: Instant::now(),
                     });
@@ -229,10 +216,7 @@ impl Capture {
                 Err(e) => {
                     fs::remove_dir_all(dir)?;
                     let message = format!("{e:#}");
-                    if message.contains("WASAPI")
-                        || message.contains("Audio endpoint")
-                        || message.starts_with("No frames")
-                    {
+                    if platform::source_failure(&message) {
                         bail!("{message}");
                     }
                     failures.push(format!("{name}: {message}"));
@@ -392,7 +376,7 @@ impl Capture {
         }
         if run.disk_check.elapsed() >= Duration::from_secs(2) {
             run.disk_check = Instant::now();
-            if windows::available_space(&run.dir)? < 192 << 20 {
+            if available_space(&run.dir)? < 192 << 20 {
                 why = Some("Capture stopped because storage is nearly full".into());
             }
         }
@@ -545,7 +529,8 @@ impl Capture {
     pub fn status_for_target(&mut self, target: &str, selected: Option<&Binding>) -> Value {
         let mut status = self.status();
         status["game_detection"] = true.into();
-        let selector = self.screenshot_selector(target, selected).ok();
+        let selector =
+            Self::source(self.run.as_ref().map(|run| run.selector), target, selected).ok();
         if let Some((exe, game)) = self.detector.status_game(selector) {
             status["game_executable"] = json!(exe);
             status["game"] = json!(game.name);
@@ -575,5 +560,19 @@ impl Capture {
             status["encoder_pid"] = run.encoder.child.id().into();
         }
         status
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+    #[test]
+    fn active_capture_keeps_its_monitor_when_display_index_changes() {
+        let target = "display:4294967295";
+        assert!(Capture::source(None, target, None).is_err());
+        assert_eq!(
+            Capture::source(Some(Selector::Display(42)), target, None).unwrap(),
+            Selector::Display(42)
+        );
     }
 }

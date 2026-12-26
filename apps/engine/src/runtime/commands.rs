@@ -356,7 +356,7 @@ impl Engine {
                 self.find_game()?;
                 let selector = self
                     .capture
-                    .screenshot_selector(&self.settings.target, self.selected_window.as_deref())?;
+                    .screenshot(&self.settings.target, self.selected_window.as_deref())?;
                 self.media.screenshot(
                     &self.library_root,
                     selector,

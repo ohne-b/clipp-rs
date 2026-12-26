@@ -1,5 +1,5 @@
 use crate::{
-    capture::{Binding, Selector, games, screenshot},
+    capture::{Binding, games, screenshot},
     ipc::Reply,
     media_process::media_dir,
     runtime::Event,
@@ -240,7 +240,7 @@ impl Media {
     pub(crate) fn screenshot(
         &mut self,
         root: &Path,
-        selector: Selector,
+        selector: screenshot::Screenshot,
         binding: Option<Arc<Binding>>,
     ) -> Result<()> {
         if self

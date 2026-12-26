@@ -65,7 +65,7 @@ unsafe extern "system" fn window_cb(window: HWND, data: LPARAM) -> i32 {
     1
 }
 
-pub(super) fn targets(
+pub(in crate::capture) fn targets(
     offers: &WindowOffers,
     selected: Option<&Binding>,
     library: &Path,

@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $media = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../target/media'))
 $sdk = Join-Path $media 'sdk'
-$source = Join-Path $PSScriptRoot '../apps/engine/src/capture/media.c'
+$source = Join-Path $PSScriptRoot '../apps/engine/src/capture/windows/media.c'
 $dll = Join-Path $media 'clipp-media.dll'
 $stamp = Join-Path $sdk 'clipp-media.sha256'
 . (Join-Path $PSScriptRoot 'media-sdk.ps1')

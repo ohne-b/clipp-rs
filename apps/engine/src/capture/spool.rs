@@ -1,4 +1,4 @@
-use super::windows;
+use super::available_space;
 use crate::media_process::{invoke, media_command, mp4_metadata};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -255,7 +255,7 @@ pub(super) fn export(job: &Path, tools: &Path, media: &Path) -> Result<(PathBuf,
     if partial.is_file() {
         fs::remove_file(&partial)?;
     }
-    let result = export_with_capacity(job, tools, media, windows::available_space(media)?);
+    let result = export_with_capacity(job, tools, media, available_space(media)?);
     if result.is_err() {
         let _ = fs::remove_file(partial);
     }

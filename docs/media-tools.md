@@ -16,7 +16,7 @@ The script pins Gyan Doshi's **FFmpeg 9.1 full shared build** for Windows x64
 
 1. Verify the archive SHA-256 before extraction and each installed file afterward.
 2. Extract headers and import libraries to `target/media/sdk`.
-3. Compile `apps/engine/src/capture/media.c` with Visual Studio Build Tools.
+3. Compile `apps/engine/src/capture/windows/media.c` with Visual Studio Build Tools.
    Portable builds need only the resulting DLL and packaged runtime files.
 
 [Binary release](https://github.com/GyanD/codexffmpeg/releases/tag/9.1) · [FFmpeg source](https://github.com/FFmpeg/FFmpeg/tree/n9.1) · [Upstream build information](https://www.gyan.dev/ffmpeg/builds/)

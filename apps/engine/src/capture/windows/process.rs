@@ -51,7 +51,7 @@ impl StopClock {
 }
 
 #[derive(Default)]
-pub(super) struct Progress {
+pub(in crate::capture) struct Progress {
     source_ready: bool,
     encoder_ready: bool,
     pub frames: u64,
@@ -62,7 +62,7 @@ pub(super) struct Progress {
     log: VecDeque<String>,
 }
 
-pub(super) struct Encoder {
+pub(in crate::capture) struct Encoder {
     pub child: Child,
     _guard: OwnedHandle,
     audio: Option<Audio>,
@@ -82,14 +82,14 @@ impl Encoder {
     pub fn spawn(
         dir: &Path,
         settings: &Settings,
-        source: Selector,
+        source: &Selector,
         name: &str,
         initial_game: Option<std::path::PathBuf>,
     ) -> Result<Self> {
         let cutoff = StopClock::open(dir, true)?;
         let origin = Instant::now();
         let wall_us = SystemTime::now().duration_since(UNIX_EPOCH)?.as_micros();
-        let config = super::encoding::WorkerConfig::new(settings, source, name, wall_us);
+        let config = super::encoding::WorkerConfig::new(settings, *source, name, wall_us);
         let mut cmd = media_command(&std::env::current_exe()?);
         cmd.current_dir(dir)
             .arg("--capture-worker")
