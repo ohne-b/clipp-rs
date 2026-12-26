@@ -9,12 +9,14 @@ use std::{
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
+#[cfg(windows)]
+use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeClient};
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
-    net::windows::named_pipe::{ClientOptions, NamedPipeClient},
     sync::watch,
     time::{Instant, sleep, sleep_until, timeout},
 };
+#[cfg(windows)]
 use windows_sys::Win32::Storage::FileSystem::SECURITY_IDENTIFICATION;
 
 const APP_ID: &str = "1581331849207353538";
@@ -95,7 +97,7 @@ async fn run(mut changes: watch::Receiver<State>, root: &Path) {
     let mut cache = Cache::new(root);
     let mut delay = 1;
     while changes.wait_for(Option::is_some).await.is_ok() {
-        if let Ok(pipe) = connect() {
+        if let Ok(Ok(pipe)) = timeout(IO_LIMIT, connect()).await {
             let result = session(pipe, &mut changes, &mut delay, &mut cache).await;
             cache.cancel();
             if result.is_ok() {
@@ -154,7 +156,25 @@ impl CaptureState {
     }
 }
 
-fn connect() -> Result<NamedPipeClient> {
+#[cfg(target_os = "linux")]
+async fn connect() -> Result<tokio::net::UnixStream> {
+    let base = clipp_protocol::runtime_dir()?;
+    let root = base.parent().unwrap();
+    for dir in [root.to_owned(), root.join("app/com.discordapp.Discord")] {
+        for index in 0..10 {
+            if let Ok(stream) =
+                tokio::net::UnixStream::connect(dir.join(format!("discord-ipc-{index}"))).await
+                && stream.peer_cred()?.uid() == rustix::process::geteuid().as_raw()
+            {
+                return Ok(stream);
+            }
+        }
+    }
+    bail!("Discord unavailable")
+}
+
+#[cfg(windows)]
+async fn connect() -> Result<NamedPipeClient> {
     let me = clipp_protocol::current_user_sid()?;
     let mut options = ClientOptions::new();
     options.security_qos_flags(SECURITY_IDENTIFICATION);
