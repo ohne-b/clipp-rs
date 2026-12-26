@@ -1,7 +1,10 @@
+#[cfg(windows)]
+mod system;
+#[cfg(target_os = "linux")]
+#[path = "diagnostics/linux.rs"]
 mod system;
 
 use crate::{Dashboard, Store};
-use arboard::SetExtWindows;
 use clipp_protocol::{AUTO_GAME, Settings, Status};
 use serde_json::Value;
 use slint::ComponentHandle;
@@ -47,15 +50,9 @@ pub(crate) fn attach(ui: &Dashboard) {
         if !store.get_diagnostics_open() || text.is_empty() {
             return;
         }
-        let result = arboard::Clipboard::new().and_then(|mut clipboard| {
-            clipboard
-                .set()
-                .exclude_from_history()
-                .exclude_from_cloud()
-                .text(text.as_str())
-        });
+        let copied = crate::platform::clipboard::text(text.as_str());
         store.set_diagnostic_feedback(
-            if result.is_ok() {
+            if copied {
                 "Copied"
             } else {
                 "Copy incomplete. Check your clipboard."

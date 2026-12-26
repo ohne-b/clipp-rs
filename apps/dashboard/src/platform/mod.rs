@@ -1,4 +1,5 @@
 pub(crate) mod client;
+pub(crate) mod clipboard;
 pub(crate) mod filmstrip;
 
 #[cfg(target_os = "linux")]
