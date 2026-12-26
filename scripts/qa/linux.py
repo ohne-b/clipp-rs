@@ -9,6 +9,8 @@ import subprocess as sp
 import sys
 import time
 
+from linux_audio import check_monitor_rejected, check_tracks, private_audio
+
 if os.environ.get("CLIPP_SCOPE") != "linux-smoke" or Path.home() / "run" != Path(os.environ["XDG_RUNTIME_DIR"]):
     sys.exit("Use scripts/test-linux.sh to create the isolated session")
 
@@ -58,6 +60,7 @@ def exercise():
         settings = dict(target="display:0", width=640, height=360, fps=30,
                         replay_enabled=True, encoder="software", desktop_audio="default",
                         microphone="mic", preferences={"separate_tracks": True})
+        check_monitor_rejected(command, settings)
         command("configure", settings=settings)
         def replay():
             status = command("status")
@@ -81,6 +84,7 @@ def exercise():
             assert [s["codec_name"] for s in streams] == ["h264", "aac", "aac", "aac"], streams
             assert float(streams[0]["duration"]) > 0.9
             assert (streams[0]["width"], streams[0]["height"]) == (640, 360)
+            check_tracks(video)
         assert json.loads(media("Session-*.bookmarks.json").read_text())
 
         with sp.Popen(["xmessage", "-borderwidth", "0", "-geometry", "480x320", "-title", "Fixture", "Synthetic"]) as window:
@@ -128,11 +132,13 @@ def exercise():
 audio = ["pulseaudio", "--daemonize=no", "--use-pid-file=no", "--exit-idle-time=-1",
          "--log-level=error", "-n", "-L", "module-native-protocol-unix",
          "-L", "module-null-sink sink_name=test rate=48000",
-         "-L", "module-remap-source master=test.monitor source_name=mic"]
+         "-L", "module-null-sink sink_name=voice rate=48000",
+         "-L", "module-remap-source master=voice.monitor source_name=mic"]
 with sp.Popen(audio) as server:
     try:
         wait_for(lambda: (Path(os.environ["PULSE_RUNTIME_PATH"]) / "native").is_socket(),
                  "Private audio server did not start")
-        exercise()
+        with private_audio():
+            exercise()
     finally:
         server.terminate()
