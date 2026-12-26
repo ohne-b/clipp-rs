@@ -245,7 +245,8 @@ impl Settings {
             ) || (cfg!(target_os = "linux") && self.encoder == "vaapi"),
             "Unknown encoder"
         );
-        let valid_target = self.target == AUTO_GAME
+        let valid_target = (cfg!(target_os = "linux") && self.target == "portal:window")
+            || self.target == AUTO_GAME
             || self.target.split_once(':').is_some_and(|(kind, id)| {
                 matches!(kind, "window" | "display") && id.parse::<u64>().is_ok()
             });

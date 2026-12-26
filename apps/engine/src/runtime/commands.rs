@@ -143,6 +143,7 @@ impl Engine {
             &next.bookmark_hotkey,
             next.screenshot_hotkey.as_deref().unwrap_or_default(),
         )?;
+        #[cfg(windows)]
         if let Some(window) = &self.selected_window {
             window.normalize(&mut next.target);
         }
