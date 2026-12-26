@@ -9,7 +9,7 @@ import subprocess as sp
 import sys
 import time
 
-from linux_audio import check_monitor_rejected, check_tracks, private_audio
+from linux_audio import check_disconnect, check_monitor_rejected, check_tracks, private_audio
 
 if os.environ.get("CLIPP_SCOPE") != "linux-smoke" or Path.home() / "run" != Path(os.environ["XDG_RUNTIME_DIR"]):
     sys.exit("Use scripts/test-linux.sh to create the isolated session")
@@ -79,6 +79,7 @@ def exercise():
         command("bookmark")
         time.sleep(2)
         command("stop_session")
+        check_disconnect(command, settings, wait_for)
         for video in [media("Clip-*.mp4"), media("Session-*.mp4")]:
             streams = probe(video)
             assert [s["codec_name"] for s in streams] == ["h264", "aac", "aac", "aac"], streams

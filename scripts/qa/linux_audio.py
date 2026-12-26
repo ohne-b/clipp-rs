@@ -52,6 +52,21 @@ def check_monitor_rejected(command, settings):
         sp.run(["pactl", "set-default-source", "mic"], check=True)
 
 
+def check_disconnect(command, settings, wait_for):
+    # A rescue policy may otherwise reroute this microphone to the monitor.
+    sp.run(["pactl", "set-default-source", "test.monitor"], check=True)
+    assert command("status")["capture"]["active"]
+    sp.run(["pactl", "unload-module", "module-remap-source"], check=True)
+    wait_for(lambda: not command("status")["capture"]["active"], "Recording followed a missing microphone")
+    assert "audio" in command("status")["last_event"].lower()
+    sp.run(["pactl", "load-module", "module-remap-source", "master=voice.monitor",
+            "source_name=mic"], check=True, stdout=sp.DEVNULL)
+    sp.run(["pactl", "set-default-source", "mic"], check=True)
+    command("configure", settings=settings)
+    assert command("status")["capture"]["active"]
+    print("Capture stopped on microphone loss and restarted with the replacement")
+
+
 def peak(samples, frequency):
     # Measure 50 ms blocks so asynchronous resampling cannot cancel a tone
     # over the duration of a recording.
