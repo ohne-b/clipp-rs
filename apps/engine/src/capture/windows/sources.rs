@@ -163,9 +163,7 @@ impl GameFinder {
             let Some(exe) = super::games::executable(&format!("hwnd={}", id.hwnd())) else {
                 continue;
             };
-            if settings.preset_for(Some(&exe)).is_some()
-                || super::games::recognize(library, &exe).is_some()
-            {
+            if super::games::automatic_candidate(library, settings, &exe) {
                 let mut target = format!("window:{}", id.0);
                 if let Some(binding) = Binding::prepare(&mut target, None, offers)? {
                     return Ok(Some(binding));

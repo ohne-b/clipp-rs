@@ -306,7 +306,10 @@ impl Engine {
             self.game_finder = Default::default();
         }
         self.settings = next;
-        self.selected_window = selected_window;
+        // Release an automatic selection only after the new preset is saved.
+        // Manually selected windows remain available for screenshots.
+        self.selected_window =
+            selected_window.filter(|_| !keep_auto || next_mode != clipp_protocol::GameMode::Off);
         self.last = "Capture settings saved".into();
         Ok(())
     }
