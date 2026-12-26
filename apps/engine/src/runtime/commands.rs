@@ -1,6 +1,6 @@
 use super::Engine;
 use crate::{storage::settings::store_settings, tray, work::MediaJob};
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use clipp_protocol::{Command, Settings, Status};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -154,6 +154,30 @@ impl Engine {
         if let Some(window) = &self.selected_window {
             window.normalize(&mut next.target);
         }
+        let switching_source = next.target != self.settings.target
+            || next.desktop_audio != self.settings.desktop_audio
+            || next.microphone != self.settings.microphone;
+        if switching_source && self.settings.replay_enabled {
+            ensure!(
+                !self.capture.state().recording,
+                "Stop the current session before changing capture settings"
+            );
+            // Opening the new input may fail or wait on a permission dialog.
+            // Neither rollback nor a recorder restart may resume the old source.
+            self.settings.replay_enabled = false;
+            let stopped = self.capture.stop_input();
+            self.collect();
+            store_settings(&self.root, &self.settings)
+                .context("Replay stopped, but could not save the change")?;
+            stopped?;
+            return self
+                .apply_capture_settings(next)
+                .context("Replay paused. Could not switch capture sources");
+        }
+        self.apply_capture_settings(next)
+    }
+
+    fn apply_capture_settings(&mut self, mut next: Settings) -> Result<()> {
         let keep_auto =
             next.target == clipp_protocol::AUTO_GAME && next.target == self.settings.target;
         let selected_window = if keep_auto {
