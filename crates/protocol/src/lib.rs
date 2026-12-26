@@ -31,8 +31,6 @@ pub const MAX_FILTER_GAMES: usize = 128;
 pub const MAX_EDIT_TITLE_CHARS: usize = 120;
 pub const APPLICATION_AUDIO: &str = "clipp:apps";
 pub const VERSION: u16 = 1;
-#[cfg(windows)]
-pub mod installation;
-#[cfg(target_os = "linux")]
-#[path = "installation/linux.rs"]
+#[cfg_attr(windows, path = "installation/windows.rs")]
+#[cfg_attr(target_os = "linux", path = "installation/linux.rs")]
 pub mod installation;
