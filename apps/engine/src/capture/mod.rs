@@ -77,6 +77,12 @@ impl Run {
 type Export = thread::JoinHandle<Result<(PathBuf, String)>>;
 const MAX_JOBS: usize = 8;
 
+pub(crate) struct CaptureState {
+    pub active: bool,
+    pub recording: bool,
+    pub pending_exports: usize,
+}
+
 pub struct Capture {
     detector: Detector,
     spool: PathBuf,
@@ -551,17 +557,31 @@ impl Capture {
         status
     }
 
-    pub fn status(&self) -> Value {
-        let mut status = json!({"active":false,"recording":false,"encoder":"","frames":0,"dropped_frames":0,
-            "duplicated_frames":0,"buffered_seconds":0,"jobs": self.jobs.iter().filter(|j|!j.failed && j.intent.end.is_some()).count()});
+    pub fn state(&self) -> CaptureState {
+        let mut state = CaptureState {
+            active: self.active(),
+            recording: false,
+            pending_exports: 0,
+        };
+        for job in self.jobs.iter().filter(|job| !job.failed) {
+            if job.intent.end.is_some() {
+                state.pending_exports += 1;
+            } else {
+                state.recording = state.active;
+            }
+        }
+        state
+    }
+
+    fn status(&self) -> Value {
+        let state = self.state();
+        let mut status = json!({
+            "active": state.active, "recording": state.recording, "jobs": state.pending_exports,
+            "encoder": "", "frames": 0, "dropped_frames": 0, "duplicated_frames": 0,
+            "buffered_seconds": 0,
+        });
         if let Some(run) = &self.run {
             let stats = run.encoder.progress.lock().unwrap();
-            status["active"] = true.into();
-            status["recording"] = self
-                .jobs
-                .iter()
-                .any(|j| !j.failed && j.intent.end.is_none())
-                .into();
             status["encoder"] = run.encoder.name.clone().into();
             status["backend"] = run.backend.into();
             status["source_stalled"] = run.stalled().into();

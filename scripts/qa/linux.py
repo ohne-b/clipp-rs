@@ -15,6 +15,7 @@ if os.environ.get("CLIPP_SCOPE") != "linux-smoke" or Path.home() / "run" != Path
 binaries = Path(sys.argv[1]).resolve()
 engine = binaries / "clipp-engine"
 dashboard = Path(sys.argv[2]).resolve() if sys.argv[2] else binaries / "clipp-dashboard"
+engine_only = sys.argv[3] == "engine"
 runtime = Path(os.environ["XDG_RUNTIME_DIR"]) / "clipp-rs-linux-smoke"
 library = Path(os.environ["XDG_DATA_HOME"]) / "clipp-rs-tests/linux-smoke"
 
@@ -47,14 +48,41 @@ def probe(path):
     ]))["streams"]
 
 
-def exercise():
-    app = sp.Popen([dashboard, "--software-rendering"])
+def reject_switch(settings, **change):
     try:
-        wait_for(lambda: (runtime / "dashboard.sock").is_socket(), "Dashboard did not start")
+        command("configure", settings={**settings, **change})
+    except RuntimeError as error:
+        return str(error)
+    raise AssertionError(f"Unexpectedly accepted {change}")
+
+
+def check_source_switches(settings):
+    # A missing display fails when opening the input. A stale window fails
+    # earlier, when resolving the picker entry. Neither may re-arm the desktop.
+    for change in (dict(target="display:99"), dict(target="window:999999"),
+                   dict(microphone="missing-mic")):
+        assert command("status")["capture"]["active"]
+        error = reject_switch(settings, **change)
+        status = command("status")
+        assert "Replay paused" in error, error
+        assert not status["capture"]["active"], (change, error, status["capture"])
+        assert not status["settings"]["replay_enabled"], error
+        saved = json.loads((library / "settings.json").read_text())
+        assert not saved["replay_enabled"], saved
+        assert all(saved[key] == settings[key] for key in change), saved
+        command("configure", settings=settings)
+    print("Failed source switches leave replay off until explicitly resumed")
+
+
+def exercise():
+    app = sp.Popen([engine, "--background"] if engine_only else [dashboard, "--software-rendering"])
+    try:
         wait_for(lambda: (runtime / "engine-v1.sock").is_socket(), "Engine did not start")
         assert Path(command("status")["capture"]["library_folder"]) == library
-        sp.run([dashboard], check=True, timeout=15)
-        assert app.poll() is None
+        if not engine_only:
+            wait_for(lambda: (runtime / "dashboard.sock").is_socket(), "Dashboard did not start")
+            sp.run([dashboard], check=True, timeout=15)
+            assert app.poll() is None
         settings = dict(target="display:0", width=640, height=360, fps=30,
                         replay_enabled=True, encoder="software", desktop_audio="default",
                         microphone="mic", preferences={"separate_tracks": True})
@@ -68,9 +96,12 @@ def exercise():
         wait_for(replay, "No replay")
         command("save", seconds=2)
         command("start_session")
-        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sender:
-            sender.sendto(b"quit", str(runtime / "dashboard.sock"))
-        assert app.wait(timeout=10) == 0
+        assert "Stop the current session" in reject_switch(settings, target="display:99")
+        if not engine_only:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sender:
+                sender.sendto(b"quit", str(runtime / "dashboard.sock"))
+            assert app.wait(timeout=10) == 0
+            print("Dashboard activation and exit passed")
         assert command("status")["capture"]["recording"]
         time.sleep(1)
         command("bookmark")
@@ -82,6 +113,7 @@ def exercise():
             assert float(streams[0]["duration"]) > 0.9
             assert (streams[0]["width"], streams[0]["height"]) == (640, 360)
         assert json.loads(media("Session-*.bookmarks.json").read_text())
+        check_source_switches(settings)
 
         with sp.Popen(["xmessage", "-borderwidth", "0", "-geometry", "480x320", "-title", "Fixture", "Synthetic"]) as window:
             try:
@@ -108,7 +140,7 @@ def exercise():
             finally:
                 window.terminate()
         assert all(t["id"] != settings["target"] for t in command("sources")["targets"])
-        print("Dashboard activation and exit, replay, session, bookmark, audio tracks and XComposite passed")
+        print("Replay, session, bookmark, audio tracks and XComposite passed")
     finally:
         if (runtime / "engine-v1.sock").is_socket():
             command("quit")
@@ -120,6 +152,8 @@ def exercise():
                     except BlockingIOError:
                         return False
             wait_for(stopped, "Engine did not stop")
+            if engine_only:
+                assert app.wait(timeout=10) == 0
         if app.poll() is None:
             app.terminate()
             app.wait(timeout=10)

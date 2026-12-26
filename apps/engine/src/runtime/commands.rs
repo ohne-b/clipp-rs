@@ -1,6 +1,6 @@
 use super::Engine;
 use crate::{storage::settings::store_settings, tray, work::MediaJob};
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use clipp_protocol::{Command, Settings, Status};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -154,6 +154,30 @@ impl Engine {
         if let Some(window) = &self.selected_window {
             window.normalize(&mut next.target);
         }
+        let switching_source = next.target != self.settings.target
+            || next.desktop_audio != self.settings.desktop_audio
+            || next.microphone != self.settings.microphone;
+        if switching_source && self.settings.replay_enabled {
+            ensure!(
+                !self.capture.state().recording,
+                "Stop the current session before changing capture settings"
+            );
+            // Opening the new input may fail or wait on a permission dialog.
+            // Neither rollback nor a recorder restart may resume the old source.
+            self.settings.replay_enabled = false;
+            let stopped = self.capture.stop_input();
+            self.collect();
+            store_settings(&self.root, &self.settings)
+                .context("Replay stopped, but could not save the change")?;
+            stopped?;
+            return self
+                .apply_capture_settings(next)
+                .context("Replay paused. Could not switch capture sources");
+        }
+        self.apply_capture_settings(next)
+    }
+
+    fn apply_capture_settings(&mut self, mut next: Settings) -> Result<()> {
         let keep_auto =
             next.target == clipp_protocol::AUTO_GAME && next.target == self.settings.target;
         let selected_window = if keep_auto {
@@ -200,16 +224,14 @@ impl Engine {
         old_capture
             .screenshot_hotkey
             .clone_from(&next.screenshot_hotkey);
-        let status = self.capture.status();
-        let recording = status["recording"].as_bool().unwrap_or(false);
-        let active = status["active"].as_bool().unwrap_or(false);
+        let state = self.capture.state();
         let restart = graph_changed
             || options_changed
             || old_mode != next_mode
             || old_capture != next_capture
-            || (next.replay_enabled && !active && next == self.settings);
+            || (next.replay_enabled && !state.active && next == self.settings);
         ensure!(
-            !restart || !recording,
+            !restart || !state.recording,
             "Stop the current session before changing capture settings"
         );
         self.tray.bind(&next)?;
@@ -219,7 +241,7 @@ impl Engine {
                 && next_mode != clipp_protocol::GameMode::Off
                 && (next.target != clipp_protocol::AUTO_GAME || selected_window.is_some());
             if restart {
-                if active {
+                if state.active {
                     self.capture.stop_input()?;
                     self.collect();
                 }
@@ -245,7 +267,7 @@ impl Engine {
             if restart {
                 let _ = self.capture.stop_input();
                 self.collect();
-                if active && self.settings.replay_enabled {
+                if state.active && self.settings.replay_enabled {
                     let (old, _) =
                         super::effective(&self.settings, self.selected_window.as_deref());
                     let _ = self.capture.start(&old, self.selected_window.as_deref());
@@ -386,11 +408,11 @@ impl Engine {
                     mode != clipp_protocol::GameMode::Off,
                     "Recording is off in this game’s preset"
                 );
-                let state = self.capture.status();
-                if state["recording"] == true {
+                let state = self.capture.state();
+                if state.recording {
                     return Ok(json!({"accepted":true}));
                 }
-                let started = state["active"] != true;
+                let started = !state.active;
                 if started {
                     self.capture
                         .start(&settings, self.selected_window.as_deref())?;

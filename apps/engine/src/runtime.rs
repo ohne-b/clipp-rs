@@ -112,7 +112,7 @@ impl Engine {
     }
     fn commit_update(&mut self, handoff: updates::Prepared) -> Result<()> {
         self.capture.check_update_exports(false)?;
-        let prior = self.capture.status();
+        let prior = self.capture.state();
         let stopped = self.capture.stop();
         let saved = self.collect();
         let commit = (|| {
@@ -122,11 +122,11 @@ impl Engine {
             self.media.flush()?;
             handoff.commit()
         })();
-        if commit.is_err() && prior["active"] == true {
+        if commit.is_err() && prior.active {
             let (settings, _) = effective(&self.settings, self.selected_window.as_deref());
             self.capture
                 .start(&settings, self.selected_window.as_deref())?;
-            if prior["recording"] == true {
+            if prior.recording {
                 self.capture.start_session()?;
             }
         }
@@ -277,19 +277,17 @@ pub(crate) fn run() -> Result<()> {
         if let Err(e) = engine.find_game() {
             engine.note(format!("Game capture error: {e:#}"));
         }
-        let state = engine.capture.status();
+        let state = engine.capture.state();
         if let Some(presence) = &presence {
             presence.update(
                 &engine.settings,
-                state["active"] == true,
-                state["recording"] == true,
+                state.active,
+                state.recording,
                 engine.capture.game_key(&engine.settings),
             );
         }
-        engine
-            .tray
-            .set_capture_state(state["active"] == true, state["recording"] == true);
-        let timeout = if state["active"] == true || state["jobs"].as_u64().unwrap_or(0) > 0 {
+        engine.tray.set_capture_state(state.active, state.recording);
+        let timeout = if state.active || state.pending_exports > 0 {
             Some(Duration::from_millis(100))
         } else if engine.settings.replay_enabled
             && engine.settings.target == clipp_protocol::AUTO_GAME
@@ -336,11 +334,10 @@ pub(crate) fn run() -> Result<()> {
                 }
             }
             Event::SaveAndBookmark => {
-                let message = shared_capture_key(
-                    state["recording"] == true,
-                    engine.replay_length(),
-                    |command| engine.command(command),
-                );
+                let message =
+                    shared_capture_key(state.recording, engine.replay_length(), |command| {
+                        engine.command(command)
+                    });
                 engine.note(message);
             }
             action => {
@@ -361,9 +358,7 @@ pub(crate) fn run() -> Result<()> {
                         .map(|_| serde_json::Value::Null),
                     Event::Bookmark => engine.command(Command::Bookmark),
                     Event::Screenshot => engine.command(Command::Screenshot),
-                    Event::Toggle if state["recording"] == true => {
-                        engine.command(Command::StopSession)
-                    }
+                    Event::Toggle if state.recording => engine.command(Command::StopSession),
                     Event::Toggle => engine.command(Command::StartSession),
                     _ => unreachable!(),
                 };

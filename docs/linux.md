@@ -51,8 +51,11 @@ PulseAudio server or PipeWire's PulseAudio service.
 | Games | Select a game as a window if the portal supports it. | Automatic recognition, custom games and game presets are available. |
 | Global shortcuts | Approve the requested shortcuts if your desktop offers the GlobalShortcuts portal. The desktop can assign different keys. | The recorder registers individual key combinations. Reassign conflicting keys in Settings. |
 
-A failed window selection never grants access to the whole screen. To change
-a remembered Wayland display, select **Settings → Capture → Choose again next
+If switching a display, window or audio device fails, Replay stays off.
+Check the selected sources and turn Replay back on to resume. Finish any
+running session before changing sources.
+
+To change a remembered Wayland display, select **Settings → Capture → Choose again next
 time**, then stop and restart capture. To end sharing immediately, stop the
 session and turn off Replay, or use your desktop's sharing controls.
 
