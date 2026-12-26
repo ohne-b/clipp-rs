@@ -110,8 +110,16 @@ def exercise():
         assert all(t["id"] != settings["target"] for t in command("sources")["targets"])
         print("Dashboard activation and exit, replay, session, bookmark, audio tracks and XComposite passed")
     finally:
-        if (runtime / "engine-v1.sock").is_socket():
-            command("quit")
+        endpoint = runtime / "engine-v1.sock"
+        if endpoint.is_socket():
+            # Hold an incomplete frame open through shutdown. The recorder must
+            # still acknowledge Quit and release the endpoint promptly.
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as slow:
+                slow.connect(str(endpoint))
+                slow.sendall(b"\x08")
+                reply = command("quit")
+                assert reply["accepted"]
+                wait_for(lambda: not endpoint.exists(), "Stale recorder socket", timeout=2)
             def stopped():
                 with (runtime / "engine-v1.lock").open() as lock:
                     try:
