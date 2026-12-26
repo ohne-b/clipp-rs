@@ -1,18 +1,16 @@
-use super::{Binding, Selector};
+use super::Selector;
 use crate::media_process::{invoke_until, media_command};
 use std::{fs, path::Path, time::Duration};
 
-pub(super) fn selector(
-    pinned: Option<Selector>,
-    target: &str,
-    selected: Option<&Binding>,
-) -> anyhow::Result<Selector> {
-    if let Some(selector) = pinned {
-        selector.check()?;
-        return Ok(selector);
-    }
-    Selector::resolve(target, selected)
+pub(in crate::capture) fn prepare(
+    selector: Selector,
+    _active: Option<&super::Encoder>,
+) -> anyhow::Result<Screenshot> {
+    selector.check()?;
+    Ok(selector)
 }
+
+pub(crate) type Screenshot = Selector;
 
 pub(crate) fn take(ffmpeg: &Path, selector: Selector, path: &Path) -> Result<(), String> {
     if path.try_exists().map_err(|error| error.to_string())? {
@@ -93,20 +91,10 @@ mod tests {
         };
         settings.validate().unwrap();
         assert!(
-            selector(None, &settings.target, None)
+            Selector::resolve(&settings.target, None)
                 .unwrap_err()
                 .to_string()
                 .contains("Waiting for a recognized game")
-        );
-    }
-
-    #[test]
-    fn active_capture_keeps_its_monitor_when_display_index_changes() {
-        let target = "display:4294967295";
-        assert!(selector(None, target, None).is_err());
-        assert_eq!(
-            selector(Some(Selector::Display(42)), target, None).unwrap(),
-            Selector::Display(42)
         );
     }
 }

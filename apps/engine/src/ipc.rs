@@ -35,15 +35,30 @@ pub(crate) fn client(args: &[OsString]) -> Result<()> {
     result.map(|_| ())
 }
 
+pub(crate) struct Server {
+    shutdown: tokio::sync::oneshot::Sender<()>,
+    worker: thread::JoinHandle<()>,
+}
+
+impl Server {
+    pub fn stop(self) -> Result<()> {
+        let _ = self.shutdown.send(());
+        self.worker
+            .join()
+            .map_err(|_| anyhow::anyhow!("Recorder command server stopped unexpectedly"))
+    }
+}
+
 pub(crate) fn serve(
     reader: Library,
     revision: std::sync::Arc<std::sync::atomic::AtomicU64>,
     events: SyncSender<Event>,
-) -> Result<()> {
+) -> Result<Server> {
     let queries = library_reader(reader, revision)?;
     let pipe_events = events.clone();
-    thread::Builder::new().name("pipe".into()).spawn(move || {
-        if let Err(e) = clipp_protocol::serve(move |cmd, reply| {
+    let (shutdown, stop) = tokio::sync::oneshot::channel();
+    let worker = thread::Builder::new().name("pipe".into()).spawn(move || {
+        if let Err(e) = clipp_protocol::serve(stop, move |cmd, reply| {
             if matches!(
                 cmd,
                 Command::Favorite { .. }
@@ -72,11 +87,11 @@ pub(crate) fn serve(
             if let Ok(path) = data_root() {
                 let _ = fs::write(
                     path.join("startup-error.txt"),
-                    format!("Named pipe failed: {e:#}"),
+                    format!("Recorder connection failed: {e:#}"),
                 );
             }
             let _ = events.send(Event::Quit);
         }
     })?;
-    Ok(())
+    Ok(Server { shutdown, worker })
 }

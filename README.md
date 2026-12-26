@@ -4,11 +4,11 @@
 
 <h1 align="center">clipp-rs</h1>
 
-<p align="center">A local screen recorder and clip library for Windows.</p>
+<p align="center">A local screen recorder and clip library for Windows and Linux.</p>
 
 <p align="center">
   <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-GPLv3-30A46C?style=flat-square" alt="License: GPLv3"></a>
-  <a href="https://github.com/ohne-b/clipp-rs/releases"><img src="https://img.shields.io/badge/Download-30A46C?style=flat-square&amp;logo=github&amp;logoColor=white" alt="Download clipp-rs for Windows x64"></a>
+  <a href="https://github.com/ohne-b/clipp-rs/releases"><img src="https://img.shields.io/badge/Download-30A46C?style=flat-square&amp;logo=github&amp;logoColor=white" alt="Download clipp-rs"></a>
 </p>
 
 ![The clipp-rs library with Forza Horizon 2 clips and Veloren screenshots](.github/assets/library.png)
@@ -21,6 +21,7 @@ Closing the dashboard keeps the recorder running. Your library stays on your PC.
 
 Windows 11 or Windows 10 22H2 (experimental), x64. See [Releases](https://github.com/ohne-b/clipp-rs/releases)
 and the [installation guide](docs/installation.md).
+The [Linux preview](docs/linux.md) supports Wayland and X11 on x86-64.
 
 [Documentation](docs/README.md) covers recording, shortcuts, playback and backups.
 
@@ -39,7 +40,7 @@ and the [installation guide](docs/installation.md).
 
 ## Contributing
 
-See [Contributing](docs/CONTRIBUTING.md) for the Windows build and tests.
+See [Contributing](docs/CONTRIBUTING.md) for builds and tests.
 [Report a bug](https://github.com/ohne-b/clipp-rs/issues) with your version and steps to reproduce it.
 
 <details>

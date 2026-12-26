@@ -1,7 +1,9 @@
 # Data and privacy
 
 Recordings, screenshots, imported videos, thumbnails and settings stay on your PC.
-The installer and portable ZIP both default to `%LOCALAPPDATA%\clipp-rs`.
+On Windows, the installer and portable ZIP default to `%LOCALAPPDATA%\clipp-rs`.
+On [Linux](linux.md), the default is `$XDG_DATA_HOME/clipp-rs` or
+`~/.local/share/clipp-rs`. Linux uses forward slashes in the paths below.
 
 | Path | Contents |
 | --- | --- |
@@ -20,6 +22,12 @@ The installer and portable ZIP both default to `%LOCALAPPDATA%\clipp-rs`.
 30 days in Trash by default. Choose **Never** in **Settings ? Storage** to turn
 off timed deletion. A storage limit can still remove items to free space.
 
+On Wayland the desktop may issue a restore token for the selected display.
+The recorder saves it in `display-token` and never requests persistence for
+windows. **Choose again next time** deletes this local token. Your desktop
+manages permissions. Linux sign-in startup uses
+`$XDG_CONFIG_HOME/autostart/clipp-rs.desktop` (usually under `~/.config`).
+
 ## Back up and restore
 
 For one video or screenshot, choose **Export** in the library.
@@ -34,7 +42,7 @@ For one video or screenshot, choose **Export** in the library.
 
 ## Clipboard
 
-**Copy file** puts a file reference on the Windows clipboard. Other apps with
+**Copy file** puts a file reference on the desktop clipboard. Other apps with
 clipboard access can read it. Originals point directly to the library file.
 The editor creates temporary MP4s for trimmed copies. Library recovery or a
 new copy removes temporary files at least 24 hours old. Neither action uploads footage.
@@ -66,5 +74,8 @@ window titles and footage stay private.
   Only **Download** fetches an installer.
 - **Free Download** in Discord opens the [project site](https://ohne-b.github.io/clipp-rs/).
   [Join Discord](images/join-discord.png) and the GitHub button open your browser.
-- Windows registers your configured shortcuts. Window capture targets the
-  chosen window. Display capture includes everything visible on that screen.
+- Windows and X11 register your configured shortcuts. Wayland asks the
+  desktop to grant global shortcuts. Linux capture needs no access to raw
+  input devices.
+- Window capture targets the chosen window. Display capture includes everything
+  visible on that screen.

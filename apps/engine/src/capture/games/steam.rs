@@ -1,12 +1,12 @@
 use super::{read_small, same_path};
+#[cfg(windows)]
+use std::{ffi::OsString, os::windows::ffi::OsStringExt, ptr};
 use std::{
-    ffi::OsString,
     fs::{self, File},
     io::{BufReader, Read, Seek, SeekFrom},
-    os::windows::ffi::OsStringExt,
     path::{Path, PathBuf},
-    ptr,
 };
+#[cfg(windows)]
 use windows_sys::{
     Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetValueW},
     core::w,
@@ -65,6 +65,20 @@ pub(super) fn game(
     None
 }
 
+#[cfg(target_os = "linux")]
+fn steam_home() -> Option<PathBuf> {
+    let home = PathBuf::from(std::env::var_os("HOME")?);
+    [
+        ".local/share/Steam",
+        ".steam/steam",
+        ".var/app/com.valvesoftware.Steam/data/Steam",
+    ]
+    .into_iter()
+    .map(|dir| home.join(dir))
+    .find(|root| root.is_absolute() && root.join("appcache/appinfo.vdf").is_file())
+}
+
+#[cfg(windows)]
 fn steam_home() -> Option<PathBuf> {
     let mut buf = [0u16; 1024];
     let mut size = (buf.len() * 2) as u32;
@@ -146,6 +160,21 @@ fn string<'a>(data: &mut &'a [u8]) -> Option<&'a [u8]> {
     Some(value)
 }
 
+fn matches_launch_path(launch: &str, exe: &Path) -> bool {
+    let matches = |path: &Path| same_path(path.strip_prefix(".").unwrap_or(path), exe);
+    // Steam's Proton entries use Windows separators. The window owner
+    // has already been resolved to a case-sensitive local path.
+    if cfg!(target_os = "linux")
+        && launch.contains('\\')
+        && exe
+            .extension()
+            .is_some_and(|s| s.eq_ignore_ascii_case("exe"))
+    {
+        return matches(Path::new(&launch.replace('\\', "/")));
+    }
+    matches(Path::new(launch))
+}
+
 fn classify(mut data: &[u8], keys: Option<&[&[u8]]>, exe: &Path) -> Option<(bool, bool)> {
     let mut parents = Vec::new();
     let mut game = None;
@@ -177,7 +206,7 @@ fn classify(mut data: &[u8], keys: Option<&[&[u8]]>, exe: &Path) -> Option<(bool
                     }
                     [b"appinfo", b"config", b"launch", _] if key == b"executable" => {
                         if let Ok(path) = std::str::from_utf8(val) {
-                            launch |= same_path(Path::new(path), exe);
+                            launch |= matches_launch_path(path, exe);
                         }
                     }
                     _ => {}
@@ -223,10 +252,33 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "linux")]
+    fn proton_launch_paths_use_local_separators_and_exact_case() {
+        let blob = b"\0appinfo\0\0common\0\x01type\0Game\0\x08\0config\0\0launch\0\x000\0\x01executable\0.\\bin\\Play.exe\0\x08\x08\x08\x08\x08";
+        assert_eq!(
+            classify(blob, None, Path::new("bin/Play.exe")),
+            Some((true, true))
+        );
+        for path in ["bin/play.exe", "Play.exe", "other/Play.exe"] {
+            assert_eq!(classify(blob, None, Path::new(path)), Some((true, false)));
+        }
+        assert!(matches_launch_path("./bin/arena", Path::new("bin/arena")));
+        assert!(!matches_launch_path(r"bin\arena", Path::new("bin/arena")));
+    }
+
+    #[test]
     fn steam_uses_app_type_and_the_registered_launch_path() {
         let blob = b"\0appinfo\0\0common\0\x01type\0Game\0\x08\0config\0\0launch\0\x000\0\x01executable\0bin/Play.exe\0\x08\x08\x08\x08\x08";
         assert_eq!(
-            classify(blob, None, Path::new(r"BIN\play.exe")),
+            classify(
+                blob,
+                None,
+                Path::new(if cfg!(windows) {
+                    r"BIN\play.exe"
+                } else {
+                    "bin/Play.exe"
+                })
+            ),
             Some((true, true))
         );
         assert_eq!(

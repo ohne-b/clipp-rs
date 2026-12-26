@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+bin="$APPDIR/usr/lib/clipp-rs"
+if [ "$#" -gt 0 ] && [ "$1" = --engine ]; then
+    shift
+    exec "$bin/clipp-engine" "$@"
+fi
+exec "$bin/clipp-dashboard" "$@"

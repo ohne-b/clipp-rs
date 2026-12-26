@@ -98,3 +98,81 @@ jobs:
           path: target/validated/
           if-no-files-found: error
           compression-level: 0
+
+  linux:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      CLIPP_UPDATE_PUBLIC_KEY: ${{ vars.CLIPP_UPDATE_PUBLIC_KEY }}
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install Linux build and isolated desktop test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libfontconfig1-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-libav gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            gstreamer1.0-pipewire gstreamer1.0-pulseaudio ffmpeg pulseaudio pulseaudio-utils \
+            xvfb xauth x11-utils xdotool dbus-daemon libxkbcommon-x11-0 fonts-dejavu-core \
+            desktop-file-utils minisign squashfs-tools
+      - name: Check packaging metadata and signed release round trip
+        run: |
+          desktop-file-validate packaging/linux/clipp-rs.desktop
+          node --test scripts/tests/release.test.mjs
+      - name: Test and lint the shared workspace and Linux backends
+        run: |
+          cargo test --locked --workspace
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Record synthetic clips on a private X11 display
+        if: github.event_name == 'pull_request'
+        run: |
+          cargo build --locked --workspace
+          scripts/test-linux.sh
+      - name: Exercise both Linux packages without installing them
+        if: github.event_name != 'pull_request'
+        run: |
+          scripts/package-linux.sh target/validated-linux
+          dpkg-deb -x target/validated-linux/*.deb target/deb
+          scripts/test-linux.sh target/deb/usr/lib/clipp-rs
+          APPIMAGE_EXTRACT_AND_RUN=1 scripts/test-linux.sh target/release target/validated-linux/*.AppImage
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: github.repository == 'ohne-b/clipp-rs' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: linux-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/validated-linux/
+          if-no-files-found: error
+          compression-level: 0
+
+  desktop:
+    needs: [windows, linux]
+    if: github.repository == 'ohne-b/clipp-rs' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CLIPP_UPDATE_PUBLIC_KEY: ${{ vars.CLIPP_UPDATE_PUBLIC_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: windows-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/validated
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: linux-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/linux
+      - name: Bind all packages to the same validation attempt
+        run: node scripts/release.mjs combine target/validated target/linux "${{ github.sha }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: desktop-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/validated/
+          if-no-files-found: error
+          compression-level: 0

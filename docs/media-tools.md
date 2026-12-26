@@ -1,5 +1,11 @@
 # Capture implementation and media tools
 
+[Linux capture](architecture.md#linux) uses system FFmpeg and ffprobe from the
+same absolute directory on `PATH`. Playback and PipeWire capture use GStreamer.
+See the [Linux guide](linux.md) for runtime packages.
+
+## Windows media tools
+
 clipp-rs runs its frame clock in a private worker mode of the same engine executable. It loads the local clipp-media.dll adapter and shared FFmpeg libraries only inside the capture worker. File probing and export use the independent FFmpeg command-line tools. Each portable build places `media/ffmpeg.exe`, `media/ffprobe.exe` and the upstream `media/LICENSE` beside the engine. A source build also checks `target/media` in the checkout.
 
 ## Reproduce the media payload
@@ -16,7 +22,7 @@ The script pins Gyan Doshi's **FFmpeg 9.1 full shared build** for Windows x64
 
 1. Verify the archive SHA-256 before extraction and each installed file afterward.
 2. Extract headers and import libraries to `target/media/sdk`.
-3. Compile `apps/engine/src/capture/media.c` with Visual Studio Build Tools.
+3. Compile `apps/engine/src/capture/windows/media.c` with Visual Studio Build Tools.
    Portable builds need only the resulting DLL and packaged runtime files.
 
 [Binary release](https://github.com/GyanD/codexffmpeg/releases/tag/9.1) · [FFmpeg source](https://github.com/FFmpeg/FFmpeg/tree/n9.1) · [Upstream build information](https://www.gyan.dev/ffmpeg/builds/)

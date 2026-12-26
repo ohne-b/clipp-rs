@@ -1,4 +1,4 @@
-use super::windows;
+use super::available_space;
 use crate::media_process::{invoke, media_command, mp4_metadata};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -255,7 +255,7 @@ pub(super) fn export(job: &Path, tools: &Path, media: &Path) -> Result<(PathBuf,
     if partial.is_file() {
         fs::remove_file(&partial)?;
     }
-    let result = export_with_capacity(job, tools, media, windows::available_space(media)?);
+    let result = export_with_capacity(job, tools, media, available_space(media)?);
     if result.is_err() {
         let _ = fs::remove_file(partial);
     }
@@ -310,7 +310,7 @@ fn export_with_capacity(
         "Insufficient free space to finalize recording. Saved segments are retained"
     );
     let temp_path = media.join(format!(".{stem}.partial"));
-    let mut remux = media_command(&tools.join("ffmpeg.exe"));
+    let mut remux = media_command(&tools.join(clipp_protocol::media::executable("ffmpeg")));
     remux.current_dir(job).args([
         "-hide_banner",
         "-nostdin",
@@ -348,7 +348,7 @@ fn export_with_capacity(
     // Scale the deadline for long sessions on slow local drives.
     let deadline = Duration::from_secs(60 + bytes / (1024 * 1024));
     invoke(&mut remux, "Recording remux", deadline).map_err(anyhow::Error::msg)?;
-    let mut probe = media_command(&tools.join("ffprobe.exe"));
+    let mut probe = media_command(&tools.join(clipp_protocol::media::executable("ffprobe")));
     probe
         .args([
             "-v",

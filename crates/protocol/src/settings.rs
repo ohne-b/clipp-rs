@@ -12,6 +12,22 @@ pub enum AppTheme {
 pub const AUTO_GAME: &str = "game:auto";
 pub const DEFAULT_SCREENSHOT_HOTKEY: &str = "F7";
 
+fn valid_target(target: &str) -> bool {
+    if target == AUTO_GAME || (cfg!(target_os = "linux") && target == "portal:window") {
+        return true;
+    }
+    if let Some(name) = target.strip_prefix("display:x11:") {
+        return cfg!(target_os = "linux")
+            && (1..=1024).contains(&name.len())
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'));
+    }
+    target
+        .split_once(':')
+        .is_some_and(|(kind, id)| matches!(kind, "window" | "display") && id.parse::<u64>().is_ok())
+}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
 pub struct RecordingOptions {
@@ -178,8 +194,7 @@ impl Settings {
         }
         if let Some(p) = &self.preferences {
             let local = |path: &std::path::Path| {
-                path.is_absolute()
-                    && matches!(path.components().next(),Some(std::path::Component::Prefix(x)) if matches!(x.kind(),std::path::Prefix::Disk(_) | std::path::Prefix::VerbatimDisk(_)))
+                crate::local_path(path)
                     && path.to_string_lossy().len() <= 1024
                     && !path
                         .components()
@@ -200,10 +215,8 @@ impl Settings {
             for a in &p.applications {
                 ensure!(
                     local(&a.executable)
-                        && a.executable
-                            .extension()
-                            .is_some_and(|x| x.eq_ignore_ascii_case("exe"))
-                        && keys.insert(a.executable.to_string_lossy().to_lowercase())
+                        && crate::executable_path(&a.executable)
+                        && keys.insert(crate::executable_key(&a.executable))
                         && a.volume <= 100,
                     "Choose distinct local audio applications with levels from 0 to 100"
                 );
@@ -245,14 +258,13 @@ impl Settings {
             matches!(
                 self.encoder.as_str(),
                 "auto" | "nvenc" | "software" | "qsv" | "amf"
-            ),
+            ) || (cfg!(target_os = "linux") && self.encoder == "vaapi"),
             "Unknown encoder"
         );
-        let valid_target = self.target == AUTO_GAME
-            || self.target.split_once(':').is_some_and(|(kind, id)| {
-                matches!(kind, "window" | "display") && id.parse::<u64>().is_ok()
-            });
-        ensure!(valid_target, "Choose a display, game or window");
+        ensure!(
+            valid_target(&self.target),
+            "Choose a display, game or window"
+        );
         for s in [
             &self.desktop_audio,
             &self.microphone,
@@ -273,6 +285,19 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn named_displays_are_bounded_linux_targets() {
+        let mut settings = Settings {
+            target: "display:x11:RFAteA".into(),
+            ..Default::default()
+        };
+        assert_eq!(settings.validate().is_ok(), cfg!(target_os = "linux"));
+        for id in ["", "a:b", "a/b", "a b", &"a".repeat(1025)] {
+            settings.target = format!("display:x11:{id}");
+            assert!(settings.validate().is_err());
+        }
+    }
 
     #[test]
     fn old_settings_omit_theme_and_saved_choices_round_trip() {

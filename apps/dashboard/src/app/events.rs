@@ -134,7 +134,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         let Some(device) = app.sources.microphones.get(index as usize) else {
             return;
         };
-        let meter = match crate::features::microphone::Meter::open(&device.id) {
+        let meter = match crate::platform::microphone::Meter::open(&device.id) {
             Ok(m) => m,
             Err(e) => {
                 message(&ui, format!("Microphone test: {e}"));
@@ -408,6 +408,32 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         }};
     }
 
+    #[cfg(target_os = "linux")]
+    {
+        let state = Rc::downgrade(app);
+        let weak = ui.as_weak();
+        ui.global::<crate::Store>()
+            .on_set_start_at_login(move |enabled| {
+                if let (Some(app), Some(ui)) = (state.upgrade(), weak.upgrade()) {
+                    app.borrow()
+                        .request(&ui, Command::SetStartAtLogin { enabled });
+                }
+            });
+        let state = Rc::downgrade(app);
+        let weak = ui.as_weak();
+        ui.global::<crate::Store>().on_forget_display(move || {
+            if let (Some(app), Some(ui)) = (state.upgrade(), weak.upgrade()) {
+                app.borrow().request(&ui, Command::ForgetDisplay);
+            }
+        });
+        let state = Rc::downgrade(app);
+        let weak = ui.as_weak();
+        ui.global::<crate::Store>().on_quit_recorder(move || {
+            if let (Some(app), Some(ui)) = (state.upgrade(), weak.upgrade()) {
+                app.borrow().request(&ui, Command::Quit);
+            }
+        });
+    }
     on!(on_dispatch, |app, ui| {
         app.borrow_mut().dispatch(&ui);
     });
@@ -530,6 +556,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         }
         app.borrow().update_action(&ui, action);
     });
+    #[cfg(windows)]
     on!(on_uninstall, |app, ui| {
         let result = dialogs::confirm_uninstall(&ui).and_then(|confirmed| {
             if confirmed {

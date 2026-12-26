@@ -11,7 +11,7 @@ impl App {
     pub(super) fn start_player(
         &mut self,
         ui: &Dashboard,
-        start: Option<crate::platform::preview::PreviewPosition>,
+        start: Option<crate::platform::PreviewPosition>,
     ) {
         self.clear_player(ui);
         let Some(clip) = &self.selected else { return };

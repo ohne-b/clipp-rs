@@ -87,9 +87,11 @@ fn entries(bytes: &[u8]) -> Result<Vec<Entry>> {
                 && !sku.id.is_empty()
                 && sku.id.len() <= 128
         });
-        entry
-            .executables
-            .retain(|exe| exe.os == "win32" && !exe.is_launcher && exe.name.len() <= 512);
+        entry.executables.retain(|exe| {
+            (exe.os == "win32" || (cfg!(target_os = "linux") && exe.os == "linux"))
+                && !exe.is_launcher
+                && exe.name.len() <= 512
+        });
         if !entry.executables.is_empty() || !entry.third_party_skus.is_empty() {
             valid.push(entry);
         }

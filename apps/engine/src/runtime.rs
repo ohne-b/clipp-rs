@@ -107,16 +107,12 @@ impl Engine {
             .unwrap_or_default()
             .recording_sounds
         {
-            unsafe {
-                windows_sys::Win32::System::Diagnostics::Debug::MessageBeep(
-                    windows_sys::Win32::UI::WindowsAndMessaging::MB_ICONASTERISK,
-                );
-            }
+            tray::recording_sound();
         }
     }
     fn commit_update(&mut self, handoff: updates::Prepared) -> Result<()> {
         self.capture.check_update_exports(false)?;
-        let prior = self.capture.status();
+        let prior = self.capture.state();
         let stopped = self.capture.stop();
         let saved = self.collect();
         let commit = (|| {
@@ -126,11 +122,11 @@ impl Engine {
             self.media.flush()?;
             handoff.commit()
         })();
-        if commit.is_err() && prior["active"] == true {
+        if commit.is_err() && prior.active {
             let (settings, _) = effective(&self.settings, self.selected_window.as_deref());
             self.capture
                 .start(&settings, self.selected_window.as_deref())?;
-            if prior["recording"] == true {
+            if prior.recording {
                 self.capture.start_session()?;
             }
         }
@@ -147,6 +143,10 @@ impl Engine {
         self.last = text;
     }
     fn collect(&mut self) -> bool {
+        // Explicit stops (including a normal quit) finish before poll.
+        // Only a live run ending inside poll represents an interruption.
+        #[cfg(target_os = "linux")]
+        let was_active = self.capture.active();
         let mut saved = true;
         for event in self.capture.poll() {
             match event {
@@ -164,6 +164,18 @@ impl Engine {
                     self.note(format!("Capture error: {s}"));
                 }
             }
+        }
+        #[cfg(target_os = "linux")]
+        if was_active
+            && !self.capture.active()
+            && let Err(error) =
+                crate::linux::replay::pause_after_interruption(&self.root, &mut self.settings)
+        {
+            self.note(format!(
+                "{}. Replay stopped, but could not save the change: {error:#}",
+                self.last
+            ));
+            saved = false;
         }
         saved
     }
@@ -209,8 +221,8 @@ pub(crate) fn run() -> Result<()> {
     };
     let library = Library::open(
         library_root.clone(),
-        tools.join("ffmpeg.exe"),
-        tools.join("ffprobe.exe"),
+        tools.join(clipp_protocol::media::executable("ffmpeg")),
+        tools.join(clipp_protocol::media::executable("ffprobe")),
     )
     .map_err(anyhow::Error::msg)?;
     let retention = if storage_notice.is_none() {
@@ -229,11 +241,19 @@ pub(crate) fn run() -> Result<()> {
     );
     let reader = Library::open_catalog(library_root.clone()).map_err(anyhow::Error::msg)?;
     let mut last = "Ready".to_string();
-    // An HWND is valid only for the lifetime of a particular window.
+    // Window choices are valid only in the recorder that issued them.
     if settings.target.starts_with("window:") {
         settings.target = "window:0".into();
         settings.replay_enabled = false;
         last = "Select the window again to resume capture".into();
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(notice) = crate::capture::Selector::restore_display(&mut settings) {
+        settings.replay_enabled = false;
+        last = notice.into();
+        if let Err(error) = crate::storage::settings::store_settings(&root, &settings) {
+            last.push_str(&format!(". Could not save the change: {error:#}"));
+        }
     }
     settings
         .screenshot_hotkey
@@ -275,25 +295,23 @@ pub(crate) fn run() -> Result<()> {
         last: storage_notice.unwrap_or(last),
     };
     let presence = crate::discord::Presence::start(&engine.root);
-    ipc::serve(reader, engine.media.revision.clone(), events)?;
+    let server = ipc::serve(reader, engine.media.revision.clone(), events)?;
     loop {
         engine.collect();
         if let Err(e) = engine.find_game() {
             engine.note(format!("Game capture error: {e:#}"));
         }
-        let state = engine.capture.status();
+        let state = engine.capture.state();
         if let Some(presence) = &presence {
             presence.update(
                 &engine.settings,
-                state["active"] == true,
-                state["recording"] == true,
+                state.active,
+                state.recording,
                 engine.capture.game_key(&engine.settings),
             );
         }
-        engine
-            .tray
-            .set_capture_state(state["active"] == true, state["recording"] == true);
-        let timeout = if state["active"] == true || state["jobs"].as_u64().unwrap_or(0) > 0 {
+        engine.tray.set_capture_state(state.active, state.recording);
+        let timeout = if state.active || state.pending_exports > 0 {
             Some(Duration::from_millis(100))
         } else if engine.settings.replay_enabled
             && engine.settings.target == clipp_protocol::AUTO_GAME
@@ -327,6 +345,11 @@ pub(crate) fn run() -> Result<()> {
             Event::Notice(s) => engine.note(s),
             Event::Request(cmd, reply) => {
                 if !reply.is_closed() {
+                    #[cfg(target_os = "linux")]
+                    if matches!(*cmd, Command::Quit) {
+                        let _ = reply.send(Ok(serde_json::json!({"accepted":true})));
+                        break;
+                    }
                     let result = engine.command(*cmd).map_err(|e| format!("{e:#}"));
                     if let Err(e) = &result {
                         engine.note(e.clone())
@@ -335,11 +358,10 @@ pub(crate) fn run() -> Result<()> {
                 }
             }
             Event::SaveAndBookmark => {
-                let message = shared_capture_key(
-                    state["recording"] == true,
-                    engine.replay_length(),
-                    |command| engine.command(command),
-                );
+                let message =
+                    shared_capture_key(state.recording, engine.replay_length(), |command| {
+                        engine.command(command)
+                    });
                 engine.note(message);
             }
             action => {
@@ -360,9 +382,7 @@ pub(crate) fn run() -> Result<()> {
                         .map(|_| serde_json::Value::Null),
                     Event::Bookmark => engine.command(Command::Bookmark),
                     Event::Screenshot => engine.command(Command::Screenshot),
-                    Event::Toggle if state["recording"] == true => {
-                        engine.command(Command::StopSession)
-                    }
+                    Event::Toggle if state.recording => engine.command(Command::StopSession),
                     Event::Toggle => engine.command(Command::StartSession),
                     _ => unreachable!(),
                 };
@@ -372,14 +392,17 @@ pub(crate) fn run() -> Result<()> {
             }
         }
     }
+    // Release queued requests and senders before joining the command server.
+    drop(rx);
     if let Some(presence) = presence {
         presence.shutdown();
     }
     let stopped = engine.capture.stop();
+    let commands = server.stop();
     engine.collect();
     engine.media.finish();
     engine.tray.close();
-    stopped
+    stopped.and(commands)
 }
 
 #[cfg(test)]

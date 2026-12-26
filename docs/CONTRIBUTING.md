@@ -25,6 +25,76 @@ See [Architecture](architecture.md) for the split between the recorder and dashb
 
 ## Development
 
+Use the repository's Rust toolchain from the workspace root. Keep the two
+executables together and choose a disposable recorder scope.
+
+### Linux
+
+For Ubuntu 24.04 x86-64, install the [runtime packages](linux.md#install) and
+the build dependencies. Packaging also uses Node.js 24 and downloads the
+pinned AppImage runtime.
+
+```sh
+sudo apt install build-essential pkg-config libfontconfig1-dev \
+  libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+cargo build --locked --workspace
+CLIPP_SCOPE=source target/debug/clipp-dashboard
+```
+
+This scope uses `$XDG_DATA_HOME/clipp-rs-tests/source` or
+`~/.local/share/clipp-rs-tests/source`. Test scopes skip desktop shortcuts,
+the tray, sign-in registration, updates and Discord. Use **Settings → General
+→ Quit clipp-rs** to stop the recorder. For functional recording tests, use
+the isolated desktop below.
+
+```sh
+sudo apt install xvfb xauth x11-utils x11-xserver-utils xdotool dbus-daemon pulseaudio-utils fonts-dejavu-core \
+  desktop-file-utils minisign squashfs-tools
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+scripts/test-linux.sh
+scripts/package-linux.sh
+dpkg-deb -x dist/linux/*.deb target/deb
+scripts/test-linux.sh target/deb/usr/lib/clipp-rs
+APPIMAGE_EXTRACT_AND_RUN=1 scripts/test-linux.sh target/release dist/linux/*.AppImage
+```
+
+The test runner needs the `pulseaudio` executable. Use a disposable VM or CI
+image with that package installed if your distribution would replace your
+desktop's audio server. The runner creates a private Xvfb display, D-Bus
+session, audio server, home and library. It checks dashboard activation and
+exit, replay, session recording, bookmarks, separate audio tracks and
+XComposite capture. No package is installed by the tests.
+
+For recorder changes, run the capture checks without building the dashboard.
+The same isolated desktop and audio server are used.
+
+```sh
+cargo build --locked -p clipp-engine
+scripts/test-linux.sh --engine-only
+```
+
+For Wayland, test in a disposable graphical session with PipeWire and a
+ScreenCast backend. Approve a display, save a replay and check that stopping
+sharing ends capture. Test cancellation, window-only selection, restoring and
+forgetting a display, shortcuts and a desktop without a tray. Verify hardware
+encoders on machines with the relevant drivers.
+
+For a headless Wayland check, use a test machine with PipeWire, WirePlumber
+with the `policy` profile, GStreamer tools, `dbus-run-session`, `python3-dbus`
+and `python3-gi`. The [test runner](../scripts/test-wayland.sh) starts a
+private PipeWire server and a simulated ScreenCast portal. It checks rejected
+grants, display restore tokens, window replay and source loss using a test
+pattern. Check the real permission dialog separately on your desktop.
+
+```sh
+cargo build --locked -p clipp-engine
+scripts/test-wayland.sh
+```
+
+### Windows
+
 Use Windows 11 x64, Rust 1.97.1 for MSVC, Visual Studio C++ Build Tools, and the
 Windows SDK. Run commands from the repository root.
 
@@ -84,7 +154,8 @@ It checks the portable build and setup with a separate per-user installer identi
 [Validation](../.github/workflows/validation.yml) skips draft PRs and most
 documentation changes. Changes to the changelog, license, packaged media guide
 or packaging files can trigger it. Ready PRs check formatting and run dashboard
-or workspace tests. Changes to scripts, workflows, release resources or the
+or workspace tests. The Linux job also lints and runs the private desktop test.
+Changes to scripts, workflows, release resources or the
 changelog also run the release tool tests. Main and manual runs also lint,
 package and test installation.
 Dispatch Validation on the branch for full checks before merging.

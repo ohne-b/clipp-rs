@@ -1,15 +1,23 @@
+#[cfg_attr(windows, path = "windows/helper.rs")]
+#[cfg_attr(target_os = "linux", path = "linux/helper.rs")]
 mod helper;
+#[cfg_attr(windows, path = "windows/installation.rs")]
+#[cfg_attr(target_os = "linux", path = "linux/installation.rs")]
 mod installation;
+#[cfg(windows)]
+#[path = "windows/launcher.rs"]
 mod launcher;
 mod manifest;
 mod network;
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests;
 
 use crate::runtime::Event;
 use anyhow::{Context, Result, bail, ensure};
 use clipp_protocol::{UpdatePhase as Phase, UpdateStatus};
-pub use helper::{Prepared, run as run_helper};
+pub use helper::Prepared;
+#[cfg(windows)]
+pub use helper::run as run_helper;
 use manifest::{CURRENT, public_key, version};
 use semver::Version;
 use serde::{Deserialize, Serialize};
@@ -80,6 +88,15 @@ impl Preferences {
     }
 }
 
+fn write_bytes(root: &Path, name: &str, bytes: &[u8]) -> Result<()> {
+    use std::io::Write;
+    let mut tmp = tempfile::NamedTempFile::new_in(root)?;
+    tmp.write_all(bytes)?;
+    tmp.as_file().sync_all()?;
+    tmp.persist(root.join(name))?;
+    Ok(())
+}
+
 pub struct Staged {
     // Drop the sharing lock before TempDir attempts removal.
     locked: File,
@@ -113,7 +130,10 @@ async fn stage(
         .prefix("job-")
         .rand_bytes(6)
         .tempdir_in(cache)?;
+    #[cfg(windows)]
     let path = dir.path().join("setup.exe");
+    #[cfg(target_os = "linux")]
+    let path = dir.path().join("package");
     let mut file = File::create_new(&path)?;
     network::write_setup(
         response,
@@ -172,6 +192,7 @@ impl Updates {
             state.phase = Phase::Error;
             state.message = message;
         }
+        #[cfg(windows)]
         if let Some(outcome) = helper::take_outcome(root) {
             state.phase = if outcome.success {
                 Phase::UpToDate
@@ -232,7 +253,7 @@ impl Updates {
             bytes.len() as u64 <= PREFS_LIMIT,
             "Update preferences are too large"
         );
-        helper::write_bytes(&self.root, PREFS, &bytes)?;
+        write_bytes(&self.root, PREFS, &bytes)?;
         if self.state.allow_prereleases != next.allow_prereleases {
             self.clear_offer();
             self.state.phase = Phase::Idle;

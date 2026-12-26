@@ -1,30 +1,27 @@
 mod frame;
+#[cfg(windows)]
 mod security;
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+use windows as transport;
+#[cfg(windows)]
+pub use windows::{current_user_sid, verify_pipe_server};
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+use linux as transport;
 
-use self::{
-    frame::{read, write},
-    security::{Descriptor, sid},
-};
-use crate::{Command, VERSION};
+use crate::Command;
 use anyhow::{Context, Result, bail, ensure};
+use frame::{read, write};
 use serde_json::Value;
-use std::{
-    os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
-    sync::Arc,
-    time::Duration,
-};
+use std::{sync::Arc, time::Duration};
 use tokio::{
-    net::windows::named_pipe::{ClientOptions, NamedPipeClient},
     runtime::Builder,
     sync::{Semaphore, oneshot},
     time::timeout,
 };
-use windows_sys::Win32::{
-    Foundation::*,
-    Storage::FileSystem::SECURITY_IDENTIFICATION,
-    System::{Pipes::GetNamedPipeServerProcessId, Threading::*},
-};
-
 pub fn scope() -> Result<String> {
     let s = std::env::var("CLIPP_SCOPE").unwrap_or_else(|_| "app".into());
     ensure!(
@@ -33,14 +30,6 @@ pub fn scope() -> Result<String> {
     );
     Ok(s)
 }
-pub fn current_user_sid() -> Result<String> {
-    sid(unsafe { GetCurrentProcess() })
-}
-
-fn endpoint(me: &str) -> Result<String> {
-    Ok(format!(r"\\.\pipe\ClippRS-v{VERSION}-{}-{}", me, scope()?))
-}
-
 fn deadline(cmd: &Command) -> Duration {
     match cmd {
         Command::Configure { .. } | Command::StartSession | Command::StopSession => {
@@ -49,47 +38,10 @@ fn deadline(cmd: &Command) -> Duration {
         _ => Duration::from_secs(8),
     }
 }
-async fn connect(name: &str) -> Result<NamedPipeClient> {
-    let mut options = ClientOptions::new();
-    options.security_qos_flags(SECURITY_IDENTIFICATION);
-    timeout(Duration::from_secs(1), async {
-        loop {
-            match options.open(name) {
-                Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY as i32) => {
-                    tokio::time::sleep(Duration::from_millis(10)).await;
-                }
-                result => return result,
-            }
-        }
-    })
-    .await
-    .context("Engine control pipe stayed busy")?
-    .context("Connecting to engine control pipe")
-}
-pub fn verify_pipe_server(pipe: &NamedPipeClient, me: &str) -> Result<()> {
-    unsafe {
-        let mut pid = 0;
-        ensure!(
-            GetNamedPipeServerProcessId(pipe.as_raw_handle(), &mut pid) != 0,
-            "Cannot identify pipe server"
-        );
-        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-        ensure!(!h.is_null(), "Cannot inspect pipe server");
-        let h = OwnedHandle::from_raw_handle(h);
-        ensure!(
-            sid(h.as_raw_handle())? == me,
-            "Unexpected pipe server identity"
-        );
-    }
-    Ok(())
-}
-
 pub fn request(cmd: &Command) -> Result<Value> {
     let rt = Builder::new_current_thread().enable_all().build()?;
     rt.block_on(async {
-        let me = current_user_sid()?;
-        let mut pipe = connect(&endpoint(&me)?).await?;
-        verify_pipe_server(&pipe, &me)?;
+        let mut pipe = transport::open().await?;
         timeout(deadline(cmd) + Duration::from_secs(1), async {
             write(&mut pipe, cmd).await?;
             match read::<Result<Value, String>>(&mut pipe).await? {
@@ -103,19 +55,24 @@ pub fn request(cmd: &Command) -> Result<Value> {
 }
 
 pub type Response = oneshot::Sender<Result<Value, String>>;
+const MAX_CONNECTIONS: u32 = 8;
+
 // One request per connection. Each slow or disconnected peer has a fixed deadline.
-pub fn serve(dispatch: impl Fn(Command, Response) + Send + Sync + 'static) -> Result<()> {
+pub fn serve(
+    mut shutdown: oneshot::Receiver<()>,
+    dispatch: impl Fn(Command, Response) + Send + Sync + 'static,
+) -> Result<()> {
     let rt = Builder::new_current_thread().enable_all().build()?;
     rt.block_on(async {
-        let me = current_user_sid()?;
-        let endpoint = endpoint(&me)?;
-        let descriptor = Descriptor::new(&me)?;
-        let mut listener = descriptor.listen(&endpoint, true)?;
-        let slots = Arc::new(Semaphore::new(8));
+        let mut listener = transport::Listener::bind()?;
+        let slots = Arc::new(Semaphore::new(MAX_CONNECTIONS as usize));
         let dispatch = Arc::new(dispatch);
         loop {
-            listener.connect().await?;
-            let mut peer = std::mem::replace(&mut listener, descriptor.listen(&endpoint, false)?);
+            let mut peer = tokio::select! {
+                biased;
+                _ = &mut shutdown => break,
+                peer = listener.accept() => peer?,
+            };
             let Ok(permit) = slots.clone().try_acquire_owned() else {
                 continue;
             };
@@ -142,27 +99,18 @@ pub fn serve(dispatch: impl Fn(Command, Response) + Send + Sync + 'static) -> Re
                 let _ = timeout(Duration::from_secs(3), write(&mut peer, result)).await;
             });
         }
+        // Release the endpoint before draining admitted replies, including
+        // the acknowledgement for Quit. A partial frame must not delay exit
+        // for its full read deadline.
+        drop(listener);
+        let _ = timeout(
+            Duration::from_millis(250),
+            slots.acquire_many(MAX_CONNECTIONS),
+        )
+        .await;
+        Ok(())
     })
 }
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn connects_after_an_occupied_pipe_gets_a_new_listener() {
-        let rt = Builder::new_current_thread().enable_all().build().unwrap();
-        rt.block_on(async {
-            let me = sid(unsafe { GetCurrentProcess() }).unwrap();
-            let name = format!(r"\\.\pipe\ClippRS-busy-test-{me}-{}", std::process::id());
-            let descriptor = Descriptor::new(&me).unwrap();
-            let first = descriptor.listen(&name, true).unwrap();
-            let _occupied = ClientOptions::new().open(&name).unwrap();
-            first.connect().await.unwrap();
-            let client_name = name.clone();
-            let client = tokio::spawn(async move { connect(&client_name).await });
-            tokio::time::sleep(Duration::from_millis(40)).await;
-            let next = descriptor.listen(&name, false).unwrap();
-            let _client = client.await.unwrap().unwrap();
-            next.connect().await.unwrap();
-        });
-    }
-}
+
+#[cfg(target_os = "linux")]
+pub use linux::runtime_dir;

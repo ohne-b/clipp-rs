@@ -146,18 +146,8 @@ impl Editor {
             override_field(
                 "Encoder",
                 p.encoder.clone(),
-                settings::ENCODERS.map(String::from),
-                |v| {
-                    match v.as_str() {
-                        "auto" => "Automatic",
-                        "software" => "Software",
-                        "nvenc" => "NVIDIA NVENC",
-                        "qsv" => "Intel Quick Sync",
-                        "amf" => "AMD AMF",
-                        other => other,
-                    }
-                    .into()
-                },
+                crate::platform::ENCODERS.map(String::from),
+                |v| settings::encoder_label(v),
                 |p, v| p.encoder = v,
             ),
             override_field(

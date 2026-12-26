@@ -12,10 +12,9 @@ mod updates;
 use crate::{
     Dashboard,
     platform::{
-        ComApartment,
         client::{self, Browse, Job, Page, Update},
         frame,
-        player::{MediaFoundation, Player},
+        player::{PlaybackRuntime, Player},
     },
 };
 use anyhow::{Result, ensure};
@@ -30,7 +29,7 @@ use std::sync::mpsc::{Receiver, SyncSender, TrySendError};
 struct App {
     jobs: SyncSender<Job>,
     updates: Receiver<Update>,
-    client_thread: Option<std::thread::JoinHandle<()>>,
+    client_thread: Option<client::Worker>,
     settings: Option<Settings>,
     settings_choices: crate::features::settings::SavedChoices,
     submitted_settings: Option<Settings>,
@@ -63,16 +62,20 @@ struct App {
     player_timer: Timer,
     preview: Option<crate::platform::preview::Preview>,
     audible_preview: Option<SharedString>,
-    media: Option<MediaFoundation>,
+    media: Option<PlaybackRuntime>,
     preview_timer: Timer,
     preview_leave: Timer,
     search_timer: Timer,
     mic_timer: Timer,
-    meter: Option<crate::features::microphone::Meter>,
+    meter: Option<crate::platform::microphone::Meter>,
 }
 
 pub(crate) fn run() -> Result<()> {
     let mut args = std::env::args().skip(1).peekable();
+    #[cfg(target_os = "linux")]
+    if args.next_if(|arg| arg == "--after-update").is_some() {
+        frame::wait_for_exit()?;
+    }
     let software = args.next_if(|arg| arg == "--software-rendering").is_some();
     let clip = match args.next().as_deref() {
         None => None,
@@ -96,7 +99,8 @@ pub(crate) fn run() -> Result<()> {
     if clipp_protocol::installation_in_progress() {
         return Ok(());
     }
-    let _com = ComApartment::init()?;
+    #[cfg(windows)]
+    let _com = crate::platform::ComApartment::init()?;
     let client = client::start()?;
     let accelerated = !software && client.acceleration == Some(true);
     let ready = Rc::new(std::cell::Cell::new(false));
@@ -135,7 +139,7 @@ fn launch_dashboard(
 }
 
 fn run_window(
-    marker: Vec<u16>,
+    marker: frame::InstanceMarker,
     clip: Option<String>,
     client: client::Client,
     accelerated: bool,
@@ -146,6 +150,7 @@ fn run_window(
         .renderer_name(if accelerated { "femtovg" } else { "software" }.into())
         .select()?;
     let ui = Dashboard::new()?;
+    crate::platform::configure(&ui);
     ui.global::<crate::Store>()
         .set_software_fallback(!accelerated && client.acceleration != Some(false));
     crate::diagnostics::attach(&ui);
@@ -176,6 +181,13 @@ fn run_window(
                 Err(error) => ui.set_message(error.to_string().into()),
             }
         }
+        #[cfg(target_os = "linux")]
+        if let Some(frame) = instance.as_mut()
+            && let Some(ui) = weak.upgrade()
+            && frame.handle(&ui, event)
+        {
+            return EventResult::PreventDefault;
+        }
         if let Some(ui) = weak.upgrade()
             && resize.defer(&ui, event)
         {
@@ -188,9 +200,8 @@ fn run_window(
     let mut app = closing.borrow_mut();
     // Closing immediately after an edit must still let the recorder acknowledge it.
     app.updates = std::sync::mpsc::channel().1;
-    let _ = app.jobs.send(Job::Stop);
     if let Some(worker) = app.client_thread.take() {
-        let _ = worker.join();
+        worker.stop(&app.jobs);
     }
     result?;
     Ok(())

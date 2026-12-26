@@ -1,6 +1,6 @@
 # Clipp-RS guides
 
-[Install on Windows](installation.md) · [Download a release](https://github.com/ohne-b/clipp-rs/releases) · [Troubleshooting](troubleshooting.md)
+[Install on Windows](installation.md) · [Linux preview](linux.md) · [Download a release](https://github.com/ohne-b/clipp-rs/releases) · [Troubleshooting](troubleshooting.md)
 
 | I want to… | Guide |
 | --- | --- |

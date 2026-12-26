@@ -1,17 +1,12 @@
 use super::{App, Dashboard, Editor, message};
+use crate::platform::clipboard::{file as copy_file, sequence};
 use crate::{
     features::library::export_name,
     platform::{client::Job, dialogs},
 };
-use arboard::SetExtWindows;
 use clipp_protocol::{ClipEdit, Command, EditOutput, Quality, RenderState, RenderStatus};
 use slint::{ComponentHandle, Model};
-use std::{
-    cell::RefCell,
-    ffi::OsStr,
-    path::{Path, PathBuf},
-};
-use windows::Win32::System::DataExchange::GetClipboardSequenceNumber;
+use std::{cell::RefCell, ffi::OsStr, path::PathBuf};
 
 #[derive(Default)]
 pub(in crate::app) struct Output {
@@ -19,19 +14,6 @@ pub(in crate::app) struct Output {
     clipboard_sequence: Option<u32>,
     last_copy: Option<PathBuf>,
     saved: Option<String>,
-}
-
-fn copy_file(path: &Path) -> bool {
-    path.is_file()
-        && arboard::Clipboard::new()
-            .and_then(|mut clipboard| {
-                clipboard
-                    .set()
-                    .exclude_from_history()
-                    .exclude_from_cloud()
-                    .file_list(&[path])
-            })
-            .is_ok()
 }
 
 pub(super) fn export(app: &RefCell<App>, ui: &Dashboard) {
@@ -110,7 +92,7 @@ impl App {
         if self.send(ui, Job::Render(Box::new(request))) {
             editor.set_rendering(true);
             editor.set_progress(0);
-            self.render.clipboard_sequence = copy.then(|| unsafe { GetClipboardSequenceNumber() });
+            self.render.clipboard_sequence = copy.then(sequence).flatten();
         }
     }
 
@@ -154,7 +136,7 @@ impl App {
         }
         self.render.pending = None;
         editor.set_rendering(false);
-        let sequence = self.render.clipboard_sequence.take();
+        let initial = self.render.clipboard_sequence.take();
         match state {
             RenderState::Saved(id) => {
                 self.render.saved = Some(id);
@@ -165,11 +147,11 @@ impl App {
             RenderState::Cancelled => feedback(ui, "Render cancelled", false),
             RenderState::Clipboard(path) => {
                 self.render.last_copy = Some(path);
-                if sequence == Some(unsafe { GetClipboardSequenceNumber() }) {
+                if initial.is_some() && initial == sequence() {
                     self.copy_last(ui);
                 } else {
                     editor.set_copy_ready(true);
-                    feedback(ui, "Clipboard changed. Your file is ready to copy.", false);
+                    feedback(ui, "Your file is ready to copy.", false);
                 }
             }
             RenderState::Failed(e) => feedback(ui, &e, true),

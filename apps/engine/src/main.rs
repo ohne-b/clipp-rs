@@ -3,6 +3,8 @@
 mod capture;
 mod discord;
 mod ipc;
+#[cfg(target_os = "linux")]
+mod linux;
 mod media_process;
 mod runtime;
 mod storage;
@@ -19,12 +21,14 @@ fn run() -> Result<()> {
         if first == "--update-public-key" && args.len() == 1 {
             return updates::print_public_key();
         }
+        #[cfg(windows)]
         if first == "--update-helper" && args.len() == 3 {
             return updates::run_helper(
                 args[1].to_str().unwrap_or_default(),
                 args[2].to_str().unwrap_or_default(),
             );
         }
+        #[cfg(windows)]
         if first == "--capture-worker" {
             return capture::worker(&args[1..]);
         }

@@ -4,7 +4,7 @@ use crate::{
     features::library,
     platform::client::{Browse, Job},
 };
-use crate::{Store, platform::preview::PreviewPosition};
+use crate::{Store, platform::PreviewPosition};
 use clipp_protocol::Clip;
 use slint::ComponentHandle;
 

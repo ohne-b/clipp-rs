@@ -1,3 +1,4 @@
+use crate::platform::{ENCODERS, FORMATS};
 use crate::{Dashboard, Shortcuts, Store};
 use clipp_protocol::{
     AUTO_GAME, AudioBitrate, Choice, DEFAULT_SCREENSHOT_HOTKEY, Settings, Sources, VideoFormat,
@@ -15,13 +16,6 @@ pub(crate) const SIZES: [(u32, u32); 6] = [
 pub(crate) const FPS: [u32; 4] = [24, 30, 60, 120];
 pub(crate) const BUFFER: [u32; 6] = [15, 30, 60, 120, 180, 300];
 pub(crate) const BITRATE: [u32; 8] = [3000, 6000, 12000, 20000, 35000, 50000, 70000, 100000];
-const FORMATS: [VideoFormat; 5] = [
-    VideoFormat::H264,
-    VideoFormat::Hevc,
-    VideoFormat::Av1,
-    VideoFormat::HevcHdr,
-    VideoFormat::Av1Hdr,
-];
 const AUDIO_RATES: [AudioBitrate; 3] = [
     AudioBitrate::Kbps160,
     AudioBitrate::Kbps256,
@@ -30,7 +24,18 @@ const AUDIO_RATES: [AudioBitrate; 3] = [
 const RETENTION: [u32; 4] = [0, 7, 14, 30];
 const BUDGET: [u32; 8] = [0, 5, 10, 25, 50, 100, 250, 500];
 const TALK: [u16; 4] = [0, 0xA3, 0xA5, 4];
-pub(crate) const ENCODERS: [&str; 5] = ["auto", "software", "nvenc", "qsv", "amf"];
+pub(crate) fn encoder_label(value: &str) -> String {
+    match value {
+        "auto" => "Automatic",
+        "software" => "Software",
+        "nvenc" => "NVIDIA NVENC",
+        "qsv" => "Intel Quick Sync",
+        "amf" => "AMD AMF",
+        "vaapi" => "VA-API",
+        other => other,
+    }
+    .into()
+}
 
 impl From<&Settings> for Shortcuts {
     fn from(settings: &Settings) -> Self {
@@ -209,12 +214,9 @@ pub(crate) fn populate(ui: &Dashboard, settings: &Settings, sources: &mut Source
     });
     ui.set_quality_options(labels);
     ui.set_quality_index(index);
-    ui.set_encoder_index(
-        ENCODERS
-            .iter()
-            .position(|encoder| *encoder == settings.encoder)
-            .unwrap_or_default() as i32,
-    );
+    let (index, labels) = options(&ENCODERS, settings.encoder.as_str(), encoder_label);
+    store.set_encoder_options(labels);
+    ui.set_encoder_index(index);
     SavedChoices {
         size: (settings.width, settings.height),
         fps: settings.fps,
@@ -231,7 +233,11 @@ pub(crate) fn populate(ui: &Dashboard, settings: &Settings, sources: &mut Source
 pub(crate) fn capture_caption(ui: &Dashboard, settings: &Settings, sources: &Sources) {
     let store = ui.global::<Store>();
     ui.set_capture_source(capture_source(&settings.target, &sources.targets).into());
-    ui.set_source_is_window(settings.target.starts_with("window:") || settings.target == AUTO_GAME);
+    ui.set_source_is_window(
+        settings.target.starts_with("window:")
+            || settings.target == "portal:window"
+            || settings.target == AUTO_GAME,
+    );
     store.set_automatic_game(settings.target == AUTO_GAME);
     ui.set_replay_duration(settings.replay_seconds as i32);
     store.set_recording_quality(format!("{}p · {} FPS", settings.height, settings.fps).into());
@@ -430,6 +436,8 @@ pub(crate) fn source_mode(ui: &Dashboard, sources: &Sources, selected: i32, curr
 }
 
 fn populate_sources(ui: &Dashboard, sources: &mut Sources, target: &str, desktop: &str, mic: &str) {
+    ui.global::<Store>()
+        .set_portal_capture(sources.targets.iter().any(|c| c.id == "portal:window"));
     let (index, options) = source_options(&mut sources.targets, target, "Current target");
     ui.set_target_options(options);
     ui.set_target_index(index);
@@ -460,11 +468,26 @@ fn choice<T: Copy>(values: &[T], index: i32, prior: T) -> T {
 }
 
 fn capture_source(target: &str, sources: &[Choice]) -> String {
-    if let Some(index) = target
-        .strip_prefix("display:")
-        .and_then(|n| n.parse::<u32>().ok())
-    {
-        return format!("Display {}", u64::from(index) + 1);
+    if sources.iter().any(|c| c.id == "portal:window") {
+        return if target == "portal:window" {
+            "Shared window"
+        } else {
+            "Shared display"
+        }
+        .into();
+    }
+    if let Some(id) = target.strip_prefix("display:") {
+        if let Ok(index) = id.parse::<u32>() {
+            return format!("Display {}", u64::from(index) + 1);
+        }
+        return sources
+            .iter()
+            .filter(|s| s.id.starts_with("display:") && s.label != "Current target")
+            .position(|s| s.id == target)
+            .map_or_else(
+                || "Choose a display".into(),
+                |index| format!("Display {}", index + 1),
+            );
     }
     if target == AUTO_GAME {
         return "Waiting for a game".into();
@@ -696,6 +719,20 @@ mod tests {
                 ..original
             }
         );
+    }
+
+    #[test]
+    fn named_display_caption_follows_the_current_picker_order() {
+        let mut displays = ["display:x11:QQ", "display:x11:Qg"].map(|id| Choice {
+            id: id.into(),
+            label: "Monitor".into(),
+        });
+        let selected = displays[0].id.clone();
+        assert_eq!(capture_source(&selected, &displays), "Display 1");
+        displays.reverse();
+        assert_eq!(capture_source(&selected, &displays), "Display 2");
+        displays[1].label = "Current target".into();
+        assert_eq!(capture_source(&selected, &displays), "Choose a display");
     }
 
     #[test]

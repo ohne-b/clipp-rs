@@ -1,8 +1,10 @@
 use crate::{Dashboard, Editor};
 use slint::{ComponentHandle, Image};
+#[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::{SPI_GETCLIENTAREAANIMATION, SystemParametersInfoW};
 
-pub(super) fn play(ui: &Dashboard) {
+#[cfg(windows)]
+fn reduced_motion() -> bool {
     let mut animate = 1i32;
     // SPI_GETCLIENTAREAANIMATION writes a Win32 BOOL.
     unsafe {
@@ -13,8 +15,13 @@ pub(super) fn play(ui: &Dashboard) {
             Default::default(),
         );
     }
+    animate == 0
+}
+
+pub(super) fn play(ui: &Dashboard) {
     let editor = ui.global::<Editor>();
-    editor.set_reduced_motion(animate == 0);
+    #[cfg(windows)]
+    editor.set_reduced_motion(reduced_motion());
     editor.set_copy_sequence(editor.get_copy_sequence().wrapping_add(1));
 }
 

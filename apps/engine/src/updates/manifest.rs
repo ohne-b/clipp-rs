@@ -29,7 +29,7 @@ pub fn version(value: &str) -> Result<Version> {
     let v = Version::parse(value)?;
     ensure!(
         v.build.is_empty() && [v.major, v.minor, v.patch].into_iter().all(|n| n <= 65535),
-        "Unsupported Windows release version"
+        "Unsupported release version"
     );
     if !v.pre.is_empty() {
         let valid = v.pre.as_str().split_once('.').is_some_and(|(stage, n)| {
@@ -40,6 +40,7 @@ pub fn version(value: &str) -> Result<Version> {
     Ok(v)
 }
 
+#[cfg(windows)]
 pub fn setup_name(v: &Version) -> String {
     format!("clipp-rs-{v}-windows-x64-setup.exe")
 }
@@ -55,9 +56,13 @@ struct Manifest {
     #[serde(rename = "schemaVersion")]
     schema: u32,
     version: String,
+    #[cfg(windows)]
     platforms: Platforms,
+    #[cfg(target_os = "linux")]
+    platforms: std::collections::BTreeMap<String, Artifact>,
 }
 
+#[cfg(windows)]
 #[derive(Deserialize)]
 struct Platforms {
     #[serde(rename = "windows-x86_64-nsis")]
@@ -97,11 +102,22 @@ pub fn parse(json: &[u8], expected: &Version) -> Result<Release> {
         manifest.schema == 2 && v == *expected,
         "Metadata does not match the selected release"
     );
-    let artifact = manifest.platforms.windows;
-    ensure!(
-        artifact.url == asset(&v, &setup_name(&v)),
-        "Unexpected setup URL"
-    );
+    #[cfg(windows)]
+    let (artifact, filename, purpose) = (manifest.platforms.windows, setup_name(&v), "desktop");
+    #[cfg(target_os = "linux")]
+    let (artifact, filename, purpose) = {
+        let package = clipp_protocol::installation::Package::running()?;
+        let mut platforms = manifest.platforms;
+        let artifact = platforms
+            .remove(package.platform())
+            .context("Missing Linux release artifact")?;
+        (
+            artifact,
+            format!("clipp-rs-{v}-linux-x64.{}", package.extension()),
+            package.platform(),
+        )
+    };
+    ensure!(artifact.url == asset(&v, &filename), "Unexpected setup URL");
     ensure!(
         artifact.signature.len() <= SIGNATURE_LIMIT * 2,
         "Setup signature is too large"
@@ -109,7 +125,7 @@ pub fn parse(json: &[u8], expected: &Version) -> Result<Release> {
     let decoded = STANDARD.decode(artifact.signature)?;
     let setup_signature = signature(std::str::from_utf8(&decoded)?)?;
     ensure!(
-        setup_signature.trusted_comment() == format!("desktop:{v}"),
+        setup_signature.trusted_comment() == format!("{purpose}:{v}"),
         "Setup signature has the wrong release or purpose"
     );
     Ok(Release {

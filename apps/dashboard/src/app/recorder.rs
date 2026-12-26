@@ -78,6 +78,10 @@ impl App {
         let active = status.capture["active"].as_bool().unwrap_or(false);
         let game = status.capture["game"].as_str().unwrap_or_default();
         let store = ui.global::<crate::Store>();
+        store.set_remembered_display(status.capture["remembered_display"] == true);
+        let autostart = status.capture["start_at_login"].as_bool();
+        store.set_has_autostart(autostart.is_some());
+        store.set_start_at_login(autostart.unwrap_or(false));
         let new_storage_warning = update_storage(&store, &status);
         store.set_game_filter_limit(
             status.capture["max_filter_games"]

@@ -1,4 +1,4 @@
-# Releasing Clipp-RS for Windows
+# Releasing Clipp-RS
 
 [Signing setup](#signing-and-github-configuration) · [Publish](#publish-the-tested-installer) · [Test the tools](#test-the-release-tools)
 
@@ -18,7 +18,10 @@
    `chore(release): prepare VERSION (#NUMBER)`.
 5. Require successful Validation on the resulting `main` commit. Start a manual
    run if automatic validation skipped it. This tests the workspace, portable
-   files, setup and isolated installs, then uploads the installer and build record.
+   files, Windows setup and both [Linux packages](CONTRIBUTING.md#linux).
+   The final job combines the tested files and build record from the same
+   commit, run and attempt into one immutable `desktop-` artifact. Rerun
+   all jobs together when a new release candidate is needed.
 
 Use an increasing `MAJOR.MINOR.PATCH` with 16-bit components. For prereleases,
 append one of the suffixes below with `N` from 0 to 19999.
@@ -44,9 +47,11 @@ Get-Content -Raw -LiteralPath $proof
 ```
 
 The script downloads the immutable Validation artifact, checks archive size
-and digest, installer hash and public key, then rechecks `main` and the run
-attempt before signing. The public proof binds the signed manifest to the
-repository, commit, run, attempt, artifact ID, archive digest and setup hash.
+and digest, all three package hashes and the public key, then rechecks
+`main` and the run attempt. It signs each package with a platform-specific
+trusted comment and signs the combined manifest. The public proof binds
+these signatures to the repository, commit, run, attempt, artifact ID,
+archive digest and setup hash.
 
 > [!IMPORTANT]
 > Running [Publish release](../.github/workflows/publish-release.yml) authorizes
@@ -62,8 +67,11 @@ The portable ZIP stays in `dist`.
 | Public asset | Purpose |
 | --- | --- |
 | `clipp-rs-<version>-windows-x64-setup.exe` | Windows installer |
-| `latest.json` | Schema 2 update metadata. Its `windows-x86_64-nsis` entry contains the tagged setup URL and the complete setup signature in base64. |
-| `SHA256SUMS` | SHA-256 of the installer and latest.json |
+| `clipp-rs-<version>-linux-x64.AppImage` | User-owned Linux executable |
+| `clipp-rs-<version>-linux-x64.deb` | System-managed Debian package |
+| `latest.json` | Windows-only schema 2 metadata for existing clients with strict manifest parsing |
+| `latest-v2.json` | Schema 2 metadata with URLs and signatures for `windows-x86_64-nsis`, `linux-x86_64-appimage` and `linux-x86_64-deb` |
+| `SHA256SUMS` | SHA-256 digests of the three packages and both manifests |
 
 A failed publication can leave a draft and, after tag reservation, an unpublished draft with a tag. Inspect its ID, tag target, asset digests and failed workflow step before deciding how to recover. Each fresh publication requires an unused tag and release name. A newer commit or superseded validation requires a new successful validation on current `main`.
 
@@ -107,11 +115,17 @@ $expected = (Get-Content target/local-validated/build.json -Raw | ConvertFrom-Js
 .\scripts\verify-release.ps1 -Offline -Directory target/local-release -Version $version -ExpectedSetupHash $expected
 ```
 
-The standalone local signing command produces the three files in `target/local-release`. To authorize publication of a hosted build, use the `-ProofFile` command above.
+Local mode exercises Windows setup, the legacy manifest and its checksums in
+`target/local-release`. Use the `-ProofFile` command above to authorize the
+combined hosted build.
 
 </details>
 
 ## Test the release tools
+
+The Node suite exercises combined signing and rejection of changed artifacts
+with a temporary Minisign identity. On Linux, install `minisign` and run the
+Node command directly. The PowerShell deployment test runs on Windows.
 
 ```powershell
 .\scripts\get-minisign.ps1

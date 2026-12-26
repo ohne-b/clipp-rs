@@ -1,5 +1,5 @@
 use crate::{
-    capture::{Binding, Selector, games, screenshot},
+    capture::{Binding, games, screenshot},
     ipc::Reply,
     media_process::media_dir,
     runtime::Event,
@@ -240,7 +240,7 @@ impl Media {
     pub(crate) fn screenshot(
         &mut self,
         root: &Path,
-        selector: Selector,
+        selector: screenshot::Screenshot,
         binding: Option<Arc<Binding>>,
     ) -> Result<()> {
         if self
@@ -254,7 +254,7 @@ impl Media {
         let executable = selector.executable();
         let root = root.to_owned();
         let path = stage(&root);
-        let ffmpeg = media_dir()?.join("ffmpeg.exe");
+        let ffmpeg = media_dir()?.join(clipp_protocol::media::executable("ffmpeg"));
         let tx = self.tx.clone();
         let events = self.events.clone();
         let count = self.count.clone();

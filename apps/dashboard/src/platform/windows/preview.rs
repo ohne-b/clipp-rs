@@ -27,12 +27,6 @@ fn preview_size(width: u32, height: u32, aspect_width: u32, aspect_height: u32) 
     )
 }
 
-#[derive(Clone, Copy)]
-pub struct PreviewPosition {
-    pub progress: f32,
-    pub muted: bool,
-}
-
 pub struct Preview {
     playback: MediaPlayback,
     bitmap: Option<IWICBitmap>,

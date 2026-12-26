@@ -18,6 +18,7 @@ const SCALE: &str = "scale=160:90:force_original_aspect_ratio=increase,crop=160:
 pub struct Info {
     pub frame_us: f64,
     pub audio: Vec<(u32, String)>,
+    #[cfg(windows)]
     pub streams: u32,
 }
 
@@ -81,7 +82,8 @@ impl Filmstrip {
                     if !draft && !(1..=30_000_000).contains(&span) {
                         break;
                     }
-                    let mut cmd = media_command(&media.join("ffmpeg.exe"));
+                    let mut cmd =
+                        media_command(&media.join(clipp_protocol::media::executable("ffmpeg")));
                     cmd.args([
                         "-nostdin",
                         "-v",
@@ -145,7 +147,8 @@ impl Filmstrip {
                         break;
                     }
                     let us = start + span * (index as u64 * 2 + 1) / (CELLS as u64 * 2);
-                    let mut cmd = media_command(&media.join("ffmpeg.exe"));
+                    let mut cmd =
+                        media_command(&media.join(clipp_protocol::media::executable("ffmpeg")));
                     cmd.args([
                         "-nostdin",
                         "-v",
@@ -207,7 +210,7 @@ fn single_frame_requires_exact_rgb_data() {
 }
 
 fn inspect(media: &Path, path: &Path, stopped: impl Fn() -> bool) -> Result<Info, String> {
-    let mut cmd = media_command(&media.join("ffprobe.exe"));
+    let mut cmd = media_command(&media.join(clipp_protocol::media::executable("ffprobe")));
     cmd.args(["-v","error","-of","json","-show_entries",
         "stream=index,codec_type,avg_frame_rate,r_frame_rate:stream_tags=handler_name,title:stream_disposition=attached_pic"]);
     let bytes = run_media(
@@ -253,6 +256,7 @@ fn inspect(media: &Path, path: &Path, stopped: impl Fn() -> bool) -> Result<Info
     Ok(Info {
         frame_us,
         audio,
+        #[cfg(windows)]
         streams: streams.len() as u32,
     })
 }

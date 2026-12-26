@@ -31,6 +31,7 @@ try {
     if ($Local) {
         $hash = Invoke-Release verify-local-build $ArtifactDirectory $Version $Commit
     } else {
+        $linux = (Invoke-Release linux-packages $Version) | ConvertFrom-Json
         $zip = Join-Path $scratch 'validation.zip'
         $candidate = (Invoke-Release download-validation $Version $zip) | ConvertFrom-Json
         $Commit = $candidate.commit
@@ -44,8 +45,8 @@ try {
             $stream.Position = 0
             $archive = [IO.Compression.ZipArchive]::new($stream)
             try {
-                if ($archive.Entries.Count -ne 2) { throw 'Unexpected validation archive contents.' }
-                foreach ($file in @('build.json', $name)) {
+                if ($archive.Entries.Count -ne (2 + $linux.Count)) { throw 'Unexpected validation archive contents.' }
+                foreach ($file in (@('build.json', $name) + $linux.name)) {
                     $entry = $archive.GetEntry($file)
                     $limit = if ($file -eq 'build.json') { 16KB } else { 512MB }
                     if (!$entry -or !$entry.Length -or $entry.Length -gt $limit) { throw "Invalid validation archive entry: $file" }
@@ -66,12 +67,26 @@ try {
         $signature = Join-Path $scratch 'setup.minisig'
         Sign-File $setup $signature "desktop:$Version"
         Invoke-Release manifest $assets $Version $signature
-        $manifest = Join-Path $assets 'latest.json'
+        if (!$Local) {
+            $record = Get-Content -Raw -LiteralPath (Join-Path $ArtifactDirectory 'build.json') | ConvertFrom-Json
+            foreach ($package in $linux) {
+                $file = Join-Path $assets $package.name
+                Copy-Item -LiteralPath (Join-Path $ArtifactDirectory $package.name) -Destination $file
+                $packageLock = [IO.File]::OpenRead($file)
+                try {
+                    $expected = $record.linux.PSObject.Properties[$package.name].Value
+                    if ((Get-FileHash -InputStream $packageLock).Hash -ne $expected) { throw 'Linux package changed before signing.' }
+                    $detached = Join-Path $scratch ($package.platform + '.minisig')
+                    Sign-File $file $detached ($package.platform + ':' + $Version)
+                } finally { $packageLock.Dispose() }
+            }
+            Invoke-Release desktop-manifest $assets $Version $scratch
+        }
         Invoke-Release checksums $assets $Version
         if (!$Local) {
             $comment = Invoke-Release validation-comment $candidate.identity $Commit $hash
             $receipt = Join-Path $scratch 'validation.minisig'
-            Sign-File $manifest $receipt $comment
+            Sign-File (Join-Path $assets 'latest-v2.json') $receipt $comment
             Invoke-Release make-proof $assets $receipt $out $Version $Commit $candidate.identity $hash $minisign
         } else {
             Invoke-Release verify-signed $assets $Version $hash $minisign

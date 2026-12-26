@@ -1,64 +1,20 @@
-mod backdrop;
 pub(crate) mod client;
-pub(crate) mod dialogs;
+pub(crate) mod clipboard;
 pub(crate) mod filmstrip;
-pub(crate) mod frame;
-pub(crate) mod player;
-pub(crate) mod preview;
-mod shortcuts;
 
-use crate::Dashboard;
-use anyhow::{Result, bail};
-use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use slint::ComponentHandle;
-use std::{ffi::OsStr, os::windows::ffi::OsStrExt};
-use windows::Win32::{
-    Foundation::{FILETIME, HWND, SYSTEMTIME},
-    System::{
-        Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize},
-        Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime},
-    },
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+pub(crate) use linux::{ENCODERS, FORMATS, configure, dialogs, frame, microphone, player, preview};
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub(crate) use windows::{
+    ComApartment, ENCODERS, FORMATS, configure, dialogs, frame, microphone, player, preview,
 };
 
-fn wide(text: &OsStr) -> Vec<u16> {
-    text.encode_wide().chain([0]).collect()
-}
-
-fn hwnd(ui: &Dashboard) -> Result<HWND> {
-    match ui.window().window_handle().window_handle()?.as_raw() {
-        RawWindowHandle::Win32(handle) => Ok(HWND(handle.hwnd.get() as *mut _)),
-        _ => bail!("clipp-rs requires a Windows window"),
-    }
-}
-
-pub(crate) struct ComApartment;
-
-impl ComApartment {
-    pub fn init() -> Result<Self> {
-        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()? };
-        Ok(Self)
-    }
-}
-
-impl Drop for ComApartment {
-    fn drop(&mut self) {
-        unsafe { CoUninitialize() }
-    }
-}
-
-pub(crate) fn local_time(created_ms: u64) -> Option<SYSTEMTIME> {
-    let ticks = created_ms
-        .saturating_mul(10_000)
-        .saturating_add(116_444_736_000_000_000);
-    let file_time = FILETIME {
-        dwLowDateTime: ticks as u32,
-        dwHighDateTime: (ticks >> 32) as u32,
-    };
-    let mut utc = SYSTEMTIME::default();
-    let mut local = SYSTEMTIME::default();
-    let converted = unsafe {
-        FileTimeToSystemTime(&file_time, &mut utc)
-            .and_then(|_| SystemTimeToTzSpecificLocalTime(None, &utc, &mut local))
-    };
-    converted.ok().map(|_| local)
+#[derive(Clone, Copy)]
+pub(crate) struct PreviewPosition {
+    pub progress: f32,
+    pub muted: bool,
 }

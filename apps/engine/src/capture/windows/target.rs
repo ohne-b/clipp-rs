@@ -173,7 +173,7 @@ pub(crate) enum Selector {
 }
 
 impl Selector {
-    pub(super) fn resolve(target: &str, selected: Option<&Binding>) -> Result<Self> {
+    pub(in crate::capture) fn resolve(target: &str, selected: Option<&Binding>) -> Result<Self> {
         if target == clipp_protocol::AUTO_GAME {
             let binding = selected.filter(|w| w.alive()).context(
                 "Waiting for a recognized game. Open a game or add it in Capture settings",
@@ -187,7 +187,7 @@ impl Selector {
                 .context(STALE)?;
             return Ok(Self::Window(mark));
         }
-        super::windows::display(
+        super::sources::display(
             target
                 .strip_prefix("display:")
                 .context("Invalid target")?

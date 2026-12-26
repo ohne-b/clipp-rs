@@ -9,4 +9,4 @@ $release = Join-Path $PSScriptRoot 'release.mjs'
 $minisign = & (Join-Path $PSScriptRoot 'get-minisign.ps1') -Offline:$Offline
 & node $release verify-signed $Directory $Version $ExpectedSetupHash $minisign
 if ($LASTEXITCODE) { throw 'Release assets or signatures failed verification.' }
-Write-Output "Verified clipp-rs $Version using the installer signature in latest.json."
+Write-Output "Verified clipp-rs $Version and its signed release assets."

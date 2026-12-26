@@ -1,14 +1,13 @@
 use super::Engine;
 use crate::{storage::settings::store_settings, tray, work::MediaJob};
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use clipp_protocol::{Command, Settings, Status};
 use serde_json::{Value, json};
-use std::path::{Component, Path, Prefix};
+use std::path::Path;
 
 fn local_path(path: &Path) -> Result<()> {
     ensure!(
-        path.is_absolute()
-            && matches!(path.components().next(),Some(Component::Prefix(p)) if matches!(p.kind(),Prefix::Disk(_)|Prefix::VerbatimDisk(_))),
+        clipp_protocol::local_path(path),
         "Choose a file on a local drive"
     );
     Ok(())
@@ -34,6 +33,13 @@ impl Engine {
             .and_then(|p| p.library_folder.as_deref())
             .is_some_and(|p| !p.is_dir())
             .into();
+        #[cfg(target_os = "linux")]
+        {
+            if let Some(enabled) = crate::linux::autostart::enabled() {
+                capture["start_at_login"] = enabled.into();
+            }
+            capture["remembered_display"] = crate::linux::display::remembered(&self.root).into();
+        }
         capture["library_folder"] = json!(self.library_root);
         capture["max_filter_games"] = json!(clipp_protocol::MAX_FILTER_GAMES);
         capture["library_bytes"] = json!(
@@ -144,9 +150,34 @@ impl Engine {
             &next.bookmark_hotkey,
             next.screenshot_hotkey.as_deref().unwrap_or_default(),
         )?;
+        #[cfg(windows)]
         if let Some(window) = &self.selected_window {
             window.normalize(&mut next.target);
         }
+        let switching_source = next.target != self.settings.target
+            || next.desktop_audio != self.settings.desktop_audio
+            || next.microphone != self.settings.microphone;
+        if switching_source && self.settings.replay_enabled {
+            ensure!(
+                !self.capture.state().recording,
+                "Stop the current session before changing capture settings"
+            );
+            // Opening the new input may fail or wait on a permission dialog.
+            // Neither rollback nor a recorder restart may resume the old source.
+            self.settings.replay_enabled = false;
+            let stopped = self.capture.stop_input();
+            self.collect();
+            store_settings(&self.root, &self.settings)
+                .context("Replay stopped, but could not save the change")?;
+            stopped?;
+            return self
+                .apply_capture_settings(next)
+                .context("Replay paused. Could not switch capture sources");
+        }
+        self.apply_capture_settings(next)
+    }
+
+    fn apply_capture_settings(&mut self, mut next: Settings) -> Result<()> {
         let keep_auto =
             next.target == clipp_protocol::AUTO_GAME && next.target == self.settings.target;
         let selected_window = if keep_auto {
@@ -193,16 +224,14 @@ impl Engine {
         old_capture
             .screenshot_hotkey
             .clone_from(&next.screenshot_hotkey);
-        let status = self.capture.status();
-        let recording = status["recording"].as_bool().unwrap_or(false);
-        let active = status["active"].as_bool().unwrap_or(false);
+        let state = self.capture.state();
         let restart = graph_changed
             || options_changed
             || old_mode != next_mode
             || old_capture != next_capture
-            || (next.replay_enabled && !active && next == self.settings);
+            || (next.replay_enabled && !state.active && next == self.settings);
         ensure!(
-            !restart || !recording,
+            !restart || !state.recording,
             "Stop the current session before changing capture settings"
         );
         self.tray.bind(&next)?;
@@ -212,7 +241,7 @@ impl Engine {
                 && next_mode != clipp_protocol::GameMode::Off
                 && (next.target != clipp_protocol::AUTO_GAME || selected_window.is_some());
             if restart {
-                if active {
+                if state.active {
                     self.capture.stop_input()?;
                     self.collect();
                 }
@@ -238,7 +267,7 @@ impl Engine {
             if restart {
                 let _ = self.capture.stop_input();
                 self.collect();
-                if active && self.settings.replay_enabled {
+                if state.active && self.settings.replay_enabled {
                     let (old, _) =
                         super::effective(&self.settings, self.selected_window.as_deref());
                     let _ = self.capture.start(&old, self.selected_window.as_deref());
@@ -277,7 +306,10 @@ impl Engine {
             self.game_finder = Default::default();
         }
         self.settings = next;
-        self.selected_window = selected_window;
+        // Release an automatic selection only after the new preset is saved.
+        // Manually selected windows remain available for screenshots.
+        self.selected_window =
+            selected_window.filter(|_| !keep_auto || next_mode != clipp_protocol::GameMode::Off);
         self.last = "Capture settings saved".into();
         Ok(())
     }
@@ -290,6 +322,12 @@ impl Engine {
 
     pub(super) fn command(&mut self, cmd: Command) -> Result<Value> {
         match cmd {
+            #[cfg(target_os = "linux")]
+            Command::Quit => unreachable!("Quit is handled by the engine loop"),
+            #[cfg(target_os = "linux")]
+            Command::ForgetDisplay => crate::linux::display::save(&self.root, None)?,
+            #[cfg(target_os = "linux")]
+            Command::SetStartAtLogin { enabled } => crate::linux::autostart::set(enabled)?,
             Command::Status => return Ok(serde_json::to_value(self.status())?),
             Command::CheckForUpdates => self.updates.check()?,
             Command::SetUpdateChannel { allow_prereleases } => {
@@ -357,7 +395,7 @@ impl Engine {
                 self.find_game()?;
                 let selector = self
                     .capture
-                    .screenshot_selector(&self.settings.target, self.selected_window.as_deref())?;
+                    .screenshot(&self.settings.target, self.selected_window.as_deref())?;
                 self.media.screenshot(
                     &self.library_root,
                     selector,
@@ -373,11 +411,11 @@ impl Engine {
                     mode != clipp_protocol::GameMode::Off,
                     "Recording is off in this game’s preset"
                 );
-                let state = self.capture.status();
-                if state["recording"] == true {
+                let state = self.capture.state();
+                if state.recording {
                     return Ok(json!({"accepted":true}));
                 }
-                let started = state["active"] != true;
+                let started = !state.active;
                 if started {
                     self.capture
                         .start(&settings, self.selected_window.as_deref())?;
