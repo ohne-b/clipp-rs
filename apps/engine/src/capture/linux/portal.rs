@@ -157,12 +157,12 @@ impl Share {
         // A newly opened window can only be identified heuristically by
         // some compositors. Restore displays only, never guess a window.
         let root = crate::storage::data_root()?;
-        let persist = kind == SourceType::MONITOR && portal.version() >= 4;
-        if persist {
-            let saved = display::read(&root);
+        let restore = (kind == SourceType::MONITOR && portal.version() >= 4)
+            .then(|| display::Restore::begin(&root));
+        if let Some(saved) = &restore {
             options = options
                 .set_persist_mode(PersistMode::ExplicitlyRevoked)
-                .set_restore_token(saved.as_deref());
+                .set_restore_token(saved.token.as_deref());
         }
         portal.select_sources(session, options).await?.response()?;
         let response = portal
@@ -178,8 +178,8 @@ impl Share {
             stream.pipe_wire_node_id(),
             stream.pipewire_serial(),
         )?;
-        if persist {
-            display::save(&root, response.restore_token())?;
+        if let Some(saved) = restore {
+            saved.complete(response.restore_token())?;
         }
         let remote = portal
             .open_pipe_wire_remote(session, Default::default())

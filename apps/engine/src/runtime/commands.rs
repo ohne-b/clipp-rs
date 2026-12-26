@@ -322,7 +322,7 @@ impl Engine {
             #[cfg(target_os = "linux")]
             Command::Quit => unreachable!("Quit is handled by the engine loop"),
             #[cfg(target_os = "linux")]
-            Command::ForgetDisplay => crate::linux::display::save(&self.root, None)?,
+            Command::ForgetDisplay => crate::linux::display::forget(&self.root)?,
             #[cfg(target_os = "linux")]
             Command::SetStartAtLogin { enabled } => crate::linux::autostart::set(enabled)?,
             Command::Status => return Ok(serde_json::to_value(self.status())?),
