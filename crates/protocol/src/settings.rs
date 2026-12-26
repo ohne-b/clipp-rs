@@ -12,6 +12,22 @@ pub enum AppTheme {
 pub const AUTO_GAME: &str = "game:auto";
 pub const DEFAULT_SCREENSHOT_HOTKEY: &str = "F7";
 
+fn valid_target(target: &str) -> bool {
+    if target == AUTO_GAME || (cfg!(target_os = "linux") && target == "portal:window") {
+        return true;
+    }
+    if let Some(name) = target.strip_prefix("display:x11:") {
+        return cfg!(target_os = "linux")
+            && (1..=1024).contains(&name.len())
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'));
+    }
+    target
+        .split_once(':')
+        .is_some_and(|(kind, id)| matches!(kind, "window" | "display") && id.parse::<u64>().is_ok())
+}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
 pub struct RecordingOptions {
@@ -245,12 +261,10 @@ impl Settings {
             ) || (cfg!(target_os = "linux") && self.encoder == "vaapi"),
             "Unknown encoder"
         );
-        let valid_target = (cfg!(target_os = "linux") && self.target == "portal:window")
-            || self.target == AUTO_GAME
-            || self.target.split_once(':').is_some_and(|(kind, id)| {
-                matches!(kind, "window" | "display") && id.parse::<u64>().is_ok()
-            });
-        ensure!(valid_target, "Choose a display, game or window");
+        ensure!(
+            valid_target(&self.target),
+            "Choose a display, game or window"
+        );
         for s in [
             &self.desktop_audio,
             &self.microphone,
@@ -271,6 +285,19 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn named_displays_are_bounded_linux_targets() {
+        let mut settings = Settings {
+            target: "display:x11:RFAteA".into(),
+            ..Default::default()
+        };
+        assert_eq!(settings.validate().is_ok(), cfg!(target_os = "linux"));
+        for id in ["", "a:b", "a/b", "a b", &"a".repeat(1025)] {
+            settings.target = format!("display:x11:{id}");
+            assert!(settings.validate().is_err());
+        }
+    }
 
     #[test]
     fn old_settings_omit_theme_and_saved_choices_round_trip() {

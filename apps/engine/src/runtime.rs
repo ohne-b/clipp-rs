@@ -247,6 +247,14 @@ pub(crate) fn run() -> Result<()> {
         settings.replay_enabled = false;
         last = "Select the window again to resume capture".into();
     }
+    #[cfg(target_os = "linux")]
+    if let Some(notice) = crate::capture::Selector::restore_display(&mut settings) {
+        settings.replay_enabled = false;
+        last = notice.into();
+        if let Err(error) = crate::storage::settings::store_settings(&root, &settings) {
+            last.push_str(&format!(". Could not save the change: {error:#}"));
+        }
+    }
     settings
         .screenshot_hotkey
         .get_or_insert_with(|| DEFAULT_SCREENSHOT_HOTKEY.to_owned());

@@ -20,6 +20,27 @@ pub(crate) enum Selector {
 }
 
 impl Selector {
+    pub(crate) fn restore_display(settings: &mut Settings) -> Option<&'static str> {
+        let id = settings.target.strip_prefix("display:")?;
+        if wayland() {
+            return None;
+        }
+        if id.starts_with("x11:") {
+            return (settings.replay_enabled && x11::monitor(&settings.target).is_err())
+                .then_some("The saved display is unavailable. Select a display to resume Replay");
+        }
+        // Index-only preview settings cannot prove which output was selected.
+        // Resolve the initial default for the picker, but never resume by index.
+        if id == "0"
+            && let Ok(id) = x11::default_display()
+        {
+            settings.target = id;
+        }
+        settings
+            .replay_enabled
+            .then_some("Check the selected display before turning Replay on")
+    }
+
     pub(in crate::capture) fn resolve(target: &str, selected: Option<&Binding>) -> Result<Self> {
         if wayland() {
             return match target {
@@ -28,8 +49,8 @@ impl Selector {
                 _ => anyhow::bail!("Choose a display or window through the desktop sharing dialog"),
             };
         }
-        if let Some(index) = target.strip_prefix("display:") {
-            return Ok(Self::Display(x11::monitor(index.parse()?)?));
+        if target.starts_with("display:") {
+            return Ok(Self::Display(x11::monitor(target)?));
         }
         let binding = selected.context("Waiting for a recognized game or selected window")?;
         ensure!(
@@ -79,10 +100,13 @@ impl Binding {
     }
 
     pub fn prepare(
-        target: &mut str,
+        target: &mut String,
         previous: Option<&Arc<Self>>,
         offers: &WindowOffers,
     ) -> Result<Option<Arc<Self>>> {
+        if !wayland() && target == "display:0" {
+            *target = x11::default_display()?;
+        }
         let Some(id) = target.strip_prefix("window:") else {
             return Ok(None);
         };
@@ -142,11 +166,13 @@ pub(super) fn targets(
         .monitors()?
         .into_iter()
         .enumerate()
-        .map(|(i, m)| Choice {
-            id: format!("display:{i}"),
-            label: format!("Display {} · {} × {}", i + 1, m.width, m.height),
+        .map(|(i, m)| {
+            Ok(Choice {
+                id: x.display_id(m)?,
+                label: format!("Display {} · {} × {}", i + 1, m.width, m.height),
+            })
         })
-        .collect();
+        .collect::<Result<_>>()?;
     let windows = x.windows()?;
     let mut offered = Vec::new();
     targets.push(Choice {

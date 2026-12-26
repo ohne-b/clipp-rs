@@ -48,7 +48,7 @@ the tray, sign-in registration, updates and Discord. Use **Settings → General
 the isolated desktop below.
 
 ```sh
-sudo apt install xvfb xauth x11-utils xdotool dbus-daemon pulseaudio-utils fonts-dejavu-core \
+sudo apt install xvfb xauth x11-utils x11-xserver-utils xdotool dbus-daemon pulseaudio-utils fonts-dejavu-core \
   desktop-file-utils minisign squashfs-tools
 cargo fmt --all -- --check
 cargo clippy --locked --workspace --all-targets -- -D warnings

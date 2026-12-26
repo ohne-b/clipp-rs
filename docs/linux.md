@@ -58,6 +58,11 @@ or choose another input before starting again.
 | Games | Select a game as a window if the portal supports it. | Automatic recognition, custom games and game presets are available. |
 | Global shortcuts | Approve the requested shortcuts if your desktop offers the GlobalShortcuts portal. The desktop can assign different keys. | The recorder registers individual key combinations. Reassign conflicting keys in Settings. |
 
+On X11, the recorder follows the selected RandR monitor name when display
+numbers change. If that name disappears, select a connected display before
+recording or taking a screenshot. After upgrading from a preview that saved
+only display numbers, check the selection and turn Replay back on.
+
 If switching a display, window or audio device fails, Replay stays off.
 Check the selected sources and turn Replay back on to resume. Finish any
 running session before changing sources.

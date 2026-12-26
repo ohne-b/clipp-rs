@@ -476,11 +476,18 @@ fn capture_source(target: &str, sources: &[Choice]) -> String {
         }
         .into();
     }
-    if let Some(index) = target
-        .strip_prefix("display:")
-        .and_then(|n| n.parse::<u32>().ok())
-    {
-        return format!("Display {}", u64::from(index) + 1);
+    if let Some(id) = target.strip_prefix("display:") {
+        if let Ok(index) = id.parse::<u32>() {
+            return format!("Display {}", u64::from(index) + 1);
+        }
+        return sources
+            .iter()
+            .filter(|s| s.id.starts_with("display:") && s.label != "Current target")
+            .position(|s| s.id == target)
+            .map_or_else(
+                || "Choose a display".into(),
+                |index| format!("Display {}", index + 1),
+            );
     }
     if target == AUTO_GAME {
         return "Waiting for a game".into();
@@ -712,6 +719,20 @@ mod tests {
                 ..original
             }
         );
+    }
+
+    #[test]
+    fn named_display_caption_follows_the_current_picker_order() {
+        let mut displays = ["display:x11:QQ", "display:x11:Qg"].map(|id| Choice {
+            id: id.into(),
+            label: "Monitor".into(),
+        });
+        let selected = displays[0].id.clone();
+        assert_eq!(capture_source(&selected, &displays), "Display 1");
+        displays.reverse();
+        assert_eq!(capture_source(&selected, &displays), "Display 2");
+        displays[1].label = "Current target".into();
+        assert_eq!(capture_source(&selected, &displays), "Choose a display");
     }
 
     #[test]
