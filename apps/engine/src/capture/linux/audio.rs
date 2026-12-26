@@ -1,9 +1,10 @@
-//! PipeWire's PulseAudio compatibility service exposes both recording
-//! devices and output monitors to FFmpeg without changing desktop routing.
+//! Pin recording devices and output monitors through libpulse, then mix
+//! their PCM streams in FFmpeg without changing desktop routing.
 use anyhow::{Result, ensure};
 use clipp_protocol::Settings;
 use std::process::Command;
 
+mod client;
 mod devices;
 mod stream;
 pub(super) use devices::{Inputs, choices};
@@ -30,8 +31,8 @@ pub(super) fn configure(
     devices: &Inputs,
 ) -> Result<Vec<Track>> {
     let mut tracks = Vec::new();
-    let output = devices.output.as_deref();
-    let mic = devices.microphone.as_deref();
+    let output = devices.output.as_ref();
+    let mic = devices.microphone.as_ref();
     if output.is_none() && mic.is_none() {
         cmd.args(["-map", "0:v:0", "-an"]);
         return Ok(tracks);

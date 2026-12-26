@@ -1,14 +1,12 @@
 //! Own one device stream for the lifetime of an encoder. The FFmpeg PulseAudio
 //! demuxer permits a server to rescue its stream onto a different input.
+use super::{client::Client, devices::Source};
 use anyhow::{Context, Result, ensure};
 use libpulse_binding::{
-    context,
     def::BufferAttr,
-    mainloop::standard::Mainloop,
     proplist::Proplist,
     sample::{Format, Spec},
     stream::{self, PeekResult, Stream},
-    time::MicroSeconds,
 };
 use std::{
     io::{self, Read, Write},
@@ -31,7 +29,7 @@ pub(in crate::capture::linux) struct Track {
 }
 
 impl Track {
-    pub(super) fn attach(cmd: &mut Command, name: &'static str, source: &str) -> Result<Self> {
+    pub(super) fn attach(cmd: &mut Command, name: &'static str, source: &Source) -> Result<Self> {
         let (reader, writer) = UnixStream::pair()?;
         writer.set_write_timeout(Some(Duration::from_secs(2)))?;
         let fd = reader.as_raw_fd();
@@ -92,27 +90,8 @@ impl Drop for Track {
     }
 }
 
-fn pump(mainloop: &mut Mainloop) -> Result<()> {
-    // Wake periodically even if the server never completes a connection.
-    mainloop.prepare(Some(MicroSeconds(50_000)))?;
-    mainloop.poll()?;
-    mainloop.dispatch()?;
-    Ok(())
-}
-
-fn record(name: &str, device: &str, mut pipe: UnixStream, stop: &AtomicBool) -> Result<()> {
-    let mut mainloop = Mainloop::new().context("Create PulseAudio event loop")?;
-    let mut context =
-        context::Context::new(&mainloop, "clipp-rs").context("Create audio client")?;
-    context.connect(None, context::FlagSet::NOAUTOSPAWN, None)?;
-    while context.get_state() != context::State::Ready {
-        if stop.load(Ordering::Relaxed) {
-            return Ok(());
-        }
-        ensure!(context.get_state().is_good(), "Audio server unavailable");
-        pump(&mut mainloop)?;
-    }
-
+fn record(name: &str, device: &Source, mut pipe: UnixStream, stop: &AtomicBool) -> Result<()> {
+    let mut client = Client::connect()?;
     let spec = Spec {
         format: Format::S16le,
         channels: 2,
@@ -134,24 +113,26 @@ fn record(name: &str, device: &str, mut pipe: UnixStream, stop: &AtomicBool) -> 
             .ok()
             .context("Set PipeWire routing policy")?;
     }
-    let mut input = Stream::new_with_proplist(&mut context, name, &spec, None, &mut properties)
-        .context("Create audio stream")?;
+    let mut input =
+        Stream::new_with_proplist(&mut client.context, name, &spec, None, &mut properties)
+            .context("Create audio stream")?;
     input.connect_record(
-        Some(device),
+        Some(&device.name),
         Some(&attr),
         stream::FlagSet::DONT_MOVE | stream::FlagSet::ADJUST_LATENCY,
     )?;
     while !stop.load(Ordering::Relaxed) {
-        pump(&mut mainloop)?;
+        client.poll()?;
         ensure!(
-            context.get_state().is_good() && input.get_state().is_good(),
+            input.get_state().is_good(),
             "Selected audio device disconnected"
         );
         if input.get_state() != stream::State::Ready {
             continue;
         }
         ensure!(
-            input.get_device_name().as_deref() == Some(device),
+            input.get_device_index() == Some(device.index)
+                && input.get_device_name().as_deref() == Some(device.name.as_str()),
             "Audio source changed. Restart capture"
         );
         while input.readable_size().unwrap_or(0) > 0 {

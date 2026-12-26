@@ -1,14 +1,14 @@
 //! PulseAudio and PipeWire expose playback monitors alongside recording inputs.
-//! The monitor_source field on a source names the sink it monitors.
-use anyhow::{Context, Result};
-use clipp_protocol::{
-    Choice,
-    media::{read_limited, run_media},
+use super::client::Client;
+use anyhow::{Context, Result, ensure};
+use clipp_protocol::Choice;
+use libpulse_binding::callbacks::ListResult;
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
 };
-use serde::Deserialize;
-use std::{process::Command, time::Duration};
 
-#[derive(Default, Deserialize)]
+#[derive(Default)]
 struct Defaults {
     default_sink_name: Option<String>,
     default_source_name: Option<String>,
@@ -16,38 +16,64 @@ struct Defaults {
 
 #[derive(Default)]
 pub(in crate::capture::linux) struct Inputs {
-    pub(super) output: Option<String>,
-    pub(super) microphone: Option<String>,
+    pub(super) output: Option<Source>,
+    pub(super) microphone: Option<Source>,
 }
 
-#[derive(Deserialize)]
-struct Source {
-    name: String,
-    monitor_source: String,
+#[derive(Clone)]
+pub(super) struct Source {
+    pub name: String,
+    pub index: u32,
+    monitor_of: Option<String>,
 }
 
-impl Source {
-    fn is_monitor(&self) -> bool {
-        !self.monitor_source.is_empty()
-    }
+fn sources(client: &mut Client) -> Result<Vec<Source>> {
+    let list = Rc::new(RefCell::new(Vec::new()));
+    let complete = Rc::new(Cell::new(false));
+    let items = list.clone();
+    let done = complete.clone();
+    let operation = client
+        .context
+        .introspect()
+        .get_source_info_list(move |item| {
+            match item {
+                ListResult::Item(info) => {
+                    let Some(name) = &info.name else { return };
+                    if name.is_empty() || name == "default" || name.starts_with('@') {
+                        return;
+                    }
+                    // A monitor with incomplete metadata must never become a microphone.
+                    if info.monitor_of_sink.is_some() != info.monitor_of_sink_name.is_some() {
+                        return;
+                    }
+                    items.borrow_mut().push(Source {
+                        name: name.to_string(),
+                        index: info.index,
+                        monitor_of: info.monitor_of_sink_name.as_deref().map(str::to_owned),
+                    });
+                }
+                ListResult::End => done.set(true),
+                ListResult::Error => {}
+            }
+        });
+    client.wait(operation)?;
+    ensure!(complete.get(), "Could not list PulseAudio sources");
+    Ok(list.take())
 }
 
-fn sources() -> Result<Vec<Source>> {
-    // Device metadata can exceed the normal media command limit with several
-    // HDMI profiles. Do not classify a partial response.
-    let bytes = run_media(
-        Command::new("pactl").args(["--format=json", "list", "sources"]),
-        "List audio sources",
-        Duration::from_secs(2),
-        || false,
-        |stdout| read_limited(stdout, 1024 * 1024),
-    )
-    .map_err(anyhow::Error::msg)?;
-    let mut list: Vec<Source> =
-        serde_json::from_slice(&bytes).context("Read PulseAudio source roles")?;
-    // FFmpeg and PulseAudio interpret these as aliases instead of device IDs.
-    list.retain(|s| !s.name.is_empty() && s.name != "default" && !s.name.starts_with('@'));
-    Ok(list)
+fn defaults(client: &mut Client) -> Result<Defaults> {
+    let result = Rc::new(RefCell::new(None));
+    let received = result.clone();
+    let operation = client.context.introspect().get_server_info(move |info| {
+        received.replace(Some(Defaults {
+            default_sink_name: info.default_sink_name.as_deref().map(str::to_owned),
+            default_source_name: info.default_source_name.as_deref().map(str::to_owned),
+        }));
+    });
+    client.wait(operation)?;
+    result
+        .take()
+        .context("Could not read default audio devices")
 }
 
 impl Inputs {
@@ -55,18 +81,13 @@ impl Inputs {
         if output.is_empty() && mic.is_empty() {
             return Ok(Self::default());
         }
+        let mut client = Client::connect()?;
         let defaults = if output == "default" || mic == "default" {
-            let bytes = crate::media_process::invoke(
-                Command::new("pactl").args(["--format=json", "info"]),
-                "Read default audio devices",
-                Duration::from_secs(2),
-            )
-            .map_err(anyhow::Error::msg)?;
-            serde_json::from_slice(&bytes).context("Read PulseAudio defaults")?
+            defaults(&mut client)?
         } else {
             Defaults::default()
         };
-        Self::resolve(&sources()?, &defaults, output, mic)
+        Self::resolve(&sources(&mut client)?, &defaults, output, mic)
     }
 
     fn resolve(sources: &[Source], defaults: &Defaults, output: &str, mic: &str) -> Result<Self> {
@@ -74,13 +95,13 @@ impl Inputs {
         if !output.is_empty() {
             let source = sources
                 .iter()
-                .filter(|s| s.is_monitor())
+                .filter(|s| s.monitor_of.is_some())
                 .find(|s| match output {
-                    "default" => defaults.default_sink_name.as_ref() == Some(&s.monitor_source),
+                    "default" => defaults.default_sink_name == s.monitor_of,
                     id => s.name == id,
                 })
                 .context("Output monitor unavailable. Choose an output or turn off system audio")?;
-            inputs.output = Some(source.name.clone());
+            inputs.output = Some(source.clone());
         }
         if !mic.is_empty() {
             let id = match mic {
@@ -89,9 +110,9 @@ impl Inputs {
             };
             let source = sources
                 .iter()
-                .find(|s| !s.is_monitor() && Some(s.name.as_str()) == id)
+                .find(|s| s.monitor_of.is_none() && Some(s.name.as_str()) == id)
                 .context("Microphone unavailable. Choose a microphone or turn it off")?;
-            inputs.microphone = Some(source.name.clone());
+            inputs.microphone = Some(source.clone());
         }
         Ok(inputs)
     }
@@ -118,10 +139,10 @@ fn devices(output: bool) -> Vec<Choice> {
 fn choices_for(sources: Vec<Source>) -> (Vec<Choice>, Vec<Choice>) {
     let (mut output, mut mics) = (devices(true), devices(false));
     for source in sources {
-        if source.is_monitor() {
+        if let Some(label) = source.monitor_of {
             output.push(Choice {
                 id: source.name,
-                label: source.monitor_source,
+                label,
             });
         } else {
             mics.push(Choice {
@@ -134,7 +155,11 @@ fn choices_for(sources: Vec<Source>) -> (Vec<Choice>, Vec<Choice>) {
 }
 
 pub(in crate::capture::linux) fn choices() -> (Vec<Choice>, Vec<Choice>) {
-    choices_for(sources().unwrap_or_default())
+    choices_for(
+        Client::connect()
+            .and_then(|mut client| sources(&mut client))
+            .unwrap_or_default(),
+    )
 }
 
 #[cfg(test)]
@@ -142,13 +167,18 @@ mod tests {
     use super::*;
 
     fn fixture() -> Vec<Source> {
-        serde_json::from_str(
-            r#"[
-            {"name":"loopback","monitor_source":"headphones"},
-            {"name":"studio.monitor","monitor_source":""}
-        ]"#,
-        )
-        .unwrap()
+        vec![
+            Source {
+                name: "loopback".into(),
+                index: 50,
+                monitor_of: Some("headphones".into()),
+            },
+            Source {
+                name: "studio.monitor".into(),
+                index: 61,
+                monitor_of: None,
+            },
+        ]
     }
 
     #[test]
@@ -168,8 +198,8 @@ mod tests {
             default_source_name: Some("studio.monitor".into()),
         };
         let inputs = Inputs::resolve(&fixture(), &defaults, "default", "default")?;
-        assert_eq!(inputs.output.as_deref(), Some("loopback"));
-        assert_eq!(inputs.microphone.as_deref(), Some("studio.monitor"));
+        assert_eq!(inputs.output.unwrap().index, 50);
+        assert_eq!(inputs.microphone.unwrap().index, 61);
         Ok(())
     }
 
