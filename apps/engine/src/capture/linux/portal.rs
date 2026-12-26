@@ -150,6 +150,17 @@ impl Portal {
             .property("fd", remote.as_raw_fd())
             .build()
             .context("Install the GStreamer PipeWire plugin")?;
+        // A compositor may stop producing the node without closing its
+        // D-Bus session. End capture even if the last frame was stationary.
+        if source.has_property("on-disconnect") {
+            source.set_property_from_str("on-disconnect", "eos");
+        }
+        source.set_property(
+            "stream-properties",
+            gst::Structure::builder("props")
+                .field("node.dont-reconnect", true)
+                .build(),
+        );
         if let Some(serial) = stream.pipewire_serial()
             && source.has_property("target-object")
         {

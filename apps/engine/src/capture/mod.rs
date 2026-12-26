@@ -375,7 +375,7 @@ impl Capture {
         };
         let dead = run.encoder.child.try_wait()?.is_some();
         let mut why = run.encoder.input_error();
-        if dead {
+        if dead && why.is_none() {
             why = Some(format!("Capture process exited. {}", run.encoder.message()));
         }
         if let Err(stale) = run.selector.check() {
