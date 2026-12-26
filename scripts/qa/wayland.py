@@ -71,8 +71,8 @@ def video_node():
                 return obj["id"], props["object.serial"]
 
 
-def start(target="portal:window", reject=False):
-    settings = dict(target=target, width=640, height=360, fps=30, desktop_audio="",
+def start(target="portal:window", reject=False, fps=30):
+    settings = dict(target=target, width=640, height=360, fps=fps, desktop_audio="",
                     microphone="", encoder="software", replay_enabled=True)
     return command("configure", settings=settings, expect_error=reject)
 
@@ -80,6 +80,18 @@ def start(target="portal:window", reject=False):
 def stopped(portal):
     wait_for(lambda: not command("status")["capture"]["active"], "Recording survived source loss")
     wait_for(lambda: portal.session.released, "Recorder did not release its ScreenCast session")
+
+
+@contextmanager
+def recorder():
+    with process(engine, "--background") as child:
+        socket = runtime / "clipp-rs-linux-smoke/engine-v1.sock"
+        wait_for(socket.is_socket, "Engine did not start")
+        status = command("status")
+        assert status["pid"] == child.pid and Path(status["capture"]["library_folder"]) == library
+        yield status
+        command("quit")
+        assert child.wait(timeout=6) == 0
 
 
 def check_rejections(portal):
@@ -103,6 +115,36 @@ def check_rejections(portal):
     assert portal.opened == 1
     portal.serial = serial
     print("Cancelled, mismatched, unconfirmed, revoked and stale sources rejected")
+
+
+def check_cancelled_restart(portal):
+    start()
+    before = portal.requests
+    portal.cancel = True
+    error = start(fps=25, reject=True)
+    assert "cancelled" in error.lower(), error
+    stopped(portal)
+    assert portal.requests == before + 1, f"Changing FPS opened {portal.requests - before} dialogs"
+    settings = command("status")["settings"]
+    assert not settings["replay_enabled"] and settings["fps"] == 30
+    assert not json.loads((library / "settings.json").read_text())["replay_enabled"]
+    portal.cancel = False
+    start()
+    print("Cancelling a video change stops replay after one dialog")
+
+
+def check_cancelled_startup(portal):
+    before = portal.requests
+    portal.cancel = True
+    with recorder() as status:
+        assert "cancelled" in status["last_event"].lower(), status["last_event"]
+        stopped(portal)
+        assert not status["settings"]["replay_enabled"]
+    portal.cancel = False
+    with recorder() as status:
+        assert not status["settings"]["replay_enabled"] and not status["capture"]["active"]
+        assert portal.requests == before + 1
+    print("Normal quit preserves replay, cancelling at startup keeps it off on the next launch")
 
 
 def check_selection(portal, video):
@@ -147,10 +189,9 @@ with ExitStack() as stack:
     ))
     portal = ScreenCast(runtime, *wait_for(video_node, "Missing synthetic PipeWire video source"))
     assert policy.poll() is None, "WirePlumber needs the policy profile"
-    recorder = stack.enter_context(process(engine, "--background"))
-    wait_for(lambda: (runtime / "clipp-rs-linux-smoke/engine-v1.sock").is_socket(), "Engine did not start")
-    assert Path(command("status")["capture"]["library_folder"]) == library
-    check_rejections(portal)
-    check_selection(portal, video)
-    command("quit")
-    assert recorder.wait(timeout=6) == 0
+    with recorder():
+        check_rejections(portal)
+        check_cancelled_restart(portal)
+    check_cancelled_startup(portal)
+    with recorder():
+        check_selection(portal, video)

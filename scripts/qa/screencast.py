@@ -47,6 +47,7 @@ class ScreenCast(dbus.service.Object):
         self.remote = runtime / "pipewire-0"
         self.node = node
         self.serial = serial
+        self.requests = 0
         self.opened = 0
         self.kind = WINDOW
         self.cancel = False
@@ -70,6 +71,7 @@ class ScreenCast(dbus.service.Object):
 
     @dbus.service.method(SCREENCAST, in_signature="a{sv}", out_signature="o", sender_keyword="sender")
     def CreateSession(self, options, sender):
+        self.requests += 1
         self.path = object_path("session", sender, options["session_handle_token"])
         self.session = Session(self.bus, self.path)
         return self.reply(sender, options, {"session_handle": self.path})
