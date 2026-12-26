@@ -293,9 +293,6 @@ impl Player {
     pub(super) fn has_audio(&self) -> bool {
         self.pipeline.property::<i32>("n-audio") > 0
     }
-    pub(super) fn muted(&self) -> bool {
-        self.pipeline.property("mute")
-    }
 
     pub fn set_muted(&self, muted: bool) -> Result<()> {
         self.pipeline
@@ -325,5 +322,67 @@ impl Player {
 impl Drop for Player {
     fn drop(&mut self) {
         let _ = self.pipeline.set_state(State::Null);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        process::Command,
+        time::{Duration, Instant},
+    };
+
+    fn next_image(player: &mut Player) -> Result<Image> {
+        let start = Instant::now();
+        loop {
+            if let Some(frame) = player.frame()? {
+                return Ok(frame);
+            }
+            ensure!(
+                start.elapsed() < Duration::from_secs(8),
+                "Timed out waiting for video"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    fn decodes_seeks_and_resumes_a_synthetic_clip() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let path = tmp.path().join("test video #1.mp4");
+        let status = Command::new("ffmpeg")
+            .args([
+                "-nostdin",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=320x180:rate=25",
+                "-t",
+                "4",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "ultrafast",
+            ])
+            .arg(&path)
+            .status()?;
+        ensure!(status.success(), "Generate a synthetic test clip");
+        let mut player = Player::load(None, &path, &mut None, true, 50)?;
+        let image = next_image(&mut player)?;
+        assert_eq!((image.width(), image.height()), (320, 180));
+        assert!(!player.has_audio());
+        player.pause()?;
+        player.seek(0.5)?;
+        next_image(&mut player)?;
+        assert!((player.position() - 2.).abs() < 0.1);
+        assert!(!player.playing());
+        player.play_from(1.)?;
+        next_image(&mut player)?;
+        assert!(player.playing());
+        assert_eq!(player.cycle_speed()?, 0.75);
+        Ok(())
     }
 }

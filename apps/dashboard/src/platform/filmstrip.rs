@@ -18,6 +18,7 @@ const SCALE: &str = "scale=160:90:force_original_aspect_ratio=increase,crop=160:
 pub struct Info {
     pub frame_us: f64,
     pub audio: Vec<(u32, String)>,
+    #[cfg(windows)]
     pub streams: u32,
 }
 
@@ -255,6 +256,7 @@ fn inspect(media: &Path, path: &Path, stopped: impl Fn() -> bool) -> Result<Info
     Ok(Info {
         frame_us,
         audio,
+        #[cfg(windows)]
         streams: streams.len() as u32,
     })
 }

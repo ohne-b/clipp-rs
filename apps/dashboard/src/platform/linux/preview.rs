@@ -14,10 +14,6 @@ impl Preview {
         self.0.set_muted(muted)
     }
 
-    pub fn muted(&self) -> bool {
-        self.0.muted()
-    }
-
     pub fn frame(&mut self) -> Result<Option<(Image, f32, bool)>> {
         let Some(image) = self.0.frame()? else {
             if !self.0.playing() {
