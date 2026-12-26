@@ -26,9 +26,13 @@ impl Reader {
         if source.has_property("on-disconnect") {
             source.set_property_from_str("on-disconnect", "eos");
         }
+        // A grant can go stale between the dialog and stream creation.
+        // Never let session policy link another video source in its place.
         source.set_property(
             "stream-properties",
             gst::Structure::builder("props")
+                .field("node.dont-fallback", true)
+                .field("node.dont-move", true)
                 .field("node.dont-reconnect", true)
                 .build(),
         );
@@ -62,7 +66,10 @@ impl Reader {
             sink,
             share,
         };
-        result.pipeline.set_state(gst::State::Playing)?;
+        result
+            .pipeline
+            .set_state(gst::State::Playing)
+            .context("Start the selected PipeWire video source")?;
         Ok(result)
     }
 
