@@ -203,7 +203,10 @@ def exercise():
                 xid = sp.check_output(["xdotool", "search", "--name", "^Fixture$"], text=True).strip()
                 sp.run(["xdotool", "windowsize", xid, "560", "360"], check=True)
                 wait_for(lambda: not command("status")["capture"]["active"], "Stale window recording")
-                assert "Window size changed" in command("status")["last_event"]
+                after_loss = command("status")
+                assert "Window size changed" in after_loss["last_event"]
+                assert not after_loss["settings"]["replay_enabled"]
+                assert not json.loads((library / "settings.json").read_text())["replay_enabled"]
             finally:
                 window.terminate()
         assert all(t["id"] != settings["target"] for t in command("sources")["targets"])

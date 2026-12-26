@@ -143,6 +143,10 @@ impl Engine {
         self.last = text;
     }
     fn collect(&mut self) -> bool {
+        // Explicit stops (including a normal quit) finish before poll.
+        // Only a live run ending inside poll represents an interruption.
+        #[cfg(target_os = "linux")]
+        let was_active = self.capture.active();
         let mut saved = true;
         for event in self.capture.poll() {
             match event {
@@ -160,6 +164,18 @@ impl Engine {
                     self.note(format!("Capture error: {s}"));
                 }
             }
+        }
+        #[cfg(target_os = "linux")]
+        if was_active
+            && !self.capture.active()
+            && let Err(error) =
+                crate::linux::replay::pause_after_interruption(&self.root, &mut self.settings)
+        {
+            self.note(format!(
+                "{}. Replay stopped, but could not save the change: {error:#}",
+                self.last
+            ));
+            saved = false;
         }
         saved
     }

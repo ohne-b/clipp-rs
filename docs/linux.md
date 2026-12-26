@@ -74,6 +74,9 @@ records SDR. Application-only audio, push to talk and HDR are unavailable.
 
 ## Desktop controls
 
+- If the desktop ends sharing or a selected source disappears, Replay turns
+  off. Check the source and turn Replay on again to resume. Quitting normally
+  keeps your Replay preference. Automatic game capture stays armed between games.
 - **Settings → General → Start recorder at sign-in** starts only the recorder.
   This is off by default. If you move an AppImage, turn this setting off and on
   again from its new location.
