@@ -367,3 +367,11 @@ fn function_key_maps_to_win32_registration() {
         (MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 119)
     )
 }
+
+pub(crate) fn recording_sound() {
+    unsafe {
+        windows_sys::Win32::System::Diagnostics::Debug::MessageBeep(
+            windows_sys::Win32::UI::WindowsAndMessaging::MB_ICONASTERISK,
+        );
+    }
+}

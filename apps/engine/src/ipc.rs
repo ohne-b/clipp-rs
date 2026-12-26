@@ -72,7 +72,7 @@ pub(crate) fn serve(
             if let Ok(path) = data_root() {
                 let _ = fs::write(
                     path.join("startup-error.txt"),
-                    format!("Named pipe failed: {e:#}"),
+                    format!("Recorder connection failed: {e:#}"),
                 );
             }
             let _ = events.send(Event::Quit);

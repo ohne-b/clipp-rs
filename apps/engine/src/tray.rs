@@ -1,3 +1,9 @@
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+pub(crate) use linux::{Tray, recording_sound, spawn};
+#[cfg(windows)]
+pub(crate) use windows::recording_sound;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]

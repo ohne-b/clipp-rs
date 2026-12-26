@@ -107,11 +107,7 @@ impl Engine {
             .unwrap_or_default()
             .recording_sounds
         {
-            unsafe {
-                windows_sys::Win32::System::Diagnostics::Debug::MessageBeep(
-                    windows_sys::Win32::UI::WindowsAndMessaging::MB_ICONASTERISK,
-                );
-            }
+            tray::recording_sound();
         }
     }
     fn commit_update(&mut self, handoff: updates::Prepared) -> Result<()> {
@@ -327,6 +323,11 @@ pub(crate) fn run() -> Result<()> {
             Event::Notice(s) => engine.note(s),
             Event::Request(cmd, reply) => {
                 if !reply.is_closed() {
+                    #[cfg(target_os = "linux")]
+                    if matches!(*cmd, Command::Quit) {
+                        let _ = reply.send(Ok(serde_json::json!({"accepted":true})));
+                        break;
+                    }
                     let result = engine.command(*cmd).map_err(|e| format!("{e:#}"));
                     if let Err(e) = &result {
                         engine.note(e.clone())

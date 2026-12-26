@@ -290,6 +290,8 @@ impl Engine {
 
     pub(super) fn command(&mut self, cmd: Command) -> Result<Value> {
         match cmd {
+            #[cfg(target_os = "linux")]
+            Command::Quit => unreachable!("Quit is handled by the engine loop"),
             Command::Status => return Ok(serde_json::to_value(self.status())?),
             Command::CheckForUpdates => self.updates.check()?,
             Command::SetUpdateChannel { allow_prereleases } => {
