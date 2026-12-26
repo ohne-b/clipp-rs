@@ -4,6 +4,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import shutil
 import socket
 import subprocess as sp
 import sys
@@ -126,6 +127,46 @@ def check_source_switches(settings):
     print("Failed source switches leave replay off until explicitly resumed")
 
 
+def check_game_presets():
+    # Give two synthetic windows distinct executables, as a window manager
+    # would report them to the recorder. Both stay open during preset changes.
+    games = []
+    try:
+        for name in ("First", "Second"):
+            exe = shutil.copy(shutil.which("xmessage"), Path.home() / name)
+            window = sp.Popen([exe, "-title", name, "-geometry", "320x240", "Game"])
+            games.append(window)
+            wait_for(lambda: offered_window(name), f"Missing {name} window")
+            xid = sp.check_output(["xdotool", "search", "--name", f"^{name}$"], text=True).strip()
+            sp.run(["xprop", "-id", xid, "-f", "_NET_WM_PID", "32c", "-set",
+                    "_NET_WM_PID", str(window.pid)], check=True)
+            command("register_game", path=str(exe), name=name)
+
+        def preset(name, mode):
+            command("save_game_preset", preset=dict(executable=str(Path.home() / name),
+                                                     name=name, mode=mode))
+
+        def recording(name):
+            capture = command("status")["capture"]
+            return capture["active"] and capture.get("game") == name
+
+        preset("First", "off")
+        settings = dict(target="game:auto", replay_enabled=True, width=640, height=360,
+                        encoder="software", fps=24, desktop_audio="", microphone="")
+        command("configure", settings=settings)
+        wait_for(lambda: recording("Second"), "Disabled game blocked automatic capture")
+        preset("First", "clips")
+        wait_for(lambda: recording("Second"), "An unrelated preset displaced the active game")
+        preset("Second", "off")
+        wait_for(lambda: recording("First"), "Disabling the active game blocked the next one")
+        command("configure", settings={**settings, "replay_enabled": False})
+    finally:
+        for window in games:
+            window.terminate()
+            window.wait(timeout=5)
+    print("Automatic capture skips disabled games and follows preset changes")
+
+
 def exercise():
     app = sp.Popen([engine, "--background"] if engine_only else [dashboard, "--software-rendering"])
     try:
@@ -213,6 +254,7 @@ def exercise():
                 window.terminate()
         assert all(t["id"] != settings["target"] for t in command("sources")["targets"])
         print("Replay, session, bookmark, audio tracks and XComposite passed")
+        check_game_presets()
     finally:
         endpoint = runtime / "engine-v1.sock"
         if endpoint.is_socket():
