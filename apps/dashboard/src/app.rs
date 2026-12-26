@@ -67,7 +67,7 @@ struct App {
     preview_leave: Timer,
     search_timer: Timer,
     mic_timer: Timer,
-    meter: Option<crate::features::microphone::Meter>,
+    meter: Option<crate::platform::microphone::Meter>,
 }
 
 pub(crate) fn run() -> Result<()> {

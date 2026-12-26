@@ -5,11 +5,11 @@ pub(crate) mod filmstrip;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
-pub(crate) use linux::{dialogs, frame, player, preview};
+pub(crate) use linux::{dialogs, frame, microphone, player, preview};
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub(crate) use windows::{ComApartment, dialogs, frame, player, preview};
+pub(crate) use windows::{ComApartment, dialogs, frame, microphone, player, preview};
 
 #[derive(Clone, Copy)]
 pub(crate) struct PreviewPosition {

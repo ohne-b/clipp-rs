@@ -134,7 +134,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         let Some(device) = app.sources.microphones.get(index as usize) else {
             return;
         };
-        let meter = match crate::features::microphone::Meter::open(&device.id) {
+        let meter = match crate::platform::microphone::Meter::open(&device.id) {
             Ok(m) => m,
             Err(e) => {
                 message(&ui, format!("Microphone test: {e}"));

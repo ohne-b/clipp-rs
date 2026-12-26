@@ -1,6 +1,7 @@
 mod backdrop;
 pub(crate) mod dialogs;
 pub(crate) mod frame;
+pub(crate) mod microphone;
 pub(crate) mod player;
 pub(crate) mod preview;
 mod shortcuts;
