@@ -1,3 +1,7 @@
+#[cfg(windows)]
+const FEED: &str = "latest.json";
+#[cfg(target_os = "linux")]
+const FEED: &str = "latest-v2.json";
 use super::manifest::{self, MANIFEST_LIMIT, RELEASES, asset, version};
 use anyhow::{Context, Result, ensure};
 use reqwest::{Client, StatusCode, header::LOCATION};
@@ -147,7 +151,7 @@ impl Entry {
         let v = version(self.tag_name.strip_prefix('v')?).ok()?;
         (!self.draft
             && (prereleases || (!self.prerelease && v.pre.is_empty()))
-            && self.assets.iter().any(|a| a.name == "latest.json"))
+            && self.assets.iter().any(|a| a.name == FEED))
         .then_some(v)
     }
 }
@@ -202,7 +206,7 @@ pub async fn discover(prereleases: bool) -> Result<Option<(Version, Vec<u8>)>> {
         return Ok(None);
     };
     let json = bytes(
-        get(&client, &asset(&tag, "latest.json")).await?,
+        get(&client, &asset(&tag, FEED)).await?,
         MANIFEST_LIMIT as u64,
     )
     .await?;
@@ -251,7 +255,7 @@ mod tests {
     fn prerelease_search_scans_beyond_ten_pages_within_the_download_budget() -> Result<()> {
         let entry = serde_json::json!({
             "tag_name": "v1.0.0", "draft": false, "prerelease": false,
-            "assets": [{"name": "latest.json"}]
+            "assets": [{"name": FEED}]
         });
         let full = serde_json::to_string(&vec![entry.clone(); 100])?;
         let mut beta = entry.clone();

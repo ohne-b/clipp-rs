@@ -130,7 +130,10 @@ async fn stage(
         .prefix("job-")
         .rand_bytes(6)
         .tempdir_in(cache)?;
+    #[cfg(windows)]
     let path = dir.path().join("setup.exe");
+    #[cfg(target_os = "linux")]
+    let path = dir.path().join("package");
     let mut file = File::create_new(&path)?;
     network::write_setup(
         response,
