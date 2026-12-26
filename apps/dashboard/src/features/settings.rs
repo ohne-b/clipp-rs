@@ -1,3 +1,4 @@
+use crate::platform::{ENCODERS, FORMATS};
 use crate::{Dashboard, Shortcuts, Store};
 use clipp_protocol::{
     AUTO_GAME, AudioBitrate, Choice, DEFAULT_SCREENSHOT_HOTKEY, Settings, Sources, VideoFormat,
@@ -15,16 +16,6 @@ pub(crate) const SIZES: [(u32, u32); 6] = [
 pub(crate) const FPS: [u32; 4] = [24, 30, 60, 120];
 pub(crate) const BUFFER: [u32; 6] = [15, 30, 60, 120, 180, 300];
 pub(crate) const BITRATE: [u32; 8] = [3000, 6000, 12000, 20000, 35000, 50000, 70000, 100000];
-#[cfg(target_os = "linux")]
-const FORMATS: [VideoFormat; 3] = [VideoFormat::H264, VideoFormat::Hevc, VideoFormat::Av1];
-#[cfg(windows)]
-const FORMATS: [VideoFormat; 5] = [
-    VideoFormat::H264,
-    VideoFormat::Hevc,
-    VideoFormat::Av1,
-    VideoFormat::HevcHdr,
-    VideoFormat::Av1Hdr,
-];
 const AUDIO_RATES: [AudioBitrate; 3] = [
     AudioBitrate::Kbps160,
     AudioBitrate::Kbps256,
@@ -33,10 +24,18 @@ const AUDIO_RATES: [AudioBitrate; 3] = [
 const RETENTION: [u32; 4] = [0, 7, 14, 30];
 const BUDGET: [u32; 8] = [0, 5, 10, 25, 50, 100, 250, 500];
 const TALK: [u16; 4] = [0, 0xA3, 0xA5, 4];
-#[cfg(target_os = "linux")]
-pub(crate) const ENCODERS: [&str; 4] = ["auto", "software", "nvenc", "vaapi"];
-#[cfg(windows)]
-pub(crate) const ENCODERS: [&str; 5] = ["auto", "software", "nvenc", "qsv", "amf"];
+pub(crate) fn encoder_label(value: &str) -> String {
+    match value {
+        "auto" => "Automatic",
+        "software" => "Software",
+        "nvenc" => "NVIDIA NVENC",
+        "qsv" => "Intel Quick Sync",
+        "amf" => "AMD AMF",
+        "vaapi" => "VA-API",
+        other => other,
+    }
+    .into()
+}
 
 impl From<&Settings> for Shortcuts {
     fn from(settings: &Settings) -> Self {
@@ -215,12 +214,9 @@ pub(crate) fn populate(ui: &Dashboard, settings: &Settings, sources: &mut Source
     });
     ui.set_quality_options(labels);
     ui.set_quality_index(index);
-    ui.set_encoder_index(
-        ENCODERS
-            .iter()
-            .position(|encoder| *encoder == settings.encoder)
-            .unwrap_or_default() as i32,
-    );
+    let (index, labels) = options(&ENCODERS, settings.encoder.as_str(), encoder_label);
+    store.set_encoder_options(labels);
+    ui.set_encoder_index(index);
     SavedChoices {
         size: (settings.width, settings.height),
         fps: settings.fps,

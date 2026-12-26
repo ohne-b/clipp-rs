@@ -42,7 +42,11 @@ export struct UpdateView {
 
 // View state persists when navigation recreates a feature component.
 export global Store {
-    in property <bool> linux;
+    in property <bool> has-quit-action;
+    in property <bool> has-uninstaller;
+    in property <bool> has-push-to-talk;
+    in property <string> decoder-name;
+    in property <string> manual-update-help;
     in property <bool> portal-capture;
     in property <bool> has-autostart;
     in property <bool> start-at-login;
@@ -240,6 +244,7 @@ export global Store {
     in property <[string]> size-options: ["360p", "480p", "720p", "1080p", "1440p", "2160p"];
     in-out property <int> buffer-index: 1;
     in property <[string]> buffer-options: ["15 seconds", "30 seconds", "60 seconds", "120 seconds", "180 seconds", "300 seconds"];
+    in property <[string]> encoder-options;
     in-out property <int> encoder-index: 0;
     in-out property <int> quality-index: 3;
     in property <[string]> quality-options;

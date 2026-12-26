@@ -150,12 +150,7 @@ fn run_window(
         .renderer_name(if accelerated { "femtovg" } else { "software" }.into())
         .select()?;
     let ui = Dashboard::new()?;
-    #[cfg(target_os = "linux")]
-    {
-        let system = std::env::var_os("CLIPP_SYSTEM_TITLEBAR").is_some_and(|v| v == "1");
-        ui.set_integrated_frame(!system);
-        ui.global::<crate::Store>().set_system_titlebar(system);
-    }
+    crate::platform::configure(&ui);
     ui.global::<crate::Store>()
         .set_software_fallback(!accelerated && client.acceleration != Some(false));
     crate::diagnostics::attach(&ui);
@@ -234,8 +229,6 @@ fn bind_dashboard(
     jobs: SyncSender<Job>,
     updates: Receiver<Update>,
 ) -> Rc<RefCell<App>> {
-    ui.global::<crate::Store>()
-        .set_linux(cfg!(target_os = "linux"));
     let executable = std::env::current_exe()
         .and_then(|path| path.canonicalize())
         .ok();

@@ -8,6 +8,7 @@ mod shortcuts;
 
 use crate::Dashboard;
 use anyhow::{Result, bail};
+use clipp_protocol::VideoFormat;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::ComponentHandle;
 use std::{ffi::OsStr, os::windows::ffi::OsStrExt};
@@ -15,6 +16,26 @@ use windows::Win32::{
     Foundation::HWND,
     System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize},
 };
+
+pub(crate) const ENCODERS: [&str; 5] = ["auto", "software", "nvenc", "qsv", "amf"];
+pub(crate) const FORMATS: [VideoFormat; 5] = [
+    VideoFormat::H264,
+    VideoFormat::Hevc,
+    VideoFormat::Av1,
+    VideoFormat::HevcHdr,
+    VideoFormat::Av1Hdr,
+];
+
+pub(crate) fn configure(ui: &Dashboard) {
+    let store = ui.global::<crate::Store>();
+    store.set_has_push_to_talk(true);
+    store.set_has_uninstaller(true);
+    store.set_decoder_name("Windows".into());
+    store.set_manual_update_help(
+        "This portable copy updates manually. Download the next portable ZIP from Release notes."
+            .into(),
+    );
+}
 
 fn wide(text: &OsStr) -> Vec<u16> {
     text.encode_wide().chain([0]).collect()

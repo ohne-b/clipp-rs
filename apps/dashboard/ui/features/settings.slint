@@ -185,7 +185,7 @@ export component Settings inherits Rectangle {
             if root.quality: SettingsGroup {
                 SettingRow { label: "Resolution"; SettingChoice { model: Store.size-options; current-index <=> Store.size-index; accessible-label: "Resolution"; } }
                 SettingRow { label: "Frame rate"; SettingChoice { model: Store.fps-options; current-index <=> Store.fps-index; accessible-label: "Frame rate"; } }
-                SettingRow { label: "Encoder"; SettingChoice { model: Store.linux ? ["Automatic", "Software", "NVIDIA NVENC", "VA-API"] : ["Automatic", "Software", "NVIDIA NVENC", "Intel Quick Sync", "AMD AMF"]; current-index <=> Store.encoder-index; accessible-label: "Encoder"; } }
+                SettingRow { label: "Encoder"; SettingChoice { model: Store.encoder-options; current-index <=> Store.encoder-index; accessible-label: "Encoder"; } }
                 if Store.has-encoding: SettingRow {
                     label: "Video format";
                     SettingChoice { model: Store.format-options; current-index <=> Store.format-index; accessible-label: "Video format"; }
@@ -202,9 +202,9 @@ export component Settings inherits Rectangle {
                 }
             }
             if root.quality && Store.has-encoding && Store.format-index > 0: Text {
-                text: Store.linux ? "Playback requires a compatible GStreamer decoder. Choose H.264 for wider compatibility." : Store.format-index >= 3
+                text: Store.format-index >= 3
                     ? "Use HDR with an HDR source and Windows HDR enabled. Playback requires a compatible decoder and display."
-                    : "Playback requires a compatible Windows decoder. Choose H.264 for wider compatibility.";
+                    : "Playback requires a compatible " + Store.decoder-name + " decoder. Choose H.264 for wider compatibility.";
                 color: Theme.muted; font-size: 12px; wrap: word-wrap;
             }
 
@@ -233,8 +233,8 @@ export component Settings inherits Rectangle {
                     : "Use the GPU to draw the dashboard. Close and reopen the dashboard to apply changes.";
                 color: Theme.muted; font-size: 12px; wrap: word-wrap;
             }
-            if root.alerts && Store.linux: GroupLabel { text: "RECORDER"; }
-            if root.alerts && Store.linux: SettingsGroup {
+            if root.alerts && Store.has-quit-action: GroupLabel { text: "RECORDER"; }
+            if root.alerts && Store.has-quit-action: SettingsGroup {
                 if Store.has-autostart: SettingRow {
                     label: "Start recorder at sign-in"; control-width: 40px;
                     SettingSwitch {
@@ -391,7 +391,7 @@ export component Settings inherits Rectangle {
                                 Rectangle {
                                     background: Theme.raised; border-radius: Theme.group-radius; border-width: 1px; border-color: Theme.border;
                                     text := Text { x: 14px; y: 14px; width: parent.width - 28px; color: Theme.text; font-size: 12px; wrap: word-wrap;
-                                        text: Store.update.installed ? "Check for a new release, then choose when to download and install it. Installing finishes any active recording." : Store.linux ? "For source builds, update from the repository. Packaged releases are available in Release notes." : "This portable copy updates manually. Download the next portable ZIP from Release notes.";
+                                        text: Store.update.installed ? "Check for a new release, then choose when to download and install it. Installing finishes any active recording." : Store.manual-update-help;
                                     }
                                 }
                             }
@@ -447,8 +447,8 @@ export component Settings inherits Rectangle {
                 }
             }
             if root.updates: Rectangle { height: 6px; }
-            if root.updates && Store.update.installed && !Store.linux: GroupLabel { text: "Installation"; }
-            if root.updates && Store.update.installed && !Store.linux: SettingsGroup {
+            if root.updates && Store.update.installed && Store.has-uninstaller: GroupLabel { text: "Installation"; }
+            if root.updates && Store.update.installed && Store.has-uninstaller: SettingsGroup {
                 HorizontalLayout {
                     padding-top: 9px; padding-bottom: 9px; spacing: 12px;
                     Text {

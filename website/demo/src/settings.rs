@@ -55,6 +55,16 @@ pub fn connect(ui: &Dashboard) {
     store.set_has_recording_options(true);
     store.set_has_preferences(true);
     store.set_has_encoding(true);
+    store.set_encoder_options(strings(&[
+        "Automatic",
+        "Software",
+        "NVIDIA NVENC",
+        "Intel Quick Sync",
+        "AMD AMF",
+    ]));
+    store.set_decoder_name("Windows".into());
+    store.set_has_push_to_talk(true);
+    store.set_manual_update_help("Updates are available in the desktop app.".into());
     store.set_active_system_audio("Default output".into());
     store.set_recording_quality("1080p · 60 FPS".into());
     store.set_format_options(strings(&["H.264", "HEVC", "AV1"]));
