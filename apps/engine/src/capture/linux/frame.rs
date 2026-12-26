@@ -16,7 +16,7 @@ enum Pixels {
 impl Frame {
     pub fn x11(width: u16, height: u16, bytes: Vec<u8>) -> Result<Self> {
         ensure!(
-            bytes.len() == width as usize * height as usize * 4,
+            width != 0 && height != 0 && bytes.len() == width as usize * height as usize * 4,
             "Unsupported X11 pixel layout"
         );
         Ok(Self {
@@ -39,28 +39,39 @@ impl Frame {
         })
     }
 
-    pub fn write(&self, mut dest: impl Write) -> Result<()> {
+    // Keep the mapping alive only while the caller reads the BGRx plane.
+    pub fn with_pixels(&self, read: impl FnOnce(&[u8], usize) -> Result<()>) -> Result<()> {
+        let width = self.width as usize * 4;
         match &self.pixels {
-            Pixels::X11(data) => dest.write_all(data)?,
+            Pixels::X11(data) => read(data, width),
             Pixels::PipeWire(sample, info) => {
                 let buffer = sample.buffer().context("Missing PipeWire frame")?;
                 let frame = VideoFrameRef::from_buffer_ref_readable(buffer, info)?;
                 let plane = frame.plane_data(0)?;
                 let stride = usize::try_from(frame.plane_stride()[0])?;
-                let width = self.width as usize * 4;
+                let len = stride
+                    .checked_mul(self.height as usize)
+                    .context("Invalid PipeWire frame size")?;
                 ensure!(
-                    stride >= width && plane.len() >= stride * self.height as usize,
+                    stride >= width && width > 0 && plane.len() >= len,
                     "Truncated PipeWire frame"
                 );
-                if stride == width {
-                    dest.write_all(&plane[..stride * self.height as usize])?;
-                } else {
-                    for row in plane.chunks_exact(stride).take(self.height as usize) {
-                        dest.write_all(&row[..width])?;
-                    }
-                }
+                read(&plane[..len], stride)
             }
         }
-        Ok(())
+    }
+
+    pub fn write(&self, mut dest: impl Write) -> Result<()> {
+        let width = self.width as usize * 4;
+        self.with_pixels(|plane, stride| {
+            if stride == width {
+                dest.write_all(plane)?;
+            } else {
+                for row in plane.chunks_exact(stride) {
+                    dest.write_all(&row[..width])?;
+                }
+            }
+            Ok(())
+        })
     }
 }
