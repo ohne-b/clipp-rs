@@ -1,52 +1,16 @@
-//! PipeWire's PulseAudio compatibility service exposes both recording
-//! devices and output monitors to FFmpeg without changing desktop routing.
+//! Pin recording devices and output monitors through libpulse, then mix
+//! their PCM streams in FFmpeg without changing desktop routing.
 use anyhow::{Result, ensure};
-use clipp_protocol::{Choice, Settings};
+use clipp_protocol::Settings;
 use std::process::Command;
 
-fn devices(output: bool) -> Vec<Choice> {
-    vec![
-        Choice {
-            id: String::new(),
-            label: "Off".into(),
-        },
-        Choice {
-            id: "default".into(),
-            label: if output {
-                "Default output"
-            } else {
-                "Default microphone"
-            }
-            .into(),
-        },
-    ]
-}
+mod client;
+mod devices;
+mod stream;
+pub(super) use devices::{Inputs, choices};
+pub(super) use stream::Track;
 
-pub(super) fn choices() -> (Vec<Choice>, Vec<Choice>) {
-    let (mut output, mut mics) = (devices(true), devices(false));
-    let bytes = crate::media_process::invoke(
-        Command::new("pactl").args(["list", "short", "sources"]),
-        "List audio sources",
-        std::time::Duration::from_secs(2),
-    );
-    if let Ok(bytes) = bytes {
-        for line in String::from_utf8_lossy(&bytes).lines() {
-            if let Some(name) = line.split_whitespace().nth(1) {
-                let (list, label) = match name.strip_suffix(".monitor") {
-                    Some(sink) => (&mut output, sink),
-                    None => (&mut mics, name),
-                };
-                list.push(Choice {
-                    id: name.into(),
-                    label: label.into(),
-                });
-            }
-        }
-    }
-    (output, mics)
-}
-
-pub(super) fn validate(settings: &Settings) -> Result<()> {
+pub(super) fn prepare(settings: &Settings) -> Result<Inputs> {
     ensure!(
         settings.desktop_audio != clipp_protocol::APPLICATION_AUDIO,
         "Application-only audio is unavailable. Select an output or turn off system audio"
@@ -58,15 +22,20 @@ pub(super) fn validate(settings: &Settings) -> Result<()> {
             .is_none_or(|p| p.talk_key == 0),
         "Push to talk requires a supported input binding"
     );
-    Ok(())
+    Inputs::open(&settings.desktop_audio, &settings.microphone)
 }
 
-pub(super) fn configure(cmd: &mut Command, settings: &Settings) {
-    let output = &settings.desktop_audio;
-    let mic = &settings.microphone;
-    if output.is_empty() && mic.is_empty() {
+pub(super) fn configure(
+    cmd: &mut Command,
+    settings: &Settings,
+    devices: &Inputs,
+) -> Result<Vec<Track>> {
+    let mut tracks = Vec::new();
+    let output = devices.output.as_ref();
+    let mic = devices.microphone.as_ref();
+    if output.is_none() && mic.is_none() {
         cmd.args(["-map", "0:v:0", "-an"]);
-        return;
+        return Ok(tracks);
     }
     let encoding = settings.encoding.unwrap_or_default();
     let options = settings.recording_options.unwrap_or_default();
@@ -76,35 +45,13 @@ pub(super) fn configure(cmd: &mut Command, settings: &Settings) {
         .is_some_and(|p| p.separate_tracks);
     let mut chains = Vec::new();
     let mut mix = String::new();
-    let mut inputs = 0;
     for (name, device, gain) in [
         ("system", output, options.system_volume),
         ("mic", mic, options.mic_volume),
     ] {
-        if device.is_empty() {
-            if separate {
-                chains.push(format!("anullsrc=r=48000:cl=stereo[{name}]"))
-            }
-            continue;
-        }
-        let source = match (name, device.as_str()) {
-            ("system", "default") => "@DEFAULT_MONITOR@",
-            ("mic", "default") => "@DEFAULT_SOURCE@",
-            (_, id) => id,
-        };
-        cmd.args([
-            "-thread_queue_size",
-            "64",
-            "-probesize",
-            "32",
-            "-f",
-            "pulse",
-            "-sample_rate",
-            "48000",
-            "-i",
-            source,
-        ]);
-        inputs += 1;
+        let Some(source) = device else { continue };
+        tracks.push(Track::attach(cmd, name, source)?);
+        let inputs = tracks.len();
         let mut chain = format!("[{inputs}:a]aresample=48000:async=1000:first_pts=0");
         if name == "mic" {
             if options.mono_mic {
@@ -124,7 +71,18 @@ pub(super) fn configure(cmd: &mut Command, settings: &Settings) {
         chains.push(chain);
         mix.push_str(&format!("[{name}mix]"));
     }
-    chains.push(format!("{mix}amix=inputs={inputs}:normalize=0[mix]"));
+    if separate && tracks.len() == 1 {
+        // Keep the disabled track silent and exactly as long as the input.
+        // All pipes now end on stop, so FFmpeg can drain without -shortest
+        // buffering live audio while it waits for the next video frame.
+        let off = if output.is_some() { "mic" } else { "system" };
+        chains.push(format!("{mix}asplit=2[mix][mute];[mute]volume=0[{off}]"));
+    } else {
+        chains.push(format!(
+            "{mix}amix=inputs={}:normalize=0[mix]",
+            tracks.len()
+        ));
+    }
     cmd.args([
         "-filter_complex",
         &chains.join(";"),
@@ -145,8 +103,8 @@ pub(super) fn configure(cmd: &mut Command, settings: &Settings) {
         "48000",
         "-ac",
         "2",
-        "-shortest",
     ]);
+    Ok(tracks)
 }
 
 #[cfg(test)]
@@ -158,6 +116,6 @@ mod tests {
             desktop_audio: clipp_protocol::APPLICATION_AUDIO.into(),
             ..Default::default()
         };
-        assert!(validate(&settings).is_err());
+        assert!(prepare(&settings).is_err());
     }
 }

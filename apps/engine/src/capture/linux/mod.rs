@@ -33,23 +33,24 @@ pub(super) fn sources(
     })
 }
 
-pub(super) fn prepare(
-    _tools: &Path,
-    selector: Selector,
-    settings: &Settings,
-) -> Result<Arc<input::Input>> {
-    audio::validate(settings)?;
+// Keep source selection fixed across hardware and software encoder attempts.
+pub(super) struct Prepared {
+    video: Arc<input::Input>,
+    audio: audio::Inputs,
+}
+
+pub(super) fn prepare(_tools: &Path, selector: Selector, settings: &Settings) -> Result<Prepared> {
     ensure!(
         !settings.encoding.unwrap_or_default().format.hdr(),
         "Choose an SDR format for Linux capture"
     );
-    Ok(Arc::new(input::Input::open(
-        selector,
-        settings
-            .recording_options
-            .unwrap_or_default()
-            .capture_cursor,
-    )?))
+    let audio = audio::prepare(settings)?;
+    let cursor = settings
+        .recording_options
+        .unwrap_or_default()
+        .capture_cursor;
+    let video = Arc::new(input::Input::open(selector, cursor)?);
+    Ok(Prepared { video, audio })
 }
 
 pub(super) fn backend(selector: Selector) -> &'static str {
@@ -61,9 +62,7 @@ pub(super) fn backend(selector: Selector) -> &'static str {
 }
 
 pub(super) fn source_failure(message: &str) -> bool {
-    message.contains("PulseAudio")
-        || message.contains("Error opening input")
-        || message.starts_with("Capture input:") && !message.contains("Broken pipe")
+    message.starts_with("Capture input:") || message.contains("Error opening input")
 }
 
 pub(crate) fn available_space(dir: &Path) -> Result<u64> {

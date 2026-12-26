@@ -24,7 +24,13 @@ fn render_node() -> Option<String> {
         .find(|node| Path::new(node).exists())
 }
 
-pub(super) fn command(ffmpeg: &Path, frame: &Frame, s: &Settings, name: &str) -> Result<Command> {
+pub(super) fn command(
+    ffmpeg: &Path,
+    frame: &Frame,
+    s: &Settings,
+    devices: &audio::Inputs,
+    name: &str,
+) -> Result<(Command, Vec<audio::Track>)> {
     let encoding = s.encoding.unwrap_or_default();
     let format = encoding.format;
     ensure!(
@@ -63,7 +69,7 @@ pub(super) fn command(ffmpeg: &Path, frame: &Frame, s: &Settings, name: &str) ->
         "-i",
         "pipe:0",
     ]);
-    audio::configure(&mut cmd, s);
+    let tracks = audio::configure(&mut cmd, s, devices)?;
     let mut filter = format!(
         "scale={}:{}:force_original_aspect_ratio=decrease:force_divisible_by=2:out_color_matrix=bt709,pad={}:{}:(ow-iw)/2:(oh-ih)/2,setsar=1",
         s.width, s.height, s.width, s.height
@@ -160,5 +166,5 @@ pub(super) fn command(ffmpeg: &Path, frame: &Frame, s: &Settings, name: &str) ->
         ]);
     }
     cmd.arg("live.m3u8");
-    Ok(cmd)
+    Ok((cmd, tracks))
 }

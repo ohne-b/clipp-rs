@@ -111,8 +111,11 @@ This keeps the strict `status.settings` schema readable by older dashboards.
 2. **Feed the encoder.** The [input](../apps/engine/src/capture/linux/input.rs)
    retains the latest frame for screenshots and idle Wayland surfaces.
    Encoder retries share that input. [FFmpeg](../apps/engine/src/capture/linux/encoding.rs)
-   receives BGRx video over stdin and optional PulseAudio monitor and microphone
-   inputs. Its progress drives the same controller as on Windows.
+   receives BGRx video over stdin. The [audio backend](../apps/engine/src/capture/linux/audio/stream.rs)
+   opens each selected device directly through libpulse and feeds stereo PCM
+   over a private socket. It disables stream moves and checks the device name
+   and index before forwarding samples. Losing a device stops capture. Encoder
+   progress drives the same controller as on Windows.
 3. **Publish and drain.** FFmpeg renames complete one-second segments into the
    shared spool. H.264 uses MPEG-TS. HEVC and AV1 use fragmented MP4 with an
    initialization segment. On stop, the engine closes the video pipe, gives

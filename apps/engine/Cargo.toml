@@ -33,6 +33,7 @@ gst = { package = "gstreamer", version = "0.24" }
 gst-app = { package = "gstreamer-app", version = "0.24" }
 gst-video = { package = "gstreamer-video", version = "0.24" }
 ksni = { version = "0.3", features = ["blocking"] }
+libpulse-binding = "2.30"
 rustix = { version = "1", features = ["fs", "process"] }
 x11rb = { version = "0.13.2", features = ["randr", "xfixes", "composite"] }
 

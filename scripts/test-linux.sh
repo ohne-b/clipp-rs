@@ -12,6 +12,7 @@ trap 'rm -rf -- "$home"' EXIT
 export HOME=$home XDG_RUNTIME_DIR="$home/run" XDG_DATA_HOME="$home/data"
 export XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache"
 export XDG_SESSION_TYPE=x11 CLIPP_SCOPE=linux-smoke
+export PYTHONDONTWRITEBYTECODE=1
 export PULSE_RUNTIME_PATH="$home/pulse" PULSE_SERVER="unix:$home/pulse/native"
 unset WAYLAND_DISPLAY WAYLAND_SOCKET DBUS_SESSION_BUS_ADDRESS APPIMAGE APPDIR
 mkdir -m 700 "$XDG_RUNTIME_DIR" "$PULSE_RUNTIME_PATH"
