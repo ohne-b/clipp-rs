@@ -1,5 +1,11 @@
 # Capture implementation and media tools
 
+[Linux capture](architecture.md#linux) uses system FFmpeg and ffprobe from the
+same absolute directory on `PATH`. Playback and PipeWire capture use GStreamer.
+See the [Linux guide](linux.md) for runtime packages.
+
+## Windows media tools
+
 clipp-rs runs its frame clock in a private worker mode of the same engine executable. It loads the local clipp-media.dll adapter and shared FFmpeg libraries only inside the capture worker. File probing and export use the independent FFmpeg command-line tools. Each portable build places `media/ffmpeg.exe`, `media/ffprobe.exe` and the upstream `media/LICENSE` beside the engine. A source build also checks `target/media` in the checkout.
 
 ## Reproduce the media payload

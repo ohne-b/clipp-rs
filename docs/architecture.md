@@ -7,17 +7,37 @@
 | Component | Owns |
 | --- | --- |
 | [Engine](../apps/engine/src/main.rs) | Recording, keyboard shortcuts, the tray, settings and the clip library. The engine can run without a dashboard. |
-| [Dashboard](../apps/dashboard/src/main.rs) | The Slint window, browsing, native dialogs and the Media Foundation player. |
-| [Protocol](../crates/protocol/src/lib.rs) | The settings and clip types used by both binaries, versioned messages and the per-user Windows pipe. |
+| [Dashboard](../apps/dashboard/src/main.rs) | The Slint window, browsing, native dialogs and playback. |
+| [Protocol](../crates/protocol/src/lib.rs) | The settings and clip types used by both binaries, versioned messages and per-user transport. |
+
+### Platform boundaries
+
+The workspace builds the same two executables on Windows and Linux. Rust
+selects native modules at compile time. Keep decisions about when to record,
+which segments to retain and how to recover a save in the shared controller.
+
+| Boundary | Shared code | Windows | Linux |
+| --- | --- | --- | --- |
+| [Capture](../apps/engine/src/capture/mod.rs) | Source selection, run lifecycle, game timeline, spool and export | [Windows Graphics Capture and DXGI](../apps/engine/src/capture/windows/mod.rs) | [ScreenCast, PipeWire and X11](../apps/engine/src/capture/linux/mod.rs) |
+| [Tray](../apps/engine/src/tray.rs) | Shortcut validation and recorder events | [Win32](../apps/engine/src/tray/windows.rs) | [StatusNotifierItem, portal and X11](../apps/engine/src/tray/linux.rs) |
+| [Dashboard](../apps/dashboard/src/platform/mod.rs) | Slint views, commands, editing and playback state | [Win32 and Media Foundation](../apps/dashboard/src/platform/windows/mod.rs) | [winit, desktop dialogs and GStreamer](../apps/dashboard/src/platform/linux/mod.rs) |
+| [Transport](../crates/protocol/src/pipe.rs) | Framing, connection limits and deadlines | [Named pipes](../crates/protocol/src/pipe/windows.rs) | [Unix sockets](../crates/protocol/src/pipe/linux.rs) |
+| [Updates](../apps/engine/src/updates/mod.rs) | Release eligibility, downloads, verification and drain | [Setup helper](../apps/engine/src/updates/windows/helper.rs) | [AppImage replacement and Debian handoff](../apps/engine/src/updates/linux/helper.rs) |
+
+A new backend, such as macOS, implements the same module interfaces. Start
+with scoped storage, transport and process lifetime. Add source discovery,
+input, encoding, playback and shortcuts behind those interfaces. Publish
+supported controls and encoder choices to the shared Slint models. Keep native
+dependencies, packaging and update handoff specific to the target.
 
 ## Process lifetime
 
 | Event | Behavior |
 | --- | --- |
-| Launch | The dashboard connects to its sibling engine, starting it if needed. The engine locks the library. A session mutex and window marker route later launches to the existing dashboard. |
-| Close dashboard | The player and window exit. The engine continues capture and handles hotkeys through its Win32 message loop. |
+| Launch | The dashboard connects to its sibling engine, starting it if needed. The engine locks the library. Later launches activate the open dashboard using a Windows session mutex and window marker or a Linux lock and private datagram socket. |
+| Close dashboard | The player and window exit. The engine continues capture and handles registered shortcuts. |
 | Idle | The controller blocks on events. During capture it checks the spool on events or after 100 ms. |
-| Quit from tray | Stop capture, finish pending recording exports, drain the library worker and close the dashboard. |
+| Quit from tray or Linux Settings | Stop capture, finish pending recording exports, drain the library worker and close the dashboard. |
 
 [Runtime](../apps/engine/src/runtime.rs) · [Tray](../apps/engine/src/tray.rs)
 
@@ -25,8 +45,8 @@
 
 The [Discord worker](../apps/engine/src/discord.rs) receives the store ID and
 executable basename from the current capture sample when both switches are on.
-It looks up the Steam or Epic ID locally, falling back to a unique Windows
-executable match. Only a matched catalog entry can supply the public game name
+It looks up the Steam ID or, on Windows, the Epic ID locally, falling back to a
+unique executable match for the current platform. Only a matched catalog entry can supply the public game name
 and artwork. The recorder keeps local paths and custom names private.
 
 For display capture, the detector retains a handle to the last recognized
@@ -41,13 +61,14 @@ when no match is available. Disposable recorder scopes skip Discord entirely.
 
 ## Local commands
 
-Each local request uses a fresh byte-mode pipe connection. The engine
+Each local request uses a fresh connection. The engine
 acknowledges admission to the media queue and reports the result in Status.
 
 | Protocol v1 | Contract |
 | --- | --- |
 | [Frame](../crates/protocol/src/pipe/frame.rs) | Four-byte little-endian length and UTF-8 JSON with `version` and `body`. Maximum 256 KiB and 64 clips per page. Media stays in local files. |
-| [Identity](../crates/protocol/src/pipe/security.rs) | Pipe name includes version, user SID and test scope. Require first-instance ownership, a user-only ACL and local clients. The client verifies the server token SID. |
+| [Windows identity](../crates/protocol/src/pipe/security.rs) | Pipe name includes version, user SID and test scope. Require first-instance ownership, a user-only ACL and local clients. The client verifies the server token SID. |
+| [Linux identity](../crates/protocol/src/pipe/linux.rs) | Require private, user-owned runtime directories and matching peer UIDs on both ends. Hold a lock while serving the versioned socket so only its owner can replace a stale endpoint. |
 | [Dispatch](../apps/engine/src/ipc.rs) | Eight connections, a 32-event engine queue and per-request deadlines. |
 
 The engine advertises cursor, mixer and sound preferences in the optional
@@ -59,6 +80,8 @@ Omitted fields keep their saved values.
 This keeps the strict `status.settings` schema readable by older dashboards.
 
 ## Capture and replay
+
+### Windows
 
 1. **Select the source.** [Capture](../apps/engine/src/capture/mod.rs) runs
    in a child engine process. Windows 10 display targets use DXGI Desktop
@@ -77,10 +100,33 @@ This keeps the strict `status.settings` schema readable by older dashboards.
    the run directory. The worker ends video at that deadline while the mixer
    drains audio. Windows job objects tie child processes to engine lifetime.
 
+### Linux
+
+1. **Acquire one source.** [Wayland](../apps/engine/src/capture/linux/portal.rs)
+   uses a single ScreenCast session and its restricted PipeWire connection.
+   Only a monitor can have a restore token. On [X11](../apps/engine/src/capture/linux/x11.rs)
+   the selected source is a RandR monitor or a window ticket. A destroy event
+   retires the ticket even when the server recycles the window ID. Window
+   capture reads the redirected XComposite pixmap.
+2. **Feed the encoder.** The [input](../apps/engine/src/capture/linux/input.rs)
+   retains the latest frame for screenshots and idle Wayland surfaces.
+   Encoder retries share that input. [FFmpeg](../apps/engine/src/capture/linux/encoding.rs)
+   receives BGRx video over stdin and optional PulseAudio monitor and microphone
+   inputs. Its progress drives the same controller as on Windows.
+3. **Publish and drain.** FFmpeg renames complete one-second segments into the
+   shared spool. H.264 uses MPEG-TS. HEVC and AV1 use fragmented MP4 with an
+   initialization segment. On stop, the engine closes the video pipe, gives
+   the encoder a bounded time to flush and finalizes pinned ranges. Losing the
+   selected source ends capture.
+
 ### Game detection
 
 With Replay enabled and automatic game capture waiting, the engine scans
-for new windows every two seconds. [Epic recognition](../apps/engine/src/capture/games/epic.rs)
+for new windows every two seconds. On X11 the recorder uses window process
+IDs, local executable paths, Steam metadata and custom registrations. Wayland
+uses the user's portal selection and skips automatic window enumeration.
+
+On Windows, [Epic recognition](../apps/engine/src/capture/games/epic.rs)
 checks for an `.egstore` directory and matches a complete Windows installation
 in `%LOCALAPPDATA%/com.epicgames.eglv2/installations.jsonl` to a game in
 `cache/prod/catalog-cache.json` by item ID and namespace. Older launchers
@@ -90,7 +136,7 @@ path or the game title. The latter handles games started by a launcher.
 
 ### Window identity and screenshots
 
-The tray invalidates source-list entries when Windows destroys their windows.
+The Windows tray invalidates source-list entries when Windows destroys their windows.
 Before publishing the list or accepting a selection, the engine waits for earlier
 destruction events to arrive. Each new binding gets its own window property value.
 The recording worker checks that value after the first WGC frame and before
@@ -161,8 +207,11 @@ relaunches once with `--software-rendering`, preserving any requested clip.
 
 ### Playback and previews
 
-The Rust application owns navigation, playback state and command dispatch. Windows-specific
-code in `src/platform` owns the native frame, file dialogs, pipe client and player.
+The Rust application owns navigation, playback state and command dispatch.
+The Linux [player](../apps/dashboard/src/platform/linux/player.rs) decodes
+local files with GStreamer and passes RGBA frames to Slint through a bounded
+appsink. A paused seek uses the preroll frame. The reusable hover player is
+released when the card leaves the preview state.
 
 Win32 uses the Slint layout bounds to distinguish draggable caption space from
 recorder controls at the current display scale. The library loads visible rows
@@ -176,7 +225,15 @@ releases it when playback closes. [Window frame](../apps/dashboard/src/platform/
 
 ## Installation and updates
 
-The NSIS wizard runs as the current user. Its native plugin validates the destination
+On Linux the dashboard and recorder launch independent instances of the
+same AppImage so either process can exit first. A Debian installation keeps
+both binaries in `/usr/lib/clipp-rs`. The engine selects the running package
+in `latest-v2.json`, verifies its exact URL and platform-specific signature,
+and checks the staged copy again before installation. It replaces a user-owned
+AppImage by atomic rename and restores the previous file if spawning fails.
+For Debian it opens the verified package in the system installer.
+
+On Windows the NSIS wizard runs as the current user. Its native plugin validates the destination
 and calls Windows Installer directly with the embedded per-user package. The MSI owns the
 program files and uninstall registration. Clips, settings and unfinished saves
 live outside the install folder. Setup waits for the recorder to release its
@@ -186,7 +243,7 @@ On a Desktop where other local users can create files, Setup places its shortcut
 after MSI finishes. It records the identity of the old shortcut before a move or
 removal so an interrupted run can resume without taking over a different file.
 
-The dashboard sends update commands over the existing recorder pipe. The
+On Windows the dashboard sends update commands over the existing recorder pipe. The
 engine reads release information from the clipp-rs GitHub repository and validates
 the version and download URL in `latest.json`. The engine and installation helper
 verify the installer against the embedded signature and compiled Minisign public key.
