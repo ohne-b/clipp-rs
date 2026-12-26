@@ -5,9 +5,9 @@ use clipp_protocol::Settings;
 use std::process::Command;
 
 mod devices;
-pub(super) use devices::choices;
+pub(super) use devices::{Inputs, choices};
 
-pub(super) fn validate(settings: &Settings) -> Result<()> {
+pub(super) fn prepare(settings: &Settings) -> Result<Inputs> {
     ensure!(
         settings.desktop_audio != clipp_protocol::APPLICATION_AUDIO,
         "Application-only audio is unavailable. Select an output or turn off system audio"
@@ -19,13 +19,13 @@ pub(super) fn validate(settings: &Settings) -> Result<()> {
             .is_none_or(|p| p.talk_key == 0),
         "Push to talk requires a supported input binding"
     );
-    Ok(())
+    Inputs::open(&settings.desktop_audio, &settings.microphone)
 }
 
-pub(super) fn configure(cmd: &mut Command, settings: &Settings) {
-    let output = &settings.desktop_audio;
-    let mic = &settings.microphone;
-    if output.is_empty() && mic.is_empty() {
+pub(super) fn configure(cmd: &mut Command, settings: &Settings, devices: &Inputs) {
+    let output = devices.output.as_deref();
+    let mic = devices.microphone.as_deref();
+    if output.is_none() && mic.is_none() {
         cmd.args(["-map", "0:v:0", "-an"]);
         return;
     }
@@ -42,16 +42,11 @@ pub(super) fn configure(cmd: &mut Command, settings: &Settings) {
         ("system", output, options.system_volume),
         ("mic", mic, options.mic_volume),
     ] {
-        if device.is_empty() {
+        let Some(source) = device else {
             if separate {
                 chains.push(format!("anullsrc=r=48000:cl=stereo[{name}]"))
             }
             continue;
-        }
-        let source = match (name, device.as_str()) {
-            ("system", "default") => "@DEFAULT_MONITOR@",
-            ("mic", "default") => "@DEFAULT_SOURCE@",
-            (_, id) => id,
         };
         cmd.args([
             "-thread_queue_size",
@@ -119,6 +114,6 @@ mod tests {
             desktop_audio: clipp_protocol::APPLICATION_AUDIO.into(),
             ..Default::default()
         };
-        assert!(validate(&settings).is_err());
+        assert!(prepare(&settings).is_err());
     }
 }

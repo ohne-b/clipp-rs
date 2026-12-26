@@ -1,4 +1,4 @@
-use super::{encoding, input::Input};
+use super::{Prepared, encoding, input::Input};
 use crate::capture::progress::Progress;
 use anyhow::{Context, Result, bail, ensure};
 use clipp_protocol::Settings;
@@ -53,12 +53,13 @@ impl Encoder {
     pub fn spawn(
         dir: &Path,
         settings: &Settings,
-        input: &Arc<Input>,
+        prepared: &Prepared,
         name: &str,
         _game: Option<PathBuf>,
     ) -> Result<Self> {
         let path = clipp_protocol::media::media_dir()?.join("ffmpeg");
-        let mut cmd = encoding::command(&path, &input.snapshot(), settings, name)?;
+        let input = &prepared.video;
+        let mut cmd = encoding::command(&path, &input.snapshot(), settings, &prepared.audio, name)?;
         let mut child = cmd
             .current_dir(dir)
             .stdin(Stdio::piped())
