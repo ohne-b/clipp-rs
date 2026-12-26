@@ -100,6 +100,38 @@ def probe(path):
     ]))["streams"]
 
 
+def cursor_pixels(image):
+    # The fixture is centered on the stationary pointer in the private Xvfb.
+    return sp.check_output([
+        "ffmpeg", "-v", "error", "-i", image, "-vf", "crop=96:96",
+        "-pix_fmt", "rgb24", "-f", "rawvideo", "-",
+    ], timeout=5)
+
+
+def check_window_cursor(settings, baseline):
+    def snapshot():
+        before = set(library.rglob("Screenshot-*.png"))
+        command("screenshot")
+        image = wait_for(lambda: next(iter(set(library.rglob("Screenshot-*.png")) - before), None),
+                         "Missing window screenshot")
+        return cursor_pixels(image)
+
+    def frames():
+        return command("status")["capture"]["frames"]
+
+    command("configure", settings={**settings, "replay_enabled": True, "fps": 12})
+    assert snapshot() != baseline, "Missing pointer on the selected window"
+    with sp.Popen(["xmessage", "-geometry", "480x320+400+240", "-title", "Cover", "Other app"]) as cover:
+        try:
+            wait_for(lambda: offered_window("Cover"), "Missing covering window")
+            first = frames()
+            wait_for(lambda: frames() >= first + 3, "Covered window stalled")
+            assert snapshot() == baseline, "The covering app's cursor leaked into the selected window"
+        finally:
+            cover.terminate()
+    print("The window cursor belongs to the selected application")
+
+
 def reject_switch(settings, **change):
     try:
         command("configure", settings={**settings, **change})
@@ -186,14 +218,17 @@ def exercise():
         assert json.loads(media("Session-*.bookmarks.json").read_text())
         check_source_switches(settings)
 
-        with sp.Popen(["xmessage", "-borderwidth", "0", "-geometry", "480x320", "-title", "Fixture", "Synthetic"]) as window:
+        with sp.Popen(["xmessage", "-borderwidth", "0", "-geometry", "480x320+400+240",
+                       "-title", "Fixture", "Synthetic"]) as window:
             try:
                 settings.update(target=wait_for(lambda: offered_window("Fixture"), "Missing X11 window"),
                                 desktop_audio="", microphone="", replay_enabled=False)
                 command("configure", settings=settings)
                 command("screenshot")
-                image = probe(media("Screenshot-*.png"))[0]
+                screenshot = media("Screenshot-*.png")
+                image = probe(screenshot)[0]
                 assert (image["width"], image["height"]) == (480, 320), image
+                check_window_cursor(settings, cursor_pixels(screenshot))
 
                 # Exercise the lowest supported rate on a small raw input.
                 # Waiting to probe several frames used to time out here.
