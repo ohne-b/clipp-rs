@@ -78,6 +78,25 @@ def check_monitor_order():
     print("X11 monitor selections survive reordering and reject disconnected displays")
 
 
+def check_missing_display_at_startup():
+    path = library / "settings.json"
+    saved = json.loads(path.read_text())
+    # A previous login selected a RandR monitor named "missing".
+    path.write_text(json.dumps({**saved, "target": "display:x11:bWlzc2luZw",
+                                "replay_enabled": True, "microphone": "", "desktop_audio": ""}))
+    with sp.Popen([engine, "--background"]) as child:
+        try:
+            state = wait_for(lambda: recorder_ready(child), "Recorder did not start")
+            assert not state["capture"]["active"] and not state["settings"]["replay_enabled"]
+            assert not json.loads(path.read_text())["replay_enabled"]
+            command("quit")
+            assert child.wait(timeout=10) == 0
+        finally:
+            if child.poll() is None:
+                child.terminate()
+    print("A missing display at startup leaves Replay off on disk")
+
+
 def offered_window(title):
     return next((t["id"] for t in command("sources")["targets"]
                  if t["label"] == title and t["id"].startswith("window:")), None)
@@ -295,4 +314,5 @@ with sp.Popen(audio) as server:
     finally:
         server.terminate()
 
+check_missing_display_at_startup()
 check_window_tickets()

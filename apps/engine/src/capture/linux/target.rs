@@ -22,8 +22,12 @@ pub(crate) enum Selector {
 impl Selector {
     pub(crate) fn restore_display(settings: &mut Settings) -> Option<&'static str> {
         let id = settings.target.strip_prefix("display:")?;
-        if wayland() || id.starts_with("x11:") {
+        if wayland() {
             return None;
+        }
+        if id.starts_with("x11:") {
+            return (settings.replay_enabled && x11::monitor(&settings.target).is_err())
+                .then_some("The saved display is unavailable. Select a display to resume Replay");
         }
         // Index-only preview settings cannot prove which output was selected.
         // Resolve the initial default for the picker, but never resume by index.
@@ -32,7 +36,8 @@ impl Selector {
         {
             settings.target = id;
         }
-        std::mem::take(&mut settings.replay_enabled)
+        settings
+            .replay_enabled
             .then_some("Check the selected display before turning Replay on")
     }
 
