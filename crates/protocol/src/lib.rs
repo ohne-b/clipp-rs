@@ -14,7 +14,11 @@ pub use model::{
     Choice, Clip, ClipEdit, Command, EditOutput, GAME_PAGE_SIZE, GameSummary, Page, Quality,
     RenderState, RenderStatus, Sources, Status, TrashAction, UpdatePhase, UpdateStatus,
 };
-pub use pipe::{current_user_sid, request, scope, serve, verify_pipe_server};
+#[cfg(target_os = "linux")]
+pub use pipe::runtime_dir;
+#[cfg(windows)]
+pub use pipe::{current_user_sid, verify_pipe_server};
+pub use pipe::{request, scope, serve};
 pub use settings::{
     AUTO_GAME, AppTheme, ApplicationAudio, DEFAULT_SCREENSHOT_HOTKEY, Preferences,
     RecordingOptions, Settings,
@@ -25,4 +29,8 @@ pub const MAX_FILTER_GAMES: usize = 128;
 pub const MAX_EDIT_TITLE_CHARS: usize = 120;
 pub const APPLICATION_AUDIO: &str = "clipp:apps";
 pub const VERSION: u16 = 1;
+#[cfg(windows)]
+pub mod installation;
+#[cfg(target_os = "linux")]
+#[path = "installation/linux.rs"]
 pub mod installation;

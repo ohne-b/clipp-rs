@@ -1,67 +1,32 @@
-use anyhow::{Context, bail};
-use std::{
-    os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
-    path::{Path, PathBuf},
-    process::{Child, Command},
-    ptr,
-};
-use windows_sys::Win32::System::JobObjects::*;
+#[cfg(windows)]
+mod windows;
+use std::{path::Path, process::Command};
+#[cfg(windows)]
+pub use windows::{media_dir, supervise};
 
-pub fn media_dir() -> anyhow::Result<PathBuf> {
-    let exe = std::env::current_exe()?;
-    let beside = exe.parent().unwrap().join("media");
-    if beside.join("ffmpeg.exe").is_file() {
-        return Ok(beside);
-    }
-    if let Some(target) = exe.parent().and_then(Path::parent)
-        && target.file_name().is_some_and(|s| s == "target")
-    {
-        let dev = target.join("media");
-        if dev.join("ffmpeg.exe").is_file() {
-            return Ok(dev);
-        }
-    }
-    bail!("Install the media tools in the media directory beside the executable")
+pub fn executable(name: &str) -> String {
+    format!("{name}{}", std::env::consts::EXE_SUFFIX)
+}
+#[cfg(target_os = "linux")]
+pub fn media_dir() -> anyhow::Result<std::path::PathBuf> {
+    let paths = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&paths)
+        .find(|p| p.is_absolute() && p.join("ffmpeg").is_file() && p.join("ffprobe").is_file())
+        .ok_or_else(|| anyhow::anyhow!("Install FFmpeg and ffprobe to use the recorder"))
 }
 
 pub fn media_command(program: &Path) -> Command {
-    let mut command = Command::new(program);
+    let command = Command::new(program);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+        let mut command = command;
         command.creation_flags(CREATE_NO_WINDOW);
+        command
     }
+    #[cfg(not(windows))]
     command
-}
-
-/// Closing the parent also closes its job handles and terminates its media workers.
-pub fn supervise(child: &mut Child) -> anyhow::Result<OwnedHandle> {
-    let result = (|| unsafe {
-        let raw = CreateJobObjectW(ptr::null(), ptr::null());
-        if raw.is_null() {
-            return Err(std::io::Error::last_os_error());
-        }
-        let job = OwnedHandle::from_raw_handle(raw);
-        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        if SetInformationJobObject(
-            raw,
-            JobObjectExtendedLimitInformation,
-            &limits as *const _ as _,
-            size_of_val(&limits) as u32,
-        ) == 0
-            || AssignProcessToJobObject(raw, child.as_raw_handle()) == 0
-        {
-            return Err(std::io::Error::last_os_error());
-        }
-        Ok(job)
-    })();
-    if result.is_err() {
-        let _ = child.kill();
-        let _ = child.wait();
-    }
-    result.context("Attaching media process to Windows job")
 }
 
 use std::{
