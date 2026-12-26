@@ -14,7 +14,7 @@ use tempfile::{NamedTempFile, TempDir, TempPath};
 pub struct Prepared {
     package: Package,
     replacement: TempPath,
-    release: manifest::Release,
+    release: Box<manifest::Release>,
 }
 
 pub async fn prepare(stage: TempDir, version: &Version, json: &[u8]) -> Result<Prepared> {
@@ -38,7 +38,7 @@ pub async fn prepare(stage: TempDir, version: &Version, json: &[u8]) -> Result<P
     Ok(Prepared {
         package,
         replacement: copy.into_temp_path(),
-        release,
+        release: Box::new(release),
     })
 }
 

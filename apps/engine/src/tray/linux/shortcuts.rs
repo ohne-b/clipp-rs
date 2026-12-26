@@ -6,7 +6,8 @@ use futures_util::StreamExt;
 use std::sync::mpsc::SyncSender;
 use tokio::sync::watch;
 
-const ACTIONS: [(&str, &str, fn() -> Event); 6] = [
+type Action = (&'static str, &'static str, fn() -> Event);
+const ACTIONS: [Action; 6] = [
     ("save", "Save replay", || Event::Save),
     ("session", "Start or stop recording", || Event::Toggle),
     ("bookmark", "Bookmark recording", || Event::Bookmark),

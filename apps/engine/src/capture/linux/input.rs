@@ -3,7 +3,7 @@ use anyhow::{Context, Result, ensure};
 use std::sync::{Arc, Mutex};
 
 enum Stream {
-    X11(Reader),
+    X11(Box<Reader>),
     PipeWire(Portal),
 }
 
@@ -25,7 +25,7 @@ impl Input {
     pub fn open(selector: Selector, cursor: bool) -> Result<Self> {
         let stream = match selector {
             Selector::Display(_) | Selector::Window(_) => {
-                Stream::X11(Reader::open(selector, cursor)?)
+                Stream::X11(Box::new(Reader::open(selector, cursor)?))
             }
             Selector::PortalMonitor | Selector::PortalWindow => {
                 Stream::PipeWire(Portal::open(selector == Selector::PortalWindow, cursor)?)

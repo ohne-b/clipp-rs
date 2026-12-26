@@ -79,7 +79,7 @@ impl Binding {
     }
 
     pub fn prepare(
-        target: &mut String,
+        target: &mut str,
         previous: Option<&Arc<Self>>,
         offers: &WindowOffers,
     ) -> Result<Option<Arc<Self>>> {
