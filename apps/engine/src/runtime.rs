@@ -4,7 +4,7 @@ use crate::{
     capture::{Binding, Capture, CaptureEvent},
     ipc::{self, Reply},
     media_process::media_dir,
-    storage::{Library, data_root, settings::load_settings},
+    storage::{Library, data_root, settings::restore_settings},
     tray,
     updates::{self, Updates},
     work::{Media, MediaJob},
@@ -202,7 +202,7 @@ pub(crate) fn run() -> Result<()> {
     let tools = media_dir()?;
     let (events, rx) = mpsc::sync_channel(32);
     let tray = tray::spawn(events.clone())?;
-    let mut settings = load_settings(&root)?;
+    let (mut settings, source_notice) = restore_settings(&root)?;
     let prefs = settings.preferences.clone().unwrap_or_default();
     let mut storage_notice = None;
     let library_root = match prefs.library_folder.as_deref() {
@@ -240,7 +240,7 @@ pub(crate) fn run() -> Result<()> {
         std::sync::atomic::Ordering::Release,
     );
     let reader = Library::open_catalog(library_root.clone()).map_err(anyhow::Error::msg)?;
-    let mut last = "Ready".to_string();
+    let mut last = source_notice.unwrap_or("Ready").to_string();
     // Window choices are valid only in the recorder that issued them.
     if settings.target.starts_with("window:") {
         settings.target = "window:0".into();

@@ -1,5 +1,6 @@
 """Run through scripts/test-linux.sh, never on a user's display."""
 
+from contextlib import contextmanager
 import fcntl
 import json
 import os
@@ -56,38 +57,67 @@ def recorder_ready(process):
     return status if status["pid"] == process.pid else None
 
 
+@contextmanager
+def recorder(**environment):
+    child = sp.Popen([engine, "--background"], env={**os.environ, **environment})
+    try:
+        yield wait_for(lambda: recorder_ready(child), "Recorder did not start")
+        command("quit")
+        assert child.wait(timeout=10) == 0
+    finally:
+        if child.poll() is None:
+            child.terminate()
+            child.wait(timeout=5)
+
+
 def check_window_tickets():
     previous = None
     for title in ("First window", "Replacement window"):
         with sp.Popen(["xmessage", "-title", title, "Synthetic"]) as window:
-            recorder = sp.Popen([engine, "--background"])
             try:
-                state = wait_for(lambda: recorder_ready(recorder), "Recorder did not start")
-                current = wait_for(lambda: offered_window(title), "Missing X11 window")
-                assert offered_window(title) == current
-                if previous is not None:
-                    saved = state["settings"]
-                    assert saved["target"] == "window:0" and not saved["replay_enabled"]
-                    assert previous != current
-                    try:
-                        command("configure", settings=dict(target=previous))
-                    except RuntimeError as error:
-                        assert "Refresh the window list" in str(error), error
-                    else:
-                        raise AssertionError("A previous recorder's window ticket was accepted")
-                command("configure", settings=dict(target=current))
-                previous = current
+                with recorder() as state:
+                    current = wait_for(lambda: offered_window(title), "Missing X11 window")
+                    assert offered_window(title) == current
+                    if previous is not None:
+                        saved = state["settings"]
+                        assert saved["target"] == "window:0" and not saved["replay_enabled"]
+                        assert previous != current
+                        try:
+                            command("configure", settings=dict(target=previous))
+                        except RuntimeError as error:
+                            assert "Refresh the window list" in str(error), error
+                        else:
+                            raise AssertionError("A previous recorder's window ticket was accepted")
+                    command("configure", settings=dict(target=current))
+                    previous = current
             finally:
                 window.terminate()
-                try:
-                    if (runtime / "engine-v1.sock").is_socket():
-                        command("quit")
-                    assert recorder.wait(timeout=10) == 0
-                finally:
-                    if recorder.poll() is None:
-                        recorder.terminate()
-                        recorder.wait(timeout=5)
     print("Window choices survive refresh and expire on recorder restart")
+
+
+def check_desktop_change():
+    settings = dict(target="display:0", width=640, height=360, fps=24, replay_enabled=True,
+                    encoder="software", desktop_audio="", microphone="")
+    with recorder():
+        command("configure", settings=settings)
+    with recorder() as same:
+        assert same["capture"]["active"] and same["settings"]["replay_enabled"]
+
+    # Simulate a Wayland service inheriting only the XWayland display.
+    with recorder(XDG_SESSION_TYPE="wayland") as other:
+        assert not other["capture"]["active"] and not other["settings"]["replay_enabled"]
+        assert "capture_desktop" not in other["settings"] and other["settings"]["fps"] == 24
+        assert any(t["id"] == "portal:window" for t in command("sources")["targets"])
+        command("configure", settings={**settings, "replay_enabled": False})
+
+    # Restore a saved portal display on X11 without asking for actual sharing.
+    path = library / "settings.json"
+    saved = json.loads(path.read_text())
+    assert saved["capture_desktop"] == "wayland"
+    path.write_text(json.dumps({**saved, "replay_enabled": True}))
+    with recorder() as other:
+        assert not other["capture"]["active"] and not other["settings"]["replay_enabled"]
+    print("Saved Replay stays on the desktop that selected the display")
 
 
 def media(pattern):
@@ -254,3 +284,4 @@ with sp.Popen(audio) as server:
         server.terminate()
 
 check_window_tickets()
+check_desktop_change()

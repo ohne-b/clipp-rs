@@ -74,6 +74,9 @@ records SDR. Application-only audio, push to talk and HDR are unavailable.
 
 ## Desktop controls
 
+- If you switch between X11 and Wayland, check **Settings → Capture** and
+  turn Replay on for the new desktop. Older preview settings that used
+  `display:0` without identifying the desktop also need this step once.
 - If the desktop ends sharing or a selected source disappears, Replay turns
   off. Check the source and turn Replay on again to resume. Quitting normally
   keeps your Replay preference. Automatic game capture stays armed between games.

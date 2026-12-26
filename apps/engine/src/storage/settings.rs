@@ -6,7 +6,18 @@ use std::{
     path::Path,
 };
 
-pub(crate) fn load_settings(root: &Path) -> Result<Settings> {
+// Store the desktop alongside its settings in the same atomic replacement.
+// The v1 settings on the command socket keep their existing strict schema.
+#[cfg(target_os = "linux")]
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct Saved<T> {
+    capture_desktop: Option<crate::linux::Desktop>,
+    #[serde(flatten)]
+    settings: T,
+}
+
+pub(crate) fn restore_settings(root: &Path) -> Result<(Settings, Option<&'static str>)> {
     let path = root.join("settings.json");
     match fs::File::open(&path) {
         Ok(file) => {
@@ -17,16 +28,40 @@ pub(crate) fn load_settings(root: &Path) -> Result<Settings> {
             let mut s = String::new();
             file.take(64 * 1024).read_to_string(&mut s)?;
             let json = s.strip_prefix('\u{feff}').unwrap_or(&s);
-            let settings: Settings = serde_json::from_str(json).context("Invalid settings.json")?;
-            settings.validate()?;
-            Ok(settings)
+            #[cfg(target_os = "linux")]
+            {
+                let mut saved: Saved<Settings> =
+                    serde_json::from_str(json).context("Invalid settings.json")?;
+                saved.settings.validate()?;
+                let notice = crate::linux::Desktop::current()
+                    .restore(saved.capture_desktop, &mut saved.settings);
+                Ok((saved.settings, notice))
+            }
+            #[cfg(windows)]
+            {
+                let settings: Settings =
+                    serde_json::from_str(json).context("Invalid settings.json")?;
+                settings.validate()?;
+                Ok((settings, None))
+            }
         }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Settings::default()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok((Settings::default(), None)),
         Err(e) => Err(e.into()),
     }
 }
+
+#[cfg(test)]
+pub(crate) fn load_settings(root: &Path) -> Result<Settings> {
+    Ok(restore_settings(root)?.0)
+}
+
 pub(crate) fn store_settings(root: &Path, settings: &Settings) -> Result<()> {
     let tmp = root.join("settings.tmp");
+    #[cfg(target_os = "linux")]
+    let settings = &Saved {
+        capture_desktop: Some(crate::linux::Desktop::current()),
+        settings,
+    };
     let bytes = serde_json::to_vec_pretty(settings)?;
     ensure!(
         bytes.len() < 64 * 1024,
@@ -57,7 +92,7 @@ fn settings_accept_a_utf8_bom_without_relaxing_validation() -> Result<()> {
     ] {
         let contents = format!("\u{feff}{invalid}");
         fs::write(&path, &contents)?;
-        assert!(load_settings(root.path()).is_err());
+        assert!(load_settings(root.path()).is_err(), "Accepted {invalid}");
         assert_eq!(fs::read_to_string(&path)?, contents);
     }
     Ok(())
