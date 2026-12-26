@@ -23,11 +23,13 @@ pub(in crate::capture) struct Encoder {
     interval: f64,
 }
 
-// FFmpeg timestamps raw frames by count. Schedule on an absolute clock
-// and fail a persistently overloaded encoder instead of drifting from audio.
+// Opening PulseAudio and hardware codecs can block the pipe at startup.
+// Sample the latest frame on each deadline. FFmpeg uses actual arrival
+// timestamps and fills skipped intervals at the requested output rate.
 fn feed(input: Arc<Input>, mut pipe: ChildStdin, fps: u32, stop: Receiver<()>) -> Result<()> {
     let origin = Instant::now();
-    for index in 0u64.. {
+    let mut index = 0u64;
+    loop {
         let due = origin + Duration::from_secs_f64(index as f64 / f64::from(fps));
         if !matches!(
             stop.recv_timeout(due.saturating_duration_since(Instant::now())),
@@ -35,16 +37,14 @@ fn feed(input: Arc<Input>, mut pipe: ChildStdin, fps: u32, stop: Receiver<()>) -
         ) {
             break;
         }
-        ensure!(
-            due.elapsed() < Duration::from_secs(2),
-            "Video encoding fell behind. Reduce resolution or frame rate"
-        );
         let frame = if index == 0 {
             input.snapshot()
         } else {
             input.next()?
         };
         frame.write(&mut pipe)?;
+        let elapsed = (origin.elapsed().as_secs_f64() * f64::from(fps)) as u64;
+        index = (index + 1).max(elapsed);
     }
     Ok(())
 }

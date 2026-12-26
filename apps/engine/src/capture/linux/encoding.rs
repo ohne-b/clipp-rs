@@ -50,6 +50,8 @@ pub(super) fn command(ffmpeg: &Path, frame: &Frame, s: &Settings, name: &str) ->
     }
     let fps = s.fps.to_string();
     cmd.args([
+        "-use_wallclock_as_timestamps",
+        "1",
         "-f",
         "rawvideo",
         "-pixel_format",
@@ -116,6 +118,8 @@ pub(super) fn command(ffmpeg: &Path, frame: &Frame, s: &Settings, name: &str) ->
         _ => anyhow::bail!("Choose Automatic, NVENC, VA-API or Software on Linux"),
     }
     cmd.args([
+        "-fps_mode",
+        "cfr",
         "-vf",
         &filter,
         "-b:v",

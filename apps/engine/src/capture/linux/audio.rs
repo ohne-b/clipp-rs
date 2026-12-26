@@ -95,6 +95,8 @@ pub(super) fn configure(cmd: &mut Command, settings: &Settings) {
         cmd.args([
             "-thread_queue_size",
             "64",
+            "-probesize",
+            "32",
             "-f",
             "pulse",
             "-sample_rate",
