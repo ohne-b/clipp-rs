@@ -49,7 +49,13 @@ pub(super) fn command(ffmpeg: &Path, frame: &Frame, s: &Settings, name: &str) ->
         cmd.args(["-vaapi_device", &node]);
     }
     let fps = s.fps.to_string();
+    // The engine supplies the raw layout and cadence. Waiting for several
+    // frames to probe them can exhaust the startup deadline at low FPS.
     cmd.args([
+        "-probesize",
+        "32",
+        "-fpsprobesize",
+        "0",
         "-use_wallclock_as_timestamps",
         "1",
         "-f",
