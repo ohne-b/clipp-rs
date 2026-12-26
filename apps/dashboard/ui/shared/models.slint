@@ -48,6 +48,8 @@ export global Store {
     in property <string> decoder-name;
     in property <string> manual-update-help;
     in property <bool> portal-capture;
+    in property <bool> remembered-display;
+    callback forget-display();
     in property <bool> has-autostart;
     in property <bool> start-at-login;
     callback set-start-at-login(bool);

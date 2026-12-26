@@ -1,7 +1,7 @@
 //! Keep the desktop's grant and restricted PipeWire connection together.
 //! A retry with a different encoder must never create a second grant.
 use super::frame::Frame;
-use crate::linux::portal_runtime;
+use crate::linux::{display, portal_runtime};
 use anyhow::{Context, Result, bail, ensure};
 use ashpd::desktop::{
     PersistMode, Session,
@@ -10,8 +10,6 @@ use ashpd::desktop::{
 use futures_util::StreamExt;
 use gst::prelude::*;
 use std::{
-    fs,
-    io::Write,
     os::fd::{AsRawFd, OwnedFd},
     sync::{
         Arc,
@@ -112,9 +110,9 @@ impl Portal {
         }
         // A newly opened window can only be identified heuristically by
         // some compositors. Restore displays only, never guess a window.
-        let token = crate::storage::data_root()?.join("display-token");
+        let root = crate::storage::data_root()?;
         if !window && portal.version() >= 4 {
-            let saved = fs::read_to_string(&token).ok();
+            let saved = display::read(&root);
             options = options
                 .set_persist_mode(PersistMode::ExplicitlyRevoked)
                 .set_restore_token(saved.as_deref());
@@ -135,13 +133,7 @@ impl Portal {
             "The desktop returned a different source type"
         );
         if !window {
-            if let Some(value) = response.restore_token() {
-                let mut file = tempfile::NamedTempFile::new_in(token.parent().unwrap())?;
-                file.write_all(value.as_bytes())?;
-                file.persist(&token)?;
-            } else if token.exists() {
-                fs::remove_file(token)?;
-            }
+            display::save(&root, response.restore_token())?;
         }
         let remote = portal
             .open_pipe_wire_remote(&grant.session, Default::default())

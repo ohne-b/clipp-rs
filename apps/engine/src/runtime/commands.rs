@@ -34,8 +34,11 @@ impl Engine {
             .is_some_and(|p| !p.is_dir())
             .into();
         #[cfg(target_os = "linux")]
-        if let Some(enabled) = crate::linux::autostart::enabled() {
-            capture["start_at_login"] = enabled.into();
+        {
+            if let Some(enabled) = crate::linux::autostart::enabled() {
+                capture["start_at_login"] = enabled.into();
+            }
+            capture["remembered_display"] = crate::linux::display::remembered(&self.root).into();
         }
         capture["library_folder"] = json!(self.library_root);
         capture["max_filter_games"] = json!(clipp_protocol::MAX_FILTER_GAMES);
@@ -296,6 +299,8 @@ impl Engine {
         match cmd {
             #[cfg(target_os = "linux")]
             Command::Quit => unreachable!("Quit is handled by the engine loop"),
+            #[cfg(target_os = "linux")]
+            Command::ForgetDisplay => crate::linux::display::save(&self.root, None)?,
             #[cfg(target_os = "linux")]
             Command::SetStartAtLogin { enabled } => crate::linux::autostart::set(enabled)?,
             Command::Status => return Ok(serde_json::to_value(self.status())?),
