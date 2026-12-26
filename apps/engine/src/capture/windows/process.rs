@@ -1,12 +1,12 @@
 use super::{Selector, audio::Audio};
+use crate::capture::progress::Progress;
 use crate::media_process::{media_command, supervise};
 use anyhow::{Context, Result, bail};
 use clipp_protocol::Settings;
 use memmap2::MmapMut;
 use std::{
-    collections::VecDeque,
     fs::OpenOptions,
-    io::{BufRead, BufReader, Write},
+    io::Write,
     os::windows::io::OwnedHandle,
     path::Path,
     process::{Child, Stdio},
@@ -50,18 +50,6 @@ impl StopClock {
     }
 }
 
-#[derive(Default)]
-pub(in crate::capture) struct Progress {
-    source_ready: bool,
-    encoder_ready: bool,
-    pub frames: u64,
-    pub dropped: u64,
-    pub duplicated: u64,
-    pub time: f64,
-    pub updated: Option<Instant>,
-    log: VecDeque<String>,
-}
-
 pub(in crate::capture) struct Encoder {
     pub child: Child,
     _guard: OwnedHandle,
@@ -99,34 +87,7 @@ impl Encoder {
             .stdout(Stdio::null());
         let mut child = cmd.spawn().context("Launching native capture worker")?;
         let guard = supervise(&mut child)?;
-        let progress = Arc::new(Mutex::new(Progress::default()));
-        let reader = BufReader::new(child.stderr.take().unwrap());
-        let stats = progress.clone();
-        thread::spawn(move || {
-            for line in reader.lines().map_while(Result::ok) {
-                let mut p = stats.lock().unwrap();
-                match line.split_once('=') {
-                    Some(("source_ready", "1")) => p.source_ready = true,
-                    Some(("encoder_ready", "1")) => p.encoder_ready = true,
-                    Some(("frame", v)) => p.frames = v.parse().unwrap_or(p.frames),
-                    Some(("drop_frames", v)) => p.dropped = v.parse().unwrap_or(p.dropped),
-                    Some(("dup_frames", v)) => p.duplicated = v.parse().unwrap_or(p.duplicated),
-                    Some(("out_time_us", v)) => {
-                        if let Ok(us) = v.parse::<i64>() {
-                            p.time = (us.max(0) as f64) / 1e6;
-                            p.updated = Some(Instant::now());
-                        }
-                    }
-                    _ if line.starts_with('[') || !line.contains('=') => {
-                        if p.log.len() == 12 {
-                            p.log.pop_front();
-                        }
-                        p.log.push_back(line);
-                    }
-                    _ => {}
-                }
-            }
-        });
+        let progress = Progress::watch(child.stderr.take().unwrap());
         let mut encoder = Self {
             child,
             _guard: guard,
@@ -168,21 +129,13 @@ impl Encoder {
     }
 
     pub fn position(&self) -> f64 {
-        let p = self.progress.lock().unwrap();
-        p.time
-            + p.updated.map_or(0.0, |t| {
-                t.elapsed().as_secs_f64().min(self.progress_interval)
-            })
-    }
-    pub fn message(&self) -> String {
         self.progress
             .lock()
             .unwrap()
-            .log
-            .iter()
-            .cloned()
-            .collect::<Vec<_>>()
-            .join(" ")
+            .position(self.progress_interval)
+    }
+    pub fn message(&self) -> String {
+        self.progress.lock().unwrap().message()
     }
     pub fn audio_error(&self) -> Option<String> {
         self.audio.as_ref()?.failure.lock().unwrap().take()

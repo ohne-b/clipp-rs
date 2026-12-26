@@ -1,4 +1,5 @@
 pub(crate) mod games;
+mod progress;
 mod recovery;
 mod spool;
 #[cfg(windows)]
