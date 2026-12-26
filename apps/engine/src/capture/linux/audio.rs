@@ -1,50 +1,11 @@
 //! PipeWire's PulseAudio compatibility service exposes both recording
 //! devices and output monitors to FFmpeg without changing desktop routing.
 use anyhow::{Result, ensure};
-use clipp_protocol::{Choice, Settings};
+use clipp_protocol::Settings;
 use std::process::Command;
 
-fn devices(output: bool) -> Vec<Choice> {
-    vec![
-        Choice {
-            id: String::new(),
-            label: "Off".into(),
-        },
-        Choice {
-            id: "default".into(),
-            label: if output {
-                "Default output"
-            } else {
-                "Default microphone"
-            }
-            .into(),
-        },
-    ]
-}
-
-pub(super) fn choices() -> (Vec<Choice>, Vec<Choice>) {
-    let (mut output, mut mics) = (devices(true), devices(false));
-    let bytes = crate::media_process::invoke(
-        Command::new("pactl").args(["list", "short", "sources"]),
-        "List audio sources",
-        std::time::Duration::from_secs(2),
-    );
-    if let Ok(bytes) = bytes {
-        for line in String::from_utf8_lossy(&bytes).lines() {
-            if let Some(name) = line.split_whitespace().nth(1) {
-                let (list, label) = match name.strip_suffix(".monitor") {
-                    Some(sink) => (&mut output, sink),
-                    None => (&mut mics, name),
-                };
-                list.push(Choice {
-                    id: name.into(),
-                    label: label.into(),
-                });
-            }
-        }
-    }
-    (output, mics)
-}
+mod devices;
+pub(super) use devices::choices;
 
 pub(super) fn validate(settings: &Settings) -> Result<()> {
     ensure!(
