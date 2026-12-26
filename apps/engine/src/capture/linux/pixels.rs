@@ -90,6 +90,33 @@ impl Reader {
         Ok(())
     }
 
+    fn window_origin(&self, window: Window, cursor: &GetCursorImageReply) -> Option<(i16, i16)> {
+        // XFixes reports the global pointer even if another app covers the
+        // XComposite pixmap. Follow the topmost child at the sampled hotspot
+        // through any window-manager frames before drawing it.
+        let origin = self.x.translate_coordinates(window, self.root, 0, 0).ok()?;
+        let mut parent = self.root;
+        // Bound the work per frame. If an intervening window disappears or
+        // the hierarchy is too deep, omit the cursor and keep recording.
+        for _ in 0..16 {
+            let hit = self
+                .x
+                .translate_coordinates(self.root, parent, cursor.x, cursor.y)
+                .ok()?
+                .reply()
+                .ok()?;
+            if hit.child == window {
+                let pos = origin.reply().ok()?;
+                return Some((pos.dst_x, pos.dst_y));
+            }
+            if hit.child == x11rb::NONE {
+                break;
+            }
+            parent = hit.child;
+        }
+        None
+    }
+
     pub fn next(&mut self) -> Result<Frame> {
         if let Some(window) = self.window {
             self.refresh_window(window)?;
@@ -109,16 +136,14 @@ impl Reader {
         );
         let mut data = image.data;
         if let Some(cursor) = cursor {
-            let origin = if let Some(window) = self.window {
-                let pos = self
-                    .x
-                    .translate_coordinates(window, self.root, 0, 0)?
-                    .reply()?;
-                (pos.dst_x, pos.dst_y)
-            } else {
-                (x, y)
+            let cursor = cursor.reply()?;
+            let origin = match self.window {
+                Some(window) => self.window_origin(window, &cursor),
+                None => Some((x, y)),
             };
-            blend(&mut data, w, origin, &cursor.reply()?);
+            if let Some(origin) = origin {
+                blend(&mut data, w, origin, &cursor);
+            }
         }
         Frame::x11(w, h, data)
     }
