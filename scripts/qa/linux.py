@@ -40,6 +40,44 @@ def command(op, **data):
     return response["Ok"]
 
 
+def check_monitor_order():
+    # RandR 1.5 virtual monitors need no physical outputs.
+    def displays():
+        return [s for s in command("sources")["targets"] if s["id"].startswith("display:")]
+
+    def monitor(width):
+        return next(s["id"] for s in displays() if f"{width} × 800" in s["label"])
+
+    try:
+        sp.run(["xrandr", "--setmonitor", "right", "780/204x800/205+500+0", "none"], check=True)
+    except FileNotFoundError:
+        print("Skipping virtual monitor checks. Install x11-xserver-utils for xrandr.")
+        return
+    try:
+        selected = monitor(780)
+        command("configure", settings=dict(target=selected, replay_enabled=False))
+        sp.run(["xrandr", "--setmonitor", "left", "500/160x800/205+0+0", "none"], check=True)
+        try:
+            assert monitor(780) == selected, "Reordering displays changed the selected monitor"
+            left = monitor(500)
+            command("configure", settings=dict(target=left, replay_enabled=False))
+        finally:
+            sp.run(["xrandr", "--delmonitor", "left"], check=True)
+        try:
+            command("screenshot")
+        except RuntimeError as error:
+            assert "disconnected" in str(error), error
+        else:
+            raise AssertionError("A different monitor replaced the missing screenshot source")
+        assert command("status")["settings"]["target"] == left
+        error = reject_switch(dict(target=left, desktop_audio="", microphone=""), replay_enabled=True)
+        assert "disconnected" in error, error
+        assert not command("status")["capture"]["active"]
+    finally:
+        sp.run(["xrandr", "--delmonitor", "right"], check=True)
+    print("X11 monitor selections survive reordering and reject disconnected displays")
+
+
 def offered_window(title):
     return next((t["id"] for t in command("sources")["targets"]
                  if t["label"] == title and t["id"].startswith("window:")), None)
@@ -135,11 +173,15 @@ def exercise():
             wait_for(lambda: (runtime / "dashboard.sock").is_socket(), "Dashboard did not start")
             sp.run([dashboard], check=True, timeout=15)
             assert app.poll() is None
+        check_monitor_order()
         settings = dict(target="display:0", width=640, height=360, fps=30,
                         replay_enabled=True, encoder="software", desktop_audio="default",
                         microphone="mic", preferences={"separate_tracks": True})
         check_monitor_rejected(command, settings)
         command("configure", settings=settings)
+        settings["target"] = command("status")["settings"]["target"]
+        assert settings["target"].startswith("display:x11:")
+
         def replay():
             status = command("status")
             if not status["capture"]["active"]:
