@@ -57,6 +57,18 @@ pub(crate) fn recognize(root: &Path, exe: &Path) -> Option<String> {
     identify(root, exe).map(|(name, _)| name)
 }
 
+pub(super) fn automatic_candidate(
+    root: &Path,
+    settings: &clipp_protocol::Settings,
+    exe: &Path,
+) -> bool {
+    // An explicit Off preset takes precedence over store and custom game matches.
+    match settings.preset_for(Some(exe)) {
+        Some(preset) => preset.mode != clipp_protocol::GameMode::Off,
+        None => recognize(root, exe).is_some(),
+    }
+}
+
 fn identify(root: &Path, exe: &Path) -> Option<(String, Option<StoreId>)> {
     if !local_drive(exe) {
         return None;
@@ -238,6 +250,33 @@ fn gog_title(dir: &Path, exe: &Path, exe_name: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn automatic_capture_respects_presets_without_hiding_registered_games() {
+        use clipp_protocol::{GameMode, GamePreset, Settings};
+
+        let scope = tempfile::tempdir().unwrap();
+        let root = scope.path();
+        let exe = root.join("Pilot.exe");
+        fs::write(&exe, []).unwrap();
+        let mut settings = Settings::default();
+        assert!(!automatic_candidate(root, &settings, &exe));
+        settings.game_presets.push(GamePreset {
+            executable: exe.clone(),
+            name: "Pilot".into(),
+            ..Default::default()
+        });
+        for mode in [GameMode::Clips, GameMode::Session] {
+            settings.game_presets[0].mode = mode;
+            assert!(automatic_candidate(root, &settings, &exe));
+        }
+        register(root, &exe, "Pilot").unwrap();
+        settings.game_presets[0].mode = GameMode::Off;
+        assert!(!automatic_candidate(root, &settings, &exe));
+        assert_eq!(recognize(root, &exe).as_deref(), Some("Pilot"));
+        settings.game_presets.clear();
+        assert!(automatic_candidate(root, &settings, &exe));
+    }
 
     #[test]
     #[cfg(windows)]

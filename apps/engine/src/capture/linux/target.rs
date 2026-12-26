@@ -197,7 +197,7 @@ impl GameFinder {
                 continue;
             };
             self.inspected.insert(ticket);
-            if title(root, settings, &exe).is_some() {
+            if games::automatic_candidate(root, settings, &exe) {
                 return Ok(Some(Arc::new(Binding {
                     ticket,
                     executable: Some(exe),
