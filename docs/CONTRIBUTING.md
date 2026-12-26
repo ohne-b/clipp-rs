@@ -134,7 +134,8 @@ It checks the portable build and setup with a separate per-user installer identi
 [Validation](../.github/workflows/validation.yml) skips draft PRs and most
 documentation changes. Changes to the changelog, license, packaged media guide
 or packaging files can trigger it. Ready PRs check formatting and run dashboard
-or workspace tests. Changes to scripts, workflows, release resources or the
+or workspace tests. The Linux job also lints and runs the private desktop test.
+Changes to scripts, workflows, release resources or the
 changelog also run the release tool tests. Main and manual runs also lint,
 package and test installation.
 Dispatch Validation on the branch for full checks before merging.
