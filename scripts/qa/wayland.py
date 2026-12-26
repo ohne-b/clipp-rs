@@ -117,6 +117,13 @@ def check_selection(portal, video):
         portal.session.Closed({})
         stopped(portal)
 
+    check_forget_during_screenshot(portal, previous)
+    start("display:0")
+    assert "restore_token" not in portal.selection
+    previous = portal.token
+    portal.session.Closed({})
+    stopped(portal)
+
     portal.kind = WINDOW
     start()
     assert portal.selection["types"] == WINDOW and not portal.selection["multiple"]
@@ -124,6 +131,11 @@ def check_selection(portal, video):
     assert (library / "display-token").read_text() == previous
     command("forget_display")
     assert not command("status")["capture"]["remembered_display"]
+    session = portal.session
+    images = screenshots()
+    command("screenshot")
+    check_image(images)
+    assert portal.session is session and not session.released
     wait_for(lambda: command("status")["capture"]["buffered_seconds"] >= 2, "No window replay")
     command("save", seconds=2)
     clip = wait_for(lambda: next(library.rglob("Clip-*.mp4"), None), "Missing replay")
@@ -133,6 +145,34 @@ def check_selection(portal, video):
     video.terminate()
     stopped(portal)
     print("Display restore, window selection, replay and PipeWire disconnect passed")
+
+
+def screenshots():
+    return set(library.rglob("Screenshot-*.png"))
+
+
+def check_image(before):
+    image = wait_for(lambda: next(iter(screenshots() - before), None), "Missing screenshot")
+    probe = sp.check_output(["ffprobe", "-v", "error", "-show_streams", "-of", "json", image], timeout=5)
+    stream = json.loads(probe)["streams"][0]
+    assert (stream["codec_name"], stream["width"], stream["height"]) == ("png", 640, 360)
+
+
+def check_forget_during_screenshot(portal, token):
+    portal.defer_start = True
+    images = screenshots()
+    command("screenshot")
+    reply = wait_for(lambda: portal.pending, "The screenshot did not request sharing")
+    assert portal.selection["restore_token"] == token
+    command("forget_display")
+    assert not (library / "display-token").exists()
+    portal.defer_start = False
+    portal.pending = None
+    reply()
+    check_image(images)
+    stopped(portal)
+    assert not command("status")["capture"]["remembered_display"], "Late grant restored the display"
+    print("A pending screenshot cannot reinstate a forgotten display")
 
 
 with ExitStack() as stack:
