@@ -8,7 +8,7 @@ enum Stream {
 }
 
 impl Stream {
-    fn next(&self, first: bool) -> Result<Option<Frame>> {
+    fn next(&mut self, first: bool) -> Result<Option<Frame>> {
         match self {
             Self::X11(reader) => reader.next().map(Some),
             Self::PipeWire(portal) => portal.next(first),
@@ -17,13 +17,13 @@ impl Stream {
 }
 
 pub(in crate::capture) struct Input {
-    stream: Stream,
+    stream: Mutex<Stream>,
     current: Mutex<Arc<Frame>>,
 }
 
 impl Input {
     pub fn open(selector: Selector, cursor: bool) -> Result<Self> {
-        let stream = match selector {
+        let mut stream = match selector {
             Selector::Display(_) | Selector::Window(_) => {
                 Stream::X11(Box::new(Reader::open(selector, cursor)?))
             }
@@ -36,7 +36,7 @@ impl Input {
             .context("No frames from selected source")?;
         selector.check()?;
         Ok(Self {
-            stream,
+            stream: Mutex::new(stream),
             current: Mutex::new(Arc::new(frame)),
         })
     }
@@ -48,7 +48,7 @@ impl Input {
     pub(super) fn next(&self) -> Result<Arc<Frame>> {
         // Wayland can send only damage. Keep the last frame for still
         // images and screenshots without building a queue of old frames.
-        let frame = self.stream.next(false)?;
+        let frame = self.stream.lock().unwrap().next(false)?;
         let mut current = self.current.lock().unwrap();
         if let Some(frame) = frame {
             ensure!(

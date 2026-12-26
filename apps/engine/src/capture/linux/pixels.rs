@@ -3,6 +3,7 @@ use anyhow::{Result, ensure};
 use x11rb::{
     connection::Connection,
     protocol::{
+        Event,
         composite::{ConnectionExt as _, Redirect},
         xfixes::{ConnectionExt as _, GetCursorImageReply},
         xproto::*,
@@ -33,6 +34,8 @@ impl Reader {
                 // Read the redirected backing pixmap. Cropping the root would
                 // also capture other applications covering the selection.
                 x.composite_query_version(0, 4)?.reply()?;
+                let mask = ChangeWindowAttributesAux::new().event_mask(EventMask::STRUCTURE_NOTIFY);
+                x.change_window_attributes(ticket.xid, &mask)?.check()?;
                 x.composite_redirect_window(ticket.xid, Redirect::AUTOMATIC)?
                     .check()?;
                 let pixmap = x.generate_id()?;
@@ -55,7 +58,42 @@ impl Reader {
         })
     }
 
-    pub fn next(&self) -> Result<Frame> {
+    // XComposite gives a window a new backing pixmap when mapped or
+    // resized. The previous pixmap remains readable but freezes in time.
+    fn refresh_window(&mut self, window: Window) -> Result<()> {
+        let mut remapped = false;
+        while let Some(event) = self.x.poll_for_event()? {
+            match event {
+                Event::DestroyNotify(_) => anyhow::bail!("The selected window closed"),
+                Event::MapNotify(_) => remapped = true,
+                Event::ConfigureNotify(event)
+                    if (event.width, event.height) != (self.region.2, self.region.3) =>
+                {
+                    remapped = true;
+                }
+                _ => {}
+            }
+        }
+        if remapped {
+            let pixmap = self.x.generate_id()?;
+            self.x
+                .composite_name_window_pixmap(window, pixmap)?
+                .check()?;
+            let size = self.x.get_geometry(pixmap)?.reply()?;
+            ensure!(
+                (size.width, size.height) == (self.region.2, self.region.3),
+                "Window size changed. Restart capture"
+            );
+            self.x.free_pixmap(self.source)?;
+            self.source = pixmap;
+        }
+        Ok(())
+    }
+
+    pub fn next(&mut self) -> Result<Frame> {
+        if let Some(window) = self.window {
+            self.refresh_window(window)?;
+        }
         let (x, y, w, h) = self.region;
         let reply = self
             .x

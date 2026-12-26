@@ -95,6 +95,16 @@ def exercise():
                 command("screenshot")
                 image = probe(media("Screenshot-*.png"))[0]
                 assert (image["width"], image["height"]) == (480, 320), image
+
+                # XComposite leaves the old pixmap readable after a resize.
+                # A stale image must never turn into a frozen recording.
+                settings["replay_enabled"] = True
+                command("configure", settings=settings)
+                wait_for(replay, "No window replay")
+                xid = sp.check_output(["xdotool", "search", "--name", "^Fixture$"], text=True).strip()
+                sp.run(["xdotool", "windowsize", xid, "560", "360"], check=True)
+                wait_for(lambda: not command("status")["capture"]["active"], "Stale window recording")
+                assert "Window size changed" in command("status")["last_event"]
             finally:
                 window.terminate()
         assert all(t["id"] != settings["target"] for t in command("sources")["targets"])
