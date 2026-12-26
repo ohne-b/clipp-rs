@@ -21,6 +21,7 @@ fn run() -> Result<()> {
         if first == "--update-public-key" && args.len() == 1 {
             return updates::print_public_key();
         }
+        #[cfg(windows)]
         if first == "--update-helper" && args.len() == 3 {
             return updates::run_helper(
                 args[1].to_str().unwrap_or_default(),
