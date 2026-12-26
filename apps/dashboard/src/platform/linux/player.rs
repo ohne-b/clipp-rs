@@ -150,11 +150,14 @@ impl Player {
         if self.seeking() || self.start_progress.is_some() {
             return Ok(None);
         }
-        let Some(sample) = self
-            .sink
-            .try_pull_sample(ClockTime::ZERO)
-            .or_else(|| self.sink.try_pull_preroll(ClockTime::ZERO))
-        else {
+        // A sample pull discards the sink's preroll. After a paused seek
+        // there is only a preroll buffer, until the user resumes playback.
+        let sample = if self.playing() {
+            self.sink.try_pull_sample(ClockTime::ZERO)
+        } else {
+            self.sink.try_pull_preroll(ClockTime::ZERO)
+        };
+        let Some(sample) = sample else {
             return Ok(None);
         };
         let caps = sample.caps().context("Missing video format")?;
