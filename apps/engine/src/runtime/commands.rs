@@ -195,8 +195,6 @@ impl Engine {
         let state = self.capture.state();
         let restart = old_mode != next_mode
             || !super::capture_settings::same_stream(&old_capture, &next_capture)
-            || old_capture.replay_seconds != next_capture.replay_seconds
-            || old_capture.replay_buffer_seconds() != next_capture.replay_buffer_seconds()
             || (next.replay_enabled && !state.active && next == self.settings);
         ensure!(
             !restart || !state.recording,
@@ -267,6 +265,8 @@ impl Engine {
         self.media
             .budget_gib
             .store(limit, std::sync::atomic::Ordering::Release);
+        self.capture
+            .set_replay_limit(next_capture.replay_buffer_seconds());
         if next.game_presets != self.settings.game_presets {
             self.capture.set_presets(&next.game_presets);
         }

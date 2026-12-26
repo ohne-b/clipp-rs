@@ -154,6 +154,14 @@ impl Capture {
         self.detector.set_presets(presets);
     }
 
+    pub fn set_replay_limit(&mut self, seconds: u32) {
+        if let Some(run) = &mut self.run {
+            // The next tick pins pending saves before pruning. A longer
+            // buffer fills from the footage still available at run.first.
+            run.retain = seconds;
+        }
+    }
+
     pub fn start_armed(
         &mut self,
         settings: &Settings,
