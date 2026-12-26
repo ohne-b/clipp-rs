@@ -1,6 +1,7 @@
 //! X11 source discovery. Tickets expire on DestroyNotify, even if a client
 //! immediately creates a window with the same XID.
 use anyhow::{Context, Result, ensure};
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use std::{
     collections::HashMap,
     fs,
@@ -101,6 +102,14 @@ impl Desktop {
                 height: m.height,
             })
             .collect())
+    }
+
+    // Both the display order and the numeric atom can change between logins.
+    // Use the RandR name only at selection time, never in the frame loop.
+    pub fn display_id(&self, monitor: Monitor) -> Result<String> {
+        let name = self.connection.get_atom_name(monitor.output)?.reply()?.name;
+        ensure!((1..=768).contains(&name.len()), "Invalid X11 monitor name");
+        Ok(format!("display:x11:{}", URL_SAFE_NO_PAD.encode(name)))
     }
 
     fn property(&self, window: Window, atom: Atom) -> Option<GetPropertyReply> {
@@ -227,10 +236,24 @@ impl Desktop {
     }
 }
 
-pub(super) fn monitor(index: usize) -> Result<Monitor> {
-    desktop()?
+pub(super) fn default_display() -> Result<String> {
+    let x = desktop()?;
+    let monitor = x
         .monitors()?
-        .get(index)
-        .copied()
-        .context("The selected display is disconnected")
+        .into_iter()
+        .next()
+        .context("No connected display")?;
+    x.display_id(monitor)
+}
+
+pub(super) fn monitor(target: &str) -> Result<Monitor> {
+    let x = desktop()?;
+    let mut selected = None;
+    for monitor in x.monitors()? {
+        if x.display_id(monitor)? == target {
+            ensure!(selected.is_none(), "Ambiguous X11 display name");
+            selected = Some(monitor);
+        }
+    }
+    selected.context("The selected display is disconnected. Select a display again")
 }
