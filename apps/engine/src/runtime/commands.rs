@@ -200,16 +200,14 @@ impl Engine {
         old_capture
             .screenshot_hotkey
             .clone_from(&next.screenshot_hotkey);
-        let status = self.capture.status();
-        let recording = status["recording"].as_bool().unwrap_or(false);
-        let active = status["active"].as_bool().unwrap_or(false);
+        let state = self.capture.state();
         let restart = graph_changed
             || options_changed
             || old_mode != next_mode
             || old_capture != next_capture
-            || (next.replay_enabled && !active && next == self.settings);
+            || (next.replay_enabled && !state.active && next == self.settings);
         ensure!(
-            !restart || !recording,
+            !restart || !state.recording,
             "Stop the current session before changing capture settings"
         );
         self.tray.bind(&next)?;
@@ -219,7 +217,7 @@ impl Engine {
                 && next_mode != clipp_protocol::GameMode::Off
                 && (next.target != clipp_protocol::AUTO_GAME || selected_window.is_some());
             if restart {
-                if active {
+                if state.active {
                     self.capture.stop_input()?;
                     self.collect();
                 }
@@ -245,7 +243,7 @@ impl Engine {
             if restart {
                 let _ = self.capture.stop_input();
                 self.collect();
-                if active && self.settings.replay_enabled {
+                if state.active && self.settings.replay_enabled {
                     let (old, _) =
                         super::effective(&self.settings, self.selected_window.as_deref());
                     let _ = self.capture.start(&old, self.selected_window.as_deref());
@@ -386,11 +384,11 @@ impl Engine {
                     mode != clipp_protocol::GameMode::Off,
                     "Recording is off in this game’s preset"
                 );
-                let state = self.capture.status();
-                if state["recording"] == true {
+                let state = self.capture.state();
+                if state.recording {
                     return Ok(json!({"accepted":true}));
                 }
-                let started = state["active"] != true;
+                let started = !state.active;
                 if started {
                     self.capture
                         .start(&settings, self.selected_window.as_deref())?;
