@@ -10,7 +10,7 @@ import tempfile
 import time
 
 from gi.repository import GLib
-from screencast import DISPLAY, WINDOW, ScreenCast
+from screencast import DISPLAY, EMBEDDED, HIDDEN, METADATA, WINDOW, ScreenCast
 
 runtime = Path(os.environ["XDG_RUNTIME_DIR"])
 if (os.environ.get("CLIPP_SCOPE") != "linux-smoke" or runtime != Path.home() / "run"
@@ -63,6 +63,31 @@ def command(op, expect_error=False, **data):
     return response[key]
 
 
+def check_cursor_modes(portal):
+    # Cancel at Start so we can inspect SelectSources without opening a stream.
+    portal.cancel = True
+    for modes, show, expected in [
+        (EMBEDDED | METADATA, False, METADATA),
+        (HIDDEN | METADATA, False, HIDDEN),
+        (EMBEDDED, False, None),
+        (HIDDEN, True, HIDDEN),
+        (EMBEDDED | HIDDEN, True, EMBEDDED),
+    ]:
+        portal.cursor_modes = modes
+        portal.selection = None
+        settings = dict(target="portal:window", desktop_audio="", replay_enabled=True,
+                        recording_options={"capture_cursor": show})
+        error = command("configure", settings=settings, expect_error=True)
+        if expected is None:
+            assert "hide the cursor" in error and portal.selection is None, error
+        else:
+            assert "cancelled" in error.lower(), error
+            assert portal.selection["cursor_mode"] == expected, (modes, show, portal.selection)
+        stopped(portal)
+    portal.cancel = False
+    print("Cursor requests respect the modes advertised by the desktop")
+
+
 def video_node():
     for obj in json.loads(sp.check_output(["pw-dump"], timeout=4)):
         if obj["type"] == "PipeWire:Interface:Node":
@@ -83,6 +108,7 @@ def stopped(portal):
 
 
 def check_rejections(portal):
+    check_cursor_modes(portal)
     for kind, cancel, revoke, reason in [
         (WINDOW, True, False, "cancelled"),
         (DISPLAY, False, False, "different source"),

@@ -12,6 +12,24 @@ use tokio::time::timeout;
 
 const CLOSED: &str = "The desktop stopped sharing";
 
+fn cursor_mode(modes: CursorMode, show: bool) -> Result<CursorMode> {
+    if show && modes.contains(CursorMode::EMBEDDED) {
+        return Ok(CursorMode::EMBEDDED);
+    }
+    // The encoder reads pixels only. Separate cursor metadata leaves
+    // those pixels untouched on desktops without a hidden mode.
+    if modes.contains(CursorMode::HIDDEN) {
+        return Ok(CursorMode::HIDDEN);
+    }
+    if modes.contains(CursorMode::METADATA) {
+        return Ok(CursorMode::METADATA);
+    }
+    if modes.contains(CursorMode::EMBEDDED) {
+        bail!("The desktop cannot hide the cursor. Enable Record mouse cursor to continue")
+    }
+    bail!("The desktop did not offer a supported cursor mode")
+}
+
 struct Grant {
     session: Arc<Session<Screencast>>,
     watch: tokio::task::JoinHandle<()>,
@@ -147,12 +165,7 @@ impl Share {
             .set_multiple(false);
         if portal.version() >= 2 {
             let modes = portal.available_cursor_modes().await?;
-            let mode = if cursor && modes.contains(CursorMode::EMBEDDED) {
-                CursorMode::EMBEDDED
-            } else {
-                CursorMode::HIDDEN
-            };
-            options = options.set_cursor_mode(mode);
+            options = options.set_cursor_mode(cursor_mode(modes, cursor)?);
         }
         // A newly opened window can only be identified heuristically by
         // some compositors. Restore displays only, never guess a window.
@@ -191,6 +204,21 @@ impl Share {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cursor_requests_never_expose_a_hidden_pointer_or_send_unknown_flags() {
+        let hidden = CursorMode::HIDDEN;
+        let embedded = CursorMode::EMBEDDED;
+        let metadata = CursorMode::METADATA;
+        for show in [false, true] {
+            assert!(cursor_mode(CursorMode::empty(), show).is_err());
+            assert_eq!(cursor_mode(metadata, show).unwrap(), metadata);
+            assert_eq!(cursor_mode(hidden | metadata, show).unwrap(), hidden);
+        }
+        assert!(cursor_mode(embedded, false).is_err());
+        assert_eq!(cursor_mode(embedded | metadata, false).unwrap(), metadata);
+        assert_eq!(cursor_mode(embedded | hidden, true).unwrap(), embedded);
+    }
 
     #[test]
     fn a_window_grant_must_explicitly_identify_one_window() {

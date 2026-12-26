@@ -72,6 +72,11 @@ Start with H.264 and a lower resolution if recording falls behind. HEVC and
 AV1 require corresponding FFmpeg encoders and GStreamer decoders. This preview
 records SDR. Application-only audio, push to talk and HDR are unavailable.
 
+On Wayland, **Record mouse cursor** includes the pointer when the desktop
+can embed it in the video. A desktop that sends the pointer separately
+produces a recording without it. If you turn the setting off and the desktop
+can only share video with the pointer visible, capture stops with a message.
+
 ## Desktop controls
 
 - If the desktop ends sharing or a selected source disappears, Replay turns
