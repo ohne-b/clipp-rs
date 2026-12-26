@@ -168,6 +168,10 @@ export component Player inherits FocusScope {
     stage := Rectangle {
         x: 0px; y: root.video-top; width: root.video-width; height: root.video-height;
         background: Theme.player;
+        if Store.playback-ready && Store.playback-frame.width > 0: Image {
+            width: parent.width; height: parent.height;
+            source: Store.playback-frame; image-fit: contain;
+        }
         if Store.playback-ready: TouchArea {
             mouse-cursor: root.fullscreen && !floating.visible ? none : pointer;
             pointer-event(event) => { if event.kind == PointerEventKind.move { root.wake-controls(); } }

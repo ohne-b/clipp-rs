@@ -25,6 +25,7 @@ cpal = "0.15.3"
 [target.'cfg(target_os = "linux")'.dependencies]
 gst = { package = "gstreamer", version = "0.24" }
 gst-app = { package = "gstreamer-app", version = "0.24" }
+gst-video = { package = "gstreamer-video", version = "0.24" }
 rfd = "0.18"
 
 [target.'cfg(windows)'.dependencies]
