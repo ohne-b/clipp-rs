@@ -71,6 +71,11 @@ acknowledges admission to the media queue and reports the result in Status.
 | [Linux identity](../crates/protocol/src/pipe/linux.rs) | Require private, user-owned runtime directories and matching peer UIDs on both ends. Hold a lock while serving the versioned socket so only its owner can replace a stale endpoint. |
 | [Dispatch](../apps/engine/src/ipc.rs) | Eight connections, a 32-event engine queue and per-request deadlines. |
 
+On shutdown the recorder closes the listener and gives admitted connections
+up to 250 ms to finish their replies. Joining the command thread lets the
+Unix listener remove its socket before releasing the recorder lease. The
+next startup can still replace a stale socket after an abnormal exit.
+
 The engine advertises cursor, mixer and sound preferences in the optional
 top-level `recording_options` field of Status. The separate `encoding` block
 contains the video format, performance preference, AAC rate and microphone
