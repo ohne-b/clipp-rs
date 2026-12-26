@@ -372,7 +372,7 @@ mod tests {
         ensure!(status.success(), "Generate a synthetic test clip");
         let mut player = Player::load(None, &path, &mut None, true, 50)?;
         let image = next_image(&mut player)?;
-        assert_eq!((image.width(), image.height()), (320, 180));
+        assert_eq!((image.size().width, image.size().height), (320, 180));
         assert!(!player.has_audio());
         player.pause()?;
         player.seek(0.5)?;
