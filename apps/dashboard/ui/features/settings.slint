@@ -53,7 +53,7 @@ export component Settings inherits Rectangle {
                 quiet: true; selected: root.audio; symbol: @image-url("../../../../assets/icons/volume.svg");
                 clicked => { root.visit-settings(SettingsSection.audio); }
             }
-            if Store.has-presets: Action {
+            if Store.has-presets && !Store.portal-capture: Action {
                 label: "Game presets"; height: 38px; horizontal-stretch: 1; align-left: true;
                 quiet: true; selected: root.presets; symbol: Store.fallback-game-icon;
                 clicked => { root.visit-settings(SettingsSection.presets); }
@@ -152,13 +152,18 @@ export component Settings inherits Rectangle {
                     color: Theme.muted; font-size: 12px; wrap: word-wrap;
                 }
             }
-            if root.capture: GroupLabel { text: "GAME, WINDOW OR DISPLAY"; }
+            if root.capture: GroupLabel { text: Store.portal-capture ? "DISPLAY OR WINDOW" : "GAME, WINDOW OR DISPLAY"; }
             if root.capture: SettingsGroup {
                 SettingRow {
-                    label: "Capture mode";
-                    DropDown { model: ["Desktop","Game","Window"]; current-index <=> Store.source-mode; accessible-label: "Capture mode"; selected => { Store.select-mode(self.current-index); if Store.target-index >= 0 { Store.save-settings(); } } }
+                    label: "Capture mode"; last: Store.portal-capture;
+                    if Store.portal-capture: DropDown {
+                        model: ["Desktop", "Window"]; current-index: Store.source-mode == 2 ? 1 : 0;
+                        accessible-label: "Capture mode";
+                        selected(index) => { Store.select-mode(index == 1 ? 2 : 0); Store.save-settings(); }
+                    }
+                    if !Store.portal-capture: DropDown { model: ["Desktop","Game","Window"]; current-index <=> Store.source-mode; accessible-label: "Capture mode"; selected => { Store.select-mode(self.current-index); if Store.target-index >= 0 { Store.save-settings(); } } }
                 }
-                SettingRow {
+                if !Store.portal-capture: SettingRow {
                     label: Store.source-mode == 0 ? "Display" : Store.source-mode == 1 ? "Game" : "Window";
                     if Store.mode-targets.length > 0: DropDown {
                         model: Store.mode-targets; current-index <=> Store.mode-index; accessible-label: "Capture target";
@@ -171,12 +176,16 @@ export component Settings inherits Rectangle {
                     add-game := Action { label: "Add custom game"; enabled: Store.connected; clicked => { Store.add-custom-game(); } }
                 }
             }
+            if root.capture && Store.portal-capture: Text {
+                text: "When recording starts, your desktop asks which source to share. It may remember a display selection.";
+                color: Theme.muted; font-size: 12px; wrap: word-wrap;
+            }
             if root.audio: AudioSettings {}
             if root.quality: GroupLabel { text: "VIDEO AND REPLAY"; }
             if root.quality: SettingsGroup {
                 SettingRow { label: "Resolution"; SettingChoice { model: Store.size-options; current-index <=> Store.size-index; accessible-label: "Resolution"; } }
                 SettingRow { label: "Frame rate"; SettingChoice { model: Store.fps-options; current-index <=> Store.fps-index; accessible-label: "Frame rate"; } }
-                SettingRow { label: "Encoder"; SettingChoice { model: ["Automatic", "Software", "NVIDIA NVENC", "Intel Quick Sync", "AMD AMF"]; current-index <=> Store.encoder-index; accessible-label: "Encoder"; } }
+                SettingRow { label: "Encoder"; SettingChoice { model: Store.linux ? ["Automatic", "Software", "NVIDIA NVENC", "VA-API"] : ["Automatic", "Software", "NVIDIA NVENC", "Intel Quick Sync", "AMD AMF"]; current-index <=> Store.encoder-index; accessible-label: "Encoder"; } }
                 if Store.has-encoding: SettingRow {
                     label: "Video format";
                     SettingChoice { model: Store.format-options; current-index <=> Store.format-index; accessible-label: "Video format"; }
@@ -193,7 +202,7 @@ export component Settings inherits Rectangle {
                 }
             }
             if root.quality && Store.has-encoding && Store.format-index > 0: Text {
-                text: Store.format-index >= 3
+                text: Store.linux ? "Playback requires a compatible GStreamer decoder. Choose H.264 for wider compatibility." : Store.format-index >= 3
                     ? "Use HDR with an HDR source and Windows HDR enabled. Playback requires a compatible decoder and display."
                     : "Playback requires a compatible Windows decoder. Choose H.264 for wider compatibility.";
                 color: Theme.muted; font-size: 12px; wrap: word-wrap;
@@ -223,6 +232,12 @@ export component Settings inherits Rectangle {
                     ? "Hardware acceleration unavailable. Using software rendering for this session."
                     : "Use the GPU to draw the dashboard. Close and reopen the dashboard to apply changes.";
                 color: Theme.muted; font-size: 12px; wrap: word-wrap;
+            }
+            if root.alerts && Store.linux: SettingsGroup {
+                SettingRow {
+                    label: "Finish recording and close clipp-rs"; last: true; control-width: quit.preferred-width;
+                    quit := Action { label: "Quit clipp-rs"; enabled: Store.connected; clicked => { Store.quit-recorder(); } }
+                }
             }
             if root.alerts && Store.has-start-clips-muted: GroupLabel { text: "PLAYBACK"; }
             if root.alerts && Store.has-start-clips-muted: SettingsGroup {

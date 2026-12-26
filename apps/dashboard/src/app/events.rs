@@ -408,6 +408,16 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         }};
     }
 
+    #[cfg(target_os = "linux")]
+    {
+        let state = Rc::downgrade(app);
+        let weak = ui.as_weak();
+        ui.global::<crate::Store>().on_quit_recorder(move || {
+            if let (Some(app), Some(ui)) = (state.upgrade(), weak.upgrade()) {
+                app.borrow().request(&ui, Command::Quit);
+            }
+        });
+    }
     on!(on_dispatch, |app, ui| {
         app.borrow_mut().dispatch(&ui);
     });

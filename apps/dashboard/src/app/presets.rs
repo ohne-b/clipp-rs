@@ -154,6 +154,7 @@ impl Editor {
                         "nvenc" => "NVIDIA NVENC",
                         "qsv" => "Intel Quick Sync",
                         "amf" => "AMD AMF",
+                        "vaapi" => "VA-API",
                         other => other,
                     }
                     .into()

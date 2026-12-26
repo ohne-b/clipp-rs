@@ -536,7 +536,11 @@ impl Capture {
 
     pub fn status_for_target(&mut self, target: &str, selected: Option<&Binding>) -> Value {
         let mut status = self.status();
-        status["game_detection"] = true.into();
+        #[cfg(windows)]
+        let games = true;
+        #[cfg(target_os = "linux")]
+        let games = !crate::linux::wayland();
+        status["game_detection"] = games.into();
         let selector =
             Self::source(self.run.as_ref().map(|run| run.selector), target, selected).ok();
         if let Some((exe, game)) = self.detector.status_game(selector) {

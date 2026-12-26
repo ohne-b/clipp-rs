@@ -15,6 +15,9 @@ pub(crate) const SIZES: [(u32, u32); 6] = [
 pub(crate) const FPS: [u32; 4] = [24, 30, 60, 120];
 pub(crate) const BUFFER: [u32; 6] = [15, 30, 60, 120, 180, 300];
 pub(crate) const BITRATE: [u32; 8] = [3000, 6000, 12000, 20000, 35000, 50000, 70000, 100000];
+#[cfg(target_os = "linux")]
+const FORMATS: [VideoFormat; 3] = [VideoFormat::H264, VideoFormat::Hevc, VideoFormat::Av1];
+#[cfg(windows)]
 const FORMATS: [VideoFormat; 5] = [
     VideoFormat::H264,
     VideoFormat::Hevc,
@@ -30,6 +33,9 @@ const AUDIO_RATES: [AudioBitrate; 3] = [
 const RETENTION: [u32; 4] = [0, 7, 14, 30];
 const BUDGET: [u32; 8] = [0, 5, 10, 25, 50, 100, 250, 500];
 const TALK: [u16; 4] = [0, 0xA3, 0xA5, 4];
+#[cfg(target_os = "linux")]
+pub(crate) const ENCODERS: [&str; 4] = ["auto", "software", "nvenc", "vaapi"];
+#[cfg(windows)]
 pub(crate) const ENCODERS: [&str; 5] = ["auto", "software", "nvenc", "qsv", "amf"];
 
 impl From<&Settings> for Shortcuts {
@@ -231,7 +237,11 @@ pub(crate) fn populate(ui: &Dashboard, settings: &Settings, sources: &mut Source
 pub(crate) fn capture_caption(ui: &Dashboard, settings: &Settings, sources: &Sources) {
     let store = ui.global::<Store>();
     ui.set_capture_source(capture_source(&settings.target, &sources.targets).into());
-    ui.set_source_is_window(settings.target.starts_with("window:") || settings.target == AUTO_GAME);
+    ui.set_source_is_window(
+        settings.target.starts_with("window:")
+            || settings.target == "portal:window"
+            || settings.target == AUTO_GAME,
+    );
     store.set_automatic_game(settings.target == AUTO_GAME);
     ui.set_replay_duration(settings.replay_seconds as i32);
     store.set_recording_quality(format!("{}p · {} FPS", settings.height, settings.fps).into());
@@ -430,6 +440,8 @@ pub(crate) fn source_mode(ui: &Dashboard, sources: &Sources, selected: i32, curr
 }
 
 fn populate_sources(ui: &Dashboard, sources: &mut Sources, target: &str, desktop: &str, mic: &str) {
+    ui.global::<Store>()
+        .set_portal_capture(sources.targets.iter().any(|c| c.id == "portal:window"));
     let (index, options) = source_options(&mut sources.targets, target, "Current target");
     ui.set_target_options(options);
     ui.set_target_index(index);
@@ -460,6 +472,14 @@ fn choice<T: Copy>(values: &[T], index: i32, prior: T) -> T {
 }
 
 fn capture_source(target: &str, sources: &[Choice]) -> String {
+    if sources.iter().any(|c| c.id == "portal:window") {
+        return if target == "portal:window" {
+            "Shared window"
+        } else {
+            "Shared display"
+        }
+        .into();
+    }
     if let Some(index) = target
         .strip_prefix("display:")
         .and_then(|n| n.parse::<u32>().ok())

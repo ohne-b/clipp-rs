@@ -87,7 +87,7 @@ export component AudioSettings inherits VerticalLayout {
                 }
             }
         }
-        SettingRow {
+        if !Store.linux: SettingRow {
             label: "Push to talk";
             SettingChoice {
                 accessible-label: "Push to talk";
