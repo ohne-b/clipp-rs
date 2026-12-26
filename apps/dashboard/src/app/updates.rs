@@ -1,8 +1,11 @@
 use super::App;
 use crate::{Dashboard, UpdateAction, UpdateView, platform::client::Job};
+#[cfg(windows)]
 use anyhow::{Context, Result, bail, ensure};
 use clipp_protocol::{Command, UpdatePhase, UpdateStatus};
-use std::path::{Component, Path, PathBuf, Prefix};
+use std::path::Path;
+#[cfg(windows)]
+use std::path::{Component, PathBuf, Prefix};
 
 impl App {
     pub(super) fn show_update(&mut self, ui: &Dashboard, status: UpdateStatus, fresh: bool) {
@@ -58,6 +61,7 @@ impl App {
         self.request_update(ui, command);
     }
 
+    #[cfg(windows)]
     pub(super) fn uninstall(&self, ui: &Dashboard) -> Result<()> {
         ensure!(self.update.installed, "This copy of clipp-rs is portable");
         ensure!(
@@ -91,10 +95,12 @@ impl App {
     }
 }
 
+#[cfg(windows)]
 fn matches_executable(executable: Option<&Path>, directory: &Path) -> bool {
     executable.is_some_and(|path| path == directory.join("clipp-dashboard.exe"))
 }
 
+#[cfg(windows)]
 pub(super) fn for_dashboard(
     mut status: UpdateStatus,
     executable: Option<&Path>,
@@ -118,6 +124,7 @@ pub(super) fn for_dashboard(
     }
 }
 
+#[cfg(windows)]
 fn setup_path(canonical: &Path) -> Result<PathBuf> {
     let mut components = canonical.components();
     let Some(Component::Prefix(prefix)) = components.next() else {
@@ -128,6 +135,26 @@ fn setup_path(canonical: &Path) -> Result<PathBuf> {
     };
     // The NSIS uninstaller compares its directory with the registered DOS path.
     Ok(PathBuf::from(format!("{}:", char::from(drive))).join(components.as_path()))
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn for_dashboard(
+    mut status: UpdateStatus,
+    _executable: Option<&Path>,
+    registered: Option<&Path>,
+) -> UpdateStatus {
+    let Some(location) = registered else {
+        return UpdateStatus::default();
+    };
+    if status.install_dir.as_deref() != Some(location) {
+        return UpdateStatus {
+            installed: true,
+            install_dir: Some(location.to_owned()),
+            ..UpdateStatus::default()
+        };
+    }
+    status.installed = true;
+    status
 }
 
 fn check_on_launch(status: &UpdateStatus) -> bool {
@@ -146,6 +173,10 @@ pub(super) fn update_view(status: &UpdateStatus) -> UpdateView {
         Phase::Checking | Phase::Downloading | Phase::Installing
     );
     let version = status.version.as_deref();
+    #[cfg(windows)]
+    let package_installer = false;
+    #[cfg(target_os = "linux")]
+    let package_installer = status.install_dir.as_deref() == Some(Path::new("/usr/lib/clipp-rs"));
     let label = match status.phase {
         Phase::Idle if !status.installed => "Portable build · update manually".into(),
         Phase::Idle if !status.can_install => "Update checking is unavailable".into(),
@@ -159,6 +190,7 @@ pub(super) fn update_view(status: &UpdateStatus) -> UpdateView {
         Phase::Ready => version.map_or("Ready to install".into(), |v| {
             format!("Ready to install v{v}")
         }),
+        Phase::Installing if package_installer => "Opening package installer…".into(),
         Phase::Installing => "Preparing to install and restart…".into(),
         Phase::Cancelled => "Update cancelled".into(),
         Phase::Error => "Update couldn’t finish".into(),
@@ -166,6 +198,7 @@ pub(super) fn update_view(status: &UpdateStatus) -> UpdateView {
     let (action, action_label) = match status.phase {
         Phase::Available => (UpdateAction::Download, "Download"),
         Phase::Downloading => (UpdateAction::Cancel, "Cancel download"),
+        Phase::Ready if package_installer => (UpdateAction::Install, "Open package installer"),
         Phase::Ready => (UpdateAction::Install, "Install and restart"),
         _ if retry && version.is_some() => (UpdateAction::Download, "Retry download"),
         _ => (UpdateAction::None, ""),
@@ -293,6 +326,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn setup_receives_a_local_drive_path() {
         assert_eq!(
             setup_path(Path::new(r"\\?\D:\My apps\clipp-rs\Uninstall.exe")).unwrap(),
@@ -319,6 +353,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn verified_local_installation_still_exposes_uninstall_without_engine_status() {
         let directory = Path::new(r"\\?\D:\My apps\clipp-rs");
         let executable = directory.join("clipp-dashboard.exe");

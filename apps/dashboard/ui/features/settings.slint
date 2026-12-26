@@ -367,7 +367,7 @@ export component Settings inherits Rectangle {
                                 Rectangle {
                                     background: Theme.raised; border-radius: Theme.group-radius; border-width: 1px; border-color: Theme.border;
                                     text := Text { x: 14px; y: 14px; width: parent.width - 28px; color: Theme.text; font-size: 12px; wrap: word-wrap;
-                                        text: Store.update.installed ? "Check for a new release, then choose when to download and install it. Installing finishes any active recording." : "This portable copy updates manually. Download the next portable ZIP from Release notes.";
+                                        text: Store.update.installed ? "Check for a new release, then choose when to download and install it. Installing finishes any active recording." : Store.linux ? "For source builds, update from the repository. Packaged releases are available in Release notes." : "This portable copy updates manually. Download the next portable ZIP from Release notes.";
                                     }
                                 }
                             }
@@ -423,8 +423,8 @@ export component Settings inherits Rectangle {
                 }
             }
             if root.updates: Rectangle { height: 6px; }
-            if root.updates && Store.update.installed: GroupLabel { text: "Installation"; }
-            if root.updates && Store.update.installed: SettingsGroup {
+            if root.updates && Store.update.installed && !Store.linux: GroupLabel { text: "Installation"; }
+            if root.updates && Store.update.installed && !Store.linux: SettingsGroup {
                 HorizontalLayout {
                     padding-top: 9px; padding-bottom: 9px; spacing: 12px;
                     Text {

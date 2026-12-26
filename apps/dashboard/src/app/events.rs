@@ -530,6 +530,7 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
         }
         app.borrow().update_action(&ui, action);
     });
+    #[cfg(windows)]
     on!(on_uninstall, |app, ui| {
         let result = dialogs::confirm_uninstall(&ui).and_then(|confirmed| {
             if confirmed {

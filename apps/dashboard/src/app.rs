@@ -234,6 +234,8 @@ fn bind_dashboard(
     jobs: SyncSender<Job>,
     updates: Receiver<Update>,
 ) -> Rc<RefCell<App>> {
+    ui.global::<crate::Store>()
+        .set_linux(cfg!(target_os = "linux"));
     let executable = std::env::current_exe()
         .and_then(|path| path.canonicalize())
         .ok();
