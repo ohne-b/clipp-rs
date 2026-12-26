@@ -209,8 +209,8 @@ pub(crate) fn run() -> Result<()> {
     };
     let library = Library::open(
         library_root.clone(),
-        tools.join("ffmpeg.exe"),
-        tools.join("ffprobe.exe"),
+        tools.join(clipp_protocol::media::executable("ffmpeg")),
+        tools.join(clipp_protocol::media::executable("ffprobe")),
     )
     .map_err(anyhow::Error::msg)?;
     let retention = if storage_notice.is_none() {

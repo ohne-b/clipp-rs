@@ -1,12 +1,44 @@
 use crate::Settings;
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
-use std::path::{Component, Path, PathBuf, Prefix};
+#[cfg(windows)]
+use std::path::Prefix;
+use std::path::{Component, Path, PathBuf};
 
+pub fn local_path(path: &Path) -> bool {
+    #[cfg(windows)]
+    if !matches!(path.components().next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)))
+    {
+        return false;
+    }
+    path.is_absolute()
+}
+
+pub fn executable_path(path: &Path) -> bool {
+    local_path(path)
+        && !path.components().any(|c| c == Component::ParentDir)
+        && (!cfg!(windows)
+            || path
+                .extension()
+                .is_some_and(|s| s.eq_ignore_ascii_case("exe")))
+}
+
+#[cfg(windows)]
 pub fn executable_key(path: &Path) -> String {
     normalized_path(path).to_string_lossy().to_lowercase()
 }
 
+#[cfg(not(windows))]
+pub fn executable_key(path: &Path) -> String {
+    normalized_path(path).to_string_lossy().into_owned()
+}
+
+#[cfg(not(windows))]
+pub fn normalized_path(path: &Path) -> PathBuf {
+    path.components().collect()
+}
+
+#[cfg(windows)]
 pub fn normalized_path(path: &Path) -> PathBuf {
     let mut key = PathBuf::new();
     for component in path.components() {
@@ -87,12 +119,7 @@ impl GamePreset {
     pub fn validate(&self) -> Result<()> {
         let path = &self.executable;
         ensure!(
-            path.is_absolute()
-                && matches!(path.components().next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)))
-                && !path.components().any(|c| c == Component::ParentDir)
-                && path
-                    .extension()
-                    .is_some_and(|s| s.eq_ignore_ascii_case("exe"))
+            executable_path(path)
                 && path
                     .to_str()
                     .is_some_and(|s| s.len() <= 1024 && !s.contains('\0')),
@@ -113,6 +140,16 @@ impl GamePreset {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_presets_keep_case_and_reject_relative_paths() {
+        assert_ne!(
+            executable_key(Path::new("/Games/A")),
+            executable_key(Path::new("/games/a"))
+        );
+        assert!(!executable_path(Path::new("games/A")));
+        assert!(!executable_path(Path::new("/games/../A")));
+    }
     #[test]
     fn overrides_only_selected_fields() {
         let defaults = Settings {
@@ -122,7 +159,12 @@ mod tests {
         };
         let mut effective = defaults.clone();
         let mut preset = GamePreset {
-            executable: r"C:\Games\Arena.exe".into(),
+            executable: if cfg!(windows) {
+                r"C:\Games\Arena.exe"
+            } else {
+                "/games/arena"
+            }
+            .into(),
             name: "Arena".into(),
             fps: Some(24),
             microphone: Some(String::new()),

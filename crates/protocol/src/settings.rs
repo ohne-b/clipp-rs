@@ -178,8 +178,7 @@ impl Settings {
         }
         if let Some(p) = &self.preferences {
             let local = |path: &std::path::Path| {
-                path.is_absolute()
-                    && matches!(path.components().next(),Some(std::path::Component::Prefix(x)) if matches!(x.kind(),std::path::Prefix::Disk(_) | std::path::Prefix::VerbatimDisk(_)))
+                crate::local_path(path)
                     && path.to_string_lossy().len() <= 1024
                     && !path
                         .components()
@@ -200,10 +199,8 @@ impl Settings {
             for a in &p.applications {
                 ensure!(
                     local(&a.executable)
-                        && a.executable
-                            .extension()
-                            .is_some_and(|x| x.eq_ignore_ascii_case("exe"))
-                        && keys.insert(a.executable.to_string_lossy().to_lowercase())
+                        && crate::executable_path(&a.executable)
+                        && keys.insert(crate::executable_key(&a.executable))
                         && a.volume <= 100,
                     "Choose distinct local audio applications with levels from 0 to 100"
                 );
@@ -245,7 +242,7 @@ impl Settings {
             matches!(
                 self.encoder.as_str(),
                 "auto" | "nvenc" | "software" | "qsv" | "amf"
-            ),
+            ) || (cfg!(target_os = "linux") && self.encoder == "vaapi"),
             "Unknown encoder"
         );
         let valid_target = self.target == AUTO_GAME

@@ -2,7 +2,7 @@ use anyhow::{Context, bail};
 use std::{
     os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
     path::{Path, PathBuf},
-    process::{Child, Command},
+    process::Child,
     ptr,
 };
 use windows_sys::Win32::System::JobObjects::*;

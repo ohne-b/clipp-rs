@@ -1,4 +1,6 @@
-pub(crate) use clipp_protocol::media::{media_command, media_dir, supervise};
+#[cfg(windows)]
+pub(crate) use clipp_protocol::media::supervise;
+pub(crate) use clipp_protocol::media::{media_command, media_dir};
 use clipp_protocol::media::{read_limited, run_media};
 use std::{process::Command, time::Duration};
 

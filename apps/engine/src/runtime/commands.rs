@@ -3,12 +3,11 @@ use crate::{storage::settings::store_settings, tray, work::MediaJob};
 use anyhow::{Result, ensure};
 use clipp_protocol::{Command, Settings, Status};
 use serde_json::{Value, json};
-use std::path::{Component, Path, Prefix};
+use std::path::Path;
 
 fn local_path(path: &Path) -> Result<()> {
     ensure!(
-        path.is_absolute()
-            && matches!(path.components().next(),Some(Component::Prefix(p)) if matches!(p.kind(),Prefix::Disk(_)|Prefix::VerbatimDisk(_))),
+        clipp_protocol::local_path(path),
         "Choose a file on a local drive"
     );
     Ok(())

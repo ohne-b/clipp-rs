@@ -254,7 +254,7 @@ impl Media {
         let executable = selector.executable();
         let root = root.to_owned();
         let path = stage(&root);
-        let ffmpeg = media_dir()?.join("ffmpeg.exe");
+        let ffmpeg = media_dir()?.join(clipp_protocol::media::executable("ffmpeg"));
         let tx = self.tx.clone();
         let events = self.events.clone();
         let count = self.count.clone();

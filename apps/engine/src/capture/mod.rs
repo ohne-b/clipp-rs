@@ -168,10 +168,13 @@ impl Capture {
             available_space(&self.spool)? > FREE_SPACE_RESERVE,
             "Capture needs at least 256 MiB free"
         );
-        let tool = self.tools.join("ffmpeg.exe");
+        let tool = self.tools.join(clipp_protocol::media::executable("ffmpeg"));
         ensure!(
             tool.is_file()
-                && self.tools.join("ffprobe.exe").is_file()
+                && self
+                    .tools
+                    .join(clipp_protocol::media::executable("ffprobe"))
+                    .is_file()
                 && self.tools.join("clipp-media.dll").is_file(),
             "Missing media tools. Run scripts/fetch-media.ps1"
         );
