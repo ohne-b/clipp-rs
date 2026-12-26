@@ -51,6 +51,8 @@ use windows::core::{BOOL, PCWSTR, w};
 const REOPEN_MESSAGE: usize = 0x434c_4950;
 const SUBCLASS_ID: usize = 1;
 
+pub(crate) type InstanceMarker = Vec<u16>;
+
 pub fn instance_marker() -> Result<Vec<u16>> {
     Ok(wide(OsStr::new(&format!(
         "ClippRS.Dashboard.{}",

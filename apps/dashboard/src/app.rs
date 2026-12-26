@@ -12,10 +12,9 @@ mod updates;
 use crate::{
     Dashboard,
     platform::{
-        ComApartment,
         client::{self, Browse, Job, Page, Update},
         frame,
-        player::{MediaFoundation, Player},
+        player::{PlaybackRuntime, Player},
     },
 };
 use anyhow::{Result, ensure};
@@ -63,7 +62,7 @@ struct App {
     player_timer: Timer,
     preview: Option<crate::platform::preview::Preview>,
     audible_preview: Option<SharedString>,
-    media: Option<MediaFoundation>,
+    media: Option<PlaybackRuntime>,
     preview_timer: Timer,
     preview_leave: Timer,
     search_timer: Timer,
@@ -96,7 +95,8 @@ pub(crate) fn run() -> Result<()> {
     if clipp_protocol::installation_in_progress() {
         return Ok(());
     }
-    let _com = ComApartment::init()?;
+    #[cfg(windows)]
+    let _com = crate::platform::ComApartment::init()?;
     let client = client::start()?;
     let accelerated = !software && client.acceleration == Some(true);
     let ready = Rc::new(std::cell::Cell::new(false));
@@ -135,7 +135,7 @@ fn launch_dashboard(
 }
 
 fn run_window(
-    marker: Vec<u16>,
+    marker: frame::InstanceMarker,
     clip: Option<String>,
     client: client::Client,
     accelerated: bool,

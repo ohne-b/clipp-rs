@@ -1,7 +1,6 @@
 use crate::{AppPage, Dashboard, Shortcuts};
 use anyhow::{Context, Result, ensure};
 use clipp_protocol::{Clip, Command, Settings, Sources, Status, UpdatePhase, request};
-use std::os::windows::process::CommandExt;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -345,14 +344,13 @@ fn start_engine() -> Result<Status> {
         !clipp_protocol::installation_in_progress(),
         "clipp-rs is installing an update"
     );
-    let engine = std::env::current_exe()?.with_file_name("clipp-engine.exe");
+    let engine = std::env::current_exe()?.with_file_name(clipp_protocol::media::executable("clipp-engine"));
     ensure!(
         engine.is_file(),
-        "clipp-engine.exe is missing from this installation"
+        "clipp-engine is missing from this installation"
     );
-    let mut child = std::process::Command::new(engine)
+    let mut child = clipp_protocol::media::media_command(&engine)
         .arg("--background")
-        .creation_flags(0x0800_0000)
         .spawn()
         .context("Start the recorder")?;
     let deadline = Instant::now() + Duration::from_secs(5);

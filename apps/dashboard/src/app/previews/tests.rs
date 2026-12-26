@@ -1,3 +1,4 @@
+#![cfg(windows)]
 use super::*;
 use crate::platform::{ComApartment, frame};
 use slint::{

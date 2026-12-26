@@ -148,6 +148,7 @@ fn overlay_cutout(
 }
 
 pub(crate) struct MediaFoundation;
+pub(crate) type PlaybackRuntime = MediaFoundation;
 
 impl MediaFoundation {
     fn start() -> Result<Self> {
@@ -540,7 +541,7 @@ impl Player {
 
     pub fn select_audio(
         &mut self,
-        info: &super::filmstrip::Info,
+        info: &crate::platform::filmstrip::Info,
         selected: usize,
         muted: bool,
     ) -> Result<()> {
