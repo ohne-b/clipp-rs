@@ -15,11 +15,7 @@ pub(crate) fn register(root: &Path, path: &Path, name: &str) -> Result<()> {
     let path = path.as_path();
     ensure!(valid_name(name), "Enter a game name of up to 256 bytes");
     ensure!(
-        local_drive(path)
-            && path
-                .extension()
-                .is_some_and(|s| s.eq_ignore_ascii_case("exe"))
-            && path.is_file(),
+        local_drive(path) && clipp_protocol::executable_path(path) && path.is_file(),
         "Choose an existing executable on a local drive"
     );
     let dest = root.join("custom-games.json");

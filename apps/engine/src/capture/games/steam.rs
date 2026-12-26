@@ -1,12 +1,12 @@
 use super::{read_small, same_path};
+#[cfg(windows)]
+use std::{ffi::OsString, os::windows::ffi::OsStringExt, ptr};
 use std::{
-    ffi::OsString,
     fs::{self, File},
     io::{BufReader, Read, Seek, SeekFrom},
-    os::windows::ffi::OsStringExt,
     path::{Path, PathBuf},
-    ptr,
 };
+#[cfg(windows)]
 use windows_sys::{
     Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetValueW},
     core::w,
@@ -65,6 +65,20 @@ pub(super) fn game(
     None
 }
 
+#[cfg(target_os = "linux")]
+fn steam_home() -> Option<PathBuf> {
+    let home = PathBuf::from(std::env::var_os("HOME")?);
+    [
+        ".local/share/Steam",
+        ".steam/steam",
+        ".var/app/com.valvesoftware.Steam/data/Steam",
+    ]
+    .into_iter()
+    .map(|dir| home.join(dir))
+    .find(|root| root.is_absolute() && root.join("appcache/appinfo.vdf").is_file())
+}
+
+#[cfg(windows)]
 fn steam_home() -> Option<PathBuf> {
     let mut buf = [0u16; 1024];
     let mut size = (buf.len() * 2) as u32;
@@ -226,7 +240,15 @@ mod tests {
     fn steam_uses_app_type_and_the_registered_launch_path() {
         let blob = b"\0appinfo\0\0common\0\x01type\0Game\0\x08\0config\0\0launch\0\x000\0\x01executable\0bin/Play.exe\0\x08\x08\x08\x08\x08";
         assert_eq!(
-            classify(blob, None, Path::new(r"BIN\play.exe")),
+            classify(
+                blob,
+                None,
+                Path::new(if cfg!(windows) {
+                    r"BIN\play.exe"
+                } else {
+                    "bin/Play.exe"
+                })
+            ),
             Some((true, true))
         );
         assert_eq!(

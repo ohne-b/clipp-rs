@@ -9,8 +9,6 @@ use windows_sys::Win32::{
 
 const SIZE: i32 = 128;
 
-pub(crate) use clipp_protocol::icon_path;
-
 pub(super) fn cache(root: &Path, name: &str, exe: &Path) -> anyhow::Result<()> {
     let target = clipp_protocol::artwork_path(root, name);
     if target.is_file() {

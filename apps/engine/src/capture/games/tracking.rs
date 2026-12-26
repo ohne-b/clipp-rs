@@ -1,56 +1,13 @@
+#[cfg(windows)]
+mod windows;
 use super::{GameKey, icon_path, identify};
 use crate::capture::Selector;
 use std::{
     collections::{BTreeMap, VecDeque},
-    os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
     path::{Path, PathBuf},
     thread,
     time::{Duration, Instant},
 };
-use windows_sys::Win32::{
-    Foundation::WAIT_TIMEOUT,
-    System::Threading::{
-        OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, WaitForSingleObject,
-    },
-};
-
-struct PresenceGame {
-    monitor: usize,
-    pid: u32,
-    process: OwnedHandle,
-    key: GameKey,
-}
-
-impl PresenceGame {
-    fn open(monitor: usize, pid: u32, path: &Path, key: &GameKey) -> Option<Self> {
-        let raw = unsafe {
-            OpenProcess(
-                PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE,
-                0,
-                pid,
-            )
-        };
-        if raw.is_null() {
-            return None;
-        }
-        let process = unsafe { OwnedHandle::from_raw_handle(raw) };
-        // The metadata lookup runs asynchronously. Verify the sampled PID still matches.
-        if super::process_path(process.as_raw_handle()).as_deref() != Some(path) {
-            return None;
-        }
-        Some(Self {
-            monitor,
-            pid,
-            process,
-            key: key.clone(),
-        })
-    }
-
-    fn running(&self) -> bool {
-        unsafe { WaitForSingleObject(self.process.as_raw_handle(), 0) == WAIT_TIMEOUT }
-    }
-}
-
 #[derive(Clone)]
 pub(in crate::capture) struct Game {
     pub name: String,
@@ -65,9 +22,8 @@ pub(in crate::capture) struct Detector {
     presets: BTreeMap<String, String>,
     discard_lookup: bool,
     revision: u64,
-    display_game: Option<super::DisplayGame>,
-    display_pid: Option<u32>,
-    presence_game: Option<PresenceGame>,
+    #[cfg(windows)]
+    desktop: windows::Desktop,
     cache: VecDeque<(PathBuf, Instant, Option<Game>)>,
     sample: Option<(Selector, Instant, Option<PathBuf>)>,
 }
@@ -80,9 +36,8 @@ impl Detector {
             presets: BTreeMap::new(),
             discard_lookup: false,
             revision: 0,
-            display_game: None,
-            display_pid: None,
-            presence_game: None,
+            #[cfg(windows)]
+            desktop: Default::default(),
             cache: VecDeque::new(),
             sample: None,
         }
@@ -106,9 +61,10 @@ impl Detector {
 
     fn invalidate(&mut self) {
         self.cache.clear();
-        self.display_game = None;
-        self.display_pid = None;
-        self.presence_game = None;
+        #[cfg(windows)]
+        {
+            self.desktop = Default::default();
+        }
         self.sample = None;
         // A result started before the registration must never repopulate the cache.
         self.discard_lookup = self.lookup.is_some();
@@ -137,30 +93,7 @@ impl Detector {
         if self.sample.as_ref().is_none_or(|(target, time, _)| {
             *target != selector || time.elapsed() >= Duration::from_millis(350)
         }) {
-            let path = match selector {
-                Selector::Display(monitor) => {
-                    let observed = super::display_window(monitor).and_then(|hwnd| {
-                        super::window_identity(hwnd).map(|(path, pid)| (hwnd, path, pid))
-                    });
-                    self.display_pid = observed.as_ref().map(|(_, _, pid)| *pid);
-                    if let Some((hwnd, exe, _)) = &observed
-                        && let Some(game) = self.game(Some(exe))
-                    {
-                        self.display_game = Some(super::DisplayGame {
-                            monitor,
-                            hwnd: *hwnd as usize,
-                            exe: exe.clone(),
-                            game: game.clone(),
-                        });
-                    }
-                    observed.map(|(_, path, _)| path)
-                }
-                Selector::Window(_) => {
-                    self.display_pid = None;
-                    self.display_game = None;
-                    selector.executable()
-                }
-            };
+            let path = self.sample_source(selector);
             self.sample = Some((selector, Instant::now(), path));
         }
         let exe = self.sample.as_ref()?.2.as_ref()?;
@@ -178,6 +111,7 @@ impl Detector {
                 .spawn(move || {
                     let (name, store) = identify(&root, &path).or_else(|| {
                         let name = custom?;
+                        #[cfg(windows)]
                         let _ = super::icon::cache(&root, &name, &path);
                         Some((name, None))
                     })?;
@@ -198,69 +132,6 @@ impl Detector {
         Some(exe.clone())
     }
 
-    // Only Discord follows a background process. Clip tagging and presets still
-    // follow the actual capture sample.
-    pub fn presence_key(&mut self, selector: Option<Selector>) -> Option<&GameKey> {
-        let path = self
-            .sample
-            .as_ref()
-            .filter(|(target, _, _)| Some(*target) == selector)
-            .and_then(|(_, _, path)| path.as_deref());
-        let Some(Selector::Display(monitor)) = selector else {
-            self.presence_game = None;
-            return self.game(path).map(|game| &game.key);
-        };
-        if self
-            .presence_game
-            .as_ref()
-            .is_some_and(|g| g.monitor != monitor || !g.running())
-        {
-            self.presence_game = None;
-        }
-        if let (Some(path), Some(pid)) = (path, self.display_pid)
-            && let Some(game) = self.game(Some(path))
-            && self
-                .presence_game
-                .as_ref()
-                .is_none_or(|g| g.pid != pid || g.key != game.key)
-        {
-            self.presence_game = PresenceGame::open(monitor, pid, path, &game.key);
-        }
-        self.game(path)
-            .map(|game| &game.key)
-            .or_else(|| self.presence_game.as_ref().map(|g| &g.key))
-    }
-
-    pub fn status_game(&mut self, selector: Option<Selector>) -> Option<(PathBuf, Game)> {
-        let selector = selector?;
-        let exe = self.sample(selector);
-        let current = self.game(exe.as_deref()).cloned();
-        let Selector::Display(monitor) = selector else {
-            self.display_game = None;
-            return exe.zip(current);
-        };
-        // Desktop clips follow what's visible. The status can also identify the game behind the dashboard.
-        if self
-            .display_game
-            .as_ref()
-            .is_some_and(|g| !g.still_open(monitor))
-        {
-            self.display_game = None;
-        }
-        if let (Some(path), Some(game)) = (exe.as_ref(), current.as_ref())
-            && self
-                .display_game
-                .as_ref()
-                .is_none_or(|g| &g.exe != path || g.game.name != game.name)
-        {
-            self.display_game = super::DisplayGame::observed(monitor, path, game);
-        }
-        exe.zip(current).or_else(|| {
-            self.display_game
-                .as_ref()
-                .map(|g| (g.exe.clone(), g.game.clone()))
-        })
-    }
     pub fn game(&self, exe: Option<&Path>) -> Option<&Game> {
         self.cached(exe?)?.as_ref()
     }
@@ -270,6 +141,27 @@ impl Detector {
             .iter()
             .find(|(path, _, _)| path == exe)
             .map(|(_, _, game)| game)
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl Detector {
+    fn sample_source(&self, selector: Selector) -> Option<PathBuf> {
+        selector.executable()
+    }
+
+    pub fn presence_key(&self, selector: Option<Selector>) -> Option<&GameKey> {
+        let (source, _, exe) = self.sample.as_ref()?;
+        (*source == selector?)
+            .then(|| self.game(exe.as_deref()))
+            .flatten()
+            .map(|g| &g.key)
+    }
+
+    pub fn status_game(&mut self, selector: Option<Selector>) -> Option<(PathBuf, Game)> {
+        let exe = self.sample(selector?)?;
+        let game = self.game(Some(&exe))?.clone();
+        Some((exe, game))
     }
 }
 
@@ -336,6 +228,7 @@ impl Timeline {
 mod tests {
     use super::*;
     #[test]
+    #[cfg(windows)]
     fn presence_survives_alt_tab_until_the_game_exits() {
         use std::{
             io::Read,
@@ -374,10 +267,10 @@ mod tests {
         let display = Selector::Display(1);
         let foreground = |d: &mut Detector| {
             d.sample = Some((display, Instant::now(), Some(exe.clone())));
-            d.display_pid = Some(child.id());
+            d.desktop.display_pid = Some(child.id());
             assert_eq!(d.presence_key(Some(display)), Some(&key));
             d.sample = Some((display, Instant::now(), Some("browser.exe".into())));
-            d.display_pid = Some(std::process::id());
+            d.desktop.display_pid = Some(std::process::id());
             assert_eq!(d.presence_key(Some(display)), Some(&key));
             assert!(d.game(Some(Path::new("browser.exe"))).is_none());
         };
