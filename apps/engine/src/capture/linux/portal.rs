@@ -63,10 +63,46 @@ impl Drop for Grant {
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Target {
+    Serial(u64),
+    Node(u32),
+}
+
+impl Target {
+    fn select(
+        requested: SourceType,
+        reported: Option<SourceType>,
+        node_id: u32,
+        serial: Option<u64>,
+    ) -> Result<Self> {
+        match reported {
+            Some(kind) if kind != requested => {
+                bail!("The desktop returned a different source type")
+            }
+            // ScreenCast versions before v3 lack source_type. A display
+            // request can accept that, but window capture must be explicit.
+            None if requested == SourceType::WINDOW => {
+                bail!("The desktop could not confirm window-only sharing")
+            }
+            _ => {}
+        }
+        if let Some(serial) = serial {
+            return Ok(Self::Serial(serial));
+        }
+        // The core and PW_ID_ANY are reserved. The latter can connect the
+        // stream to an arbitrary available source.
+        ensure!(
+            !matches!(node_id, 0 | u32::MAX),
+            "The desktop did not identify a PipeWire video source"
+        );
+        Ok(Self::Node(node_id))
+    }
+}
+
 pub(super) struct Share {
     pub remote: OwnedFd,
-    pub node_id: u32,
-    pub serial: Option<u64>,
+    pub target: Target,
     grant: Grant,
 }
 
@@ -133,10 +169,12 @@ impl Share {
         let [stream] = response.streams() else {
             bail!("Choose one recording source")
         };
-        ensure!(
-            stream.source_type().is_none_or(|t| t == kind),
-            "The desktop returned a different source type"
-        );
+        let target = Target::select(
+            kind,
+            stream.source_type(),
+            stream.pipe_wire_node_id(),
+            stream.pipewire_serial(),
+        )?;
         if !window {
             display::save(&root, response.restore_token())?;
         }
@@ -145,9 +183,39 @@ impl Share {
             .await?;
         Ok(Self {
             remote,
-            node_id: stream.pipe_wire_node_id(),
-            serial: stream.pipewire_serial(),
+            target,
             grant,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_window_grant_must_explicitly_identify_one_window() {
+        let window = SourceType::WINDOW;
+        let display = SourceType::MONITOR;
+        for reported in [None, Some(display), Some(window | display)] {
+            assert!(Target::select(window, reported, 10, Some(99)).is_err());
+        }
+        assert!(Target::select(display, Some(window), 10, None).is_err());
+        assert_eq!(
+            Target::select(window, Some(window), 10, Some(99)).unwrap(),
+            Target::Serial(99)
+        );
+    }
+
+    #[test]
+    fn older_portals_must_supply_a_specific_display_node() {
+        let display = SourceType::MONITOR;
+        assert_eq!(
+            Target::select(display, None, 10, None).unwrap(),
+            Target::Node(10)
+        );
+        for reserved in [0, u32::MAX] {
+            assert!(Target::select(display, None, reserved, None).is_err());
+        }
     }
 }

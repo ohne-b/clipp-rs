@@ -1,5 +1,8 @@
 //! Read only the PipeWire stream granted by the desktop portal.
-use super::{frame::Frame, portal::Share};
+use super::{
+    frame::Frame,
+    portal::{Share, Target},
+};
 use anyhow::{Context, Result, bail, ensure};
 use gst::prelude::*;
 use std::os::fd::AsRawFd;
@@ -29,12 +32,15 @@ impl Reader {
                 .field("node.dont-reconnect", true)
                 .build(),
         );
-        if let Some(serial) = share.serial
-            && source.has_property("target-object")
-        {
-            source.set_property("target-object", serial.to_string());
-        } else {
-            source.set_property("path", share.node_id.to_string());
+        match share.target {
+            Target::Serial(serial) => {
+                ensure!(
+                    source.has_property("target-object"),
+                    "Update the GStreamer PipeWire plugin to select a stream by serial"
+                );
+                source.set_property("target-object", serial.to_string());
+            }
+            Target::Node(id) => source.set_property("path", id.to_string()),
         }
         let convert = gst::ElementFactory::make("videoconvert").build()?;
         let sink = gst_app::AppSink::builder()
