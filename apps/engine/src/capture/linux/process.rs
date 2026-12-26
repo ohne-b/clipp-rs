@@ -1,4 +1,4 @@
-use super::{Prepared, encoding, input::Input};
+use super::{Prepared, audio, encoding, input::Input};
 use crate::capture::progress::Progress;
 use anyhow::{Context, Result, bail, ensure};
 use clipp_protocol::Settings;
@@ -18,6 +18,7 @@ pub(in crate::capture) struct Encoder {
     pub progress: Arc<Mutex<Progress>>,
     pub name: String,
     pub(super) input: Arc<Input>,
+    audio: Vec<audio::Track>,
     writer: Option<thread::JoinHandle<Result<()>>>,
     stop: mpsc::Sender<()>,
     interval: f64,
@@ -59,7 +60,8 @@ impl Encoder {
     ) -> Result<Self> {
         let path = clipp_protocol::media::media_dir()?.join("ffmpeg");
         let input = &prepared.video;
-        let mut cmd = encoding::command(&path, &input.snapshot(), settings, &prepared.audio, name)?;
+        let (mut cmd, audio) =
+            encoding::command(&path, &input.snapshot(), settings, &prepared.audio, name)?;
         let mut child = cmd
             .current_dir(dir)
             .stdin(Stdio::piped())
@@ -67,6 +69,7 @@ impl Encoder {
             .stdout(Stdio::null())
             .spawn()
             .context("Start FFmpeg encoder")?;
+        drop(cmd);
         let progress = Progress::watch(child.stderr.take().unwrap());
         let (stop, rx) = mpsc::channel();
         let pipe = child.stdin.take().unwrap();
@@ -76,6 +79,7 @@ impl Encoder {
             progress,
             name: name.into(),
             input: input.clone(),
+            audio,
             writer: None,
             stop,
             interval: (1. / f64::from(fps)).max(0.35),
@@ -110,6 +114,9 @@ impl Encoder {
     }
 
     pub fn input_error(&mut self) -> Option<String> {
+        if let Some(error) = self.audio.iter_mut().find_map(audio::Track::error) {
+            return Some(error);
+        }
         if self.writer.as_ref()?.is_finished() {
             let result = self.writer.take()?.join().ok()?;
             return result
@@ -121,6 +128,7 @@ impl Encoder {
 
     pub fn finish(&mut self) -> Result<()> {
         let _ = self.stop.send(());
+        self.audio.clear();
         let deadline = Instant::now() + Duration::from_secs(4);
         loop {
             if let Some(status) = self.child.try_wait()? {

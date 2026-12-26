@@ -5,7 +5,9 @@ use clipp_protocol::Settings;
 use std::process::Command;
 
 mod devices;
+mod stream;
 pub(super) use devices::{Inputs, choices};
+pub(super) use stream::Track;
 
 pub(super) fn prepare(settings: &Settings) -> Result<Inputs> {
     ensure!(
@@ -22,12 +24,17 @@ pub(super) fn prepare(settings: &Settings) -> Result<Inputs> {
     Inputs::open(&settings.desktop_audio, &settings.microphone)
 }
 
-pub(super) fn configure(cmd: &mut Command, settings: &Settings, devices: &Inputs) {
+pub(super) fn configure(
+    cmd: &mut Command,
+    settings: &Settings,
+    devices: &Inputs,
+) -> Result<Vec<Track>> {
+    let mut tracks = Vec::new();
     let output = devices.output.as_deref();
     let mic = devices.microphone.as_deref();
     if output.is_none() && mic.is_none() {
         cmd.args(["-map", "0:v:0", "-an"]);
-        return;
+        return Ok(tracks);
     }
     let encoding = settings.encoding.unwrap_or_default();
     let options = settings.recording_options.unwrap_or_default();
@@ -37,7 +44,6 @@ pub(super) fn configure(cmd: &mut Command, settings: &Settings, devices: &Inputs
         .is_some_and(|p| p.separate_tracks);
     let mut chains = Vec::new();
     let mut mix = String::new();
-    let mut inputs = 0;
     for (name, device, gain) in [
         ("system", output, options.system_volume),
         ("mic", mic, options.mic_volume),
@@ -48,19 +54,8 @@ pub(super) fn configure(cmd: &mut Command, settings: &Settings, devices: &Inputs
             }
             continue;
         };
-        cmd.args([
-            "-thread_queue_size",
-            "64",
-            "-probesize",
-            "32",
-            "-f",
-            "pulse",
-            "-sample_rate",
-            "48000",
-            "-i",
-            source,
-        ]);
-        inputs += 1;
+        tracks.push(Track::attach(cmd, name, source)?);
+        let inputs = tracks.len();
         let mut chain = format!("[{inputs}:a]aresample=48000:async=1000:first_pts=0");
         if name == "mic" {
             if options.mono_mic {
@@ -80,7 +75,10 @@ pub(super) fn configure(cmd: &mut Command, settings: &Settings, devices: &Inputs
         chains.push(chain);
         mix.push_str(&format!("[{name}mix]"));
     }
-    chains.push(format!("{mix}amix=inputs={inputs}:normalize=0[mix]"));
+    chains.push(format!(
+        "{mix}amix=inputs={}:normalize=0[mix]",
+        tracks.len()
+    ));
     cmd.args([
         "-filter_complex",
         &chains.join(";"),
@@ -103,6 +101,7 @@ pub(super) fn configure(cmd: &mut Command, settings: &Settings, devices: &Inputs
         "2",
         "-shortest",
     ]);
+    Ok(tracks)
 }
 
 #[cfg(test)]
