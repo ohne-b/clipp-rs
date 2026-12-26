@@ -2,6 +2,9 @@
 
 [Replay](#save-the-last-few-seconds) · [Sessions](#record-a-session) · [Shortcuts](#shortcuts) · [Library](#library) · [Edit a clip](#trim-and-share-a-clip)
 
+See [Linux recording options](linux.md#make-your-first-clip) for desktop permissions,
+shortcuts and differences between Wayland and X11.
+
 ## Save the last few seconds
 
 1. Open **Settings → Capture**. Choose a display, window or game. If the game
