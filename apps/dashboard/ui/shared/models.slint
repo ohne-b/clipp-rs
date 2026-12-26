@@ -44,6 +44,9 @@ export struct UpdateView {
 export global Store {
     in property <bool> linux;
     in property <bool> portal-capture;
+    in property <bool> has-autostart;
+    in property <bool> start-at-login;
+    callback set-start-at-login(bool);
     callback quit-recorder;
     in property <bool> system-titlebar;
     callback view-diagnostics();

@@ -33,6 +33,10 @@ impl Engine {
             .and_then(|p| p.library_folder.as_deref())
             .is_some_and(|p| !p.is_dir())
             .into();
+        #[cfg(target_os = "linux")]
+        if let Some(enabled) = crate::linux::autostart::enabled() {
+            capture["start_at_login"] = enabled.into();
+        }
         capture["library_folder"] = json!(self.library_root);
         capture["max_filter_games"] = json!(clipp_protocol::MAX_FILTER_GAMES);
         capture["library_bytes"] = json!(
@@ -292,6 +296,8 @@ impl Engine {
         match cmd {
             #[cfg(target_os = "linux")]
             Command::Quit => unreachable!("Quit is handled by the engine loop"),
+            #[cfg(target_os = "linux")]
+            Command::SetStartAtLogin { enabled } => crate::linux::autostart::set(enabled)?,
             Command::Status => return Ok(serde_json::to_value(self.status())?),
             Command::CheckForUpdates => self.updates.check()?,
             Command::SetUpdateChannel { allow_prereleases } => {

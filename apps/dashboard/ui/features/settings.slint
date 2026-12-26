@@ -233,7 +233,16 @@ export component Settings inherits Rectangle {
                     : "Use the GPU to draw the dashboard. Close and reopen the dashboard to apply changes.";
                 color: Theme.muted; font-size: 12px; wrap: word-wrap;
             }
+            if root.alerts && Store.linux: GroupLabel { text: "RECORDER"; }
             if root.alerts && Store.linux: SettingsGroup {
+                if Store.has-autostart: SettingRow {
+                    label: "Start recorder at sign-in"; control-width: 40px;
+                    SettingSwitch {
+                        label: "Start recorder at sign-in"; checked: Store.start-at-login;
+                        enabled: Store.connected;
+                        clicked => { Store.set-start-at-login(!self.checked); }
+                    }
+                }
                 SettingRow {
                     label: "Finish recording and close clipp-rs"; last: true; control-width: quit.preferred-width;
                     quit := Action { label: "Quit clipp-rs"; enabled: Store.connected; clicked => { Store.quit-recorder(); } }

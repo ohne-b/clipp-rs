@@ -412,6 +412,15 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     {
         let state = Rc::downgrade(app);
         let weak = ui.as_weak();
+        ui.global::<crate::Store>()
+            .on_set_start_at_login(move |enabled| {
+                if let (Some(app), Some(ui)) = (state.upgrade(), weak.upgrade()) {
+                    app.borrow()
+                        .request(&ui, Command::SetStartAtLogin { enabled });
+                }
+            });
+        let state = Rc::downgrade(app);
+        let weak = ui.as_weak();
         ui.global::<crate::Store>().on_quit_recorder(move || {
             if let (Some(app), Some(ui)) = (state.upgrade(), weak.upgrade()) {
                 app.borrow().request(&ui, Command::Quit);

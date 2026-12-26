@@ -134,6 +134,10 @@ pub enum TrashAction {
 pub enum Command {
     #[cfg(target_os = "linux")]
     Quit,
+    #[cfg(target_os = "linux")]
+    SetStartAtLogin {
+        enabled: bool,
+    },
     TrashBatch {
         action: TrashAction,
     },
