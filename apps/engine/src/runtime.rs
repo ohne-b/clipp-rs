@@ -1,3 +1,4 @@
+mod capture_settings;
 mod commands;
 
 use crate::{

@@ -48,6 +48,42 @@ def process(*args):
             child.wait()
 
 
+def check_live_replay_length(portal):
+    session = portal.session
+    status = command("status")
+    pid = status["capture"]["encoder_pid"]
+    settings = status["settings"]
+
+    def resize(seconds, alternate=0):
+        shortcut = {"alternate_key": "Ctrl+F10", "alternate_seconds": alternate} if alternate else {}
+        command("configure", settings={**settings, "replay_seconds": seconds, "preferences": shortcut})
+        capture = command("status")["capture"]
+        assert capture["encoder_pid"] == pid and portal.session is session
+        return capture["buffered_seconds"]
+
+    command("start_session")
+    frame = command("status")["capture"]["frames"]
+    assert resize(1) == 1
+    resize(1, alternate=4)
+    wait_for(lambda: command("status")["capture"]["buffered_seconds"] == 4, "Replay did not grow")
+    wait_for(lambda: command("status")["capture"]["frames"] >= frame + 100, "Session stalled")
+    assert "exceeds" in command("save", seconds=2, expect_error=True)
+    assert resize(3) == 3
+    before = set(library.rglob("Clip-*.mp4"))
+    command("save", seconds=3)
+    assert resize(1) == 1
+    assert command("status")["capture"]["recording"]
+    command("stop_session")
+    resize(10)
+    clip = wait_for(lambda: next(iter(set(library.rglob("Clip-*.mp4")) - before), None), "Missing resized replay")
+    recording = wait_for(lambda: next(library.rglob("Session-*.mp4"), None), "Missing session")
+    for path in [clip, recording]:
+        duration = sp.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                                    "-of", "csv=p=0", path], timeout=5)
+        assert float(duration) > 1.9, (path, duration)
+    print("Replay lengths changed without replacing the portal, encoder or pinned footage")
+
+
 def command(op, expect_error=False, **data):
     with tempfile.TemporaryFile() as output:
         with sp.Popen([engine, "--command", json.dumps(dict(op=op, **data))], stdout=output) as client:
@@ -130,6 +166,7 @@ def check_selection(portal, video):
     probe = sp.check_output(["ffprobe", "-v", "error", "-show_streams", "-of", "json", clip], timeout=10)
     stream = json.loads(probe)["streams"][0]
     assert (stream["width"], stream["height"]) == (640, 360) and float(stream["duration"]) > 0.9
+    check_live_replay_length(portal)
     video.terminate()
     stopped(portal)
     print("Display restore, window selection, replay and PipeWire disconnect passed")
