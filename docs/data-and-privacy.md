@@ -24,8 +24,9 @@ off timed deletion. A storage limit can still remove items to free space.
 
 On Wayland the desktop may issue a restore token for the selected display.
 The recorder saves it in `display-token` and never requests persistence for
-windows. **Choose again next time** deletes this local token. Your desktop
-manages permissions. Linux sign-in startup uses
+windows. **Choose again next time** deletes this local token. A screenshot
+already waiting for approval can still finish, but it cannot restore the
+forgotten display. Your desktop manages permissions. Linux sign-in startup uses
 `$XDG_CONFIG_HOME/autostart/clipp-rs.desktop` (usually under `~/.config`).
 
 ## Back up and restore

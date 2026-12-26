@@ -51,11 +51,15 @@ class ScreenCast(dbus.service.Object):
         self.kind = WINDOW
         self.cancel = False
         self.revoke = False
+        self.defer_start = False
+        self.pending = None
 
-    def reply(self, sender, options, data, status=0):
+    def reply(self, sender, options, data, status=0, defer=False):
         path = object_path("request", sender, options["handle_token"])
         request = Request(self.bus, path)
-        if status is not None:
+        if defer:
+            self.pending = lambda: request.Response(status, data)
+        elif status is not None:
             GLib.idle_add(request.Response, status, data)
         return dbus.ObjectPath(path)
 
@@ -96,7 +100,8 @@ class ScreenCast(dbus.service.Object):
             properties["pipewire-serial"] = dbus.UInt64(self.serial)
         streams = dbus.Array([(dbus.UInt32(self.node), properties)], signature="(ua{sv})")
         self.token = f"grant-{self.opened}"
-        return self.reply(sender, options, {"streams": streams, "restore_token": self.token})
+        return self.reply(sender, options, {"streams": streams, "restore_token": self.token},
+                          defer=self.defer_start)
 
     @dbus.service.method(SCREENCAST, in_signature="oa{sv}", out_signature="h")
     def OpenPipeWireRemote(self, path, options):
