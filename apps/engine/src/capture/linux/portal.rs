@@ -1,6 +1,5 @@
 //! Keep the desktop's grant and restricted PipeWire connection together.
 //! A retry with a different encoder must never create a second grant.
-use super::frame::Frame;
 use crate::linux::{display, portal_runtime};
 use anyhow::{Context, Result, bail, ensure};
 use ashpd::desktop::{
@@ -8,9 +7,8 @@ use ashpd::desktop::{
     screencast::{CursorMode, Screencast, SelectSourcesOptions, SourceType},
 };
 use futures_util::StreamExt;
-use gst::prelude::*;
 use std::{
-    os::fd::{AsRawFd, OwnedFd},
+    os::fd::OwnedFd,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -65,16 +63,23 @@ impl Drop for Grant {
     }
 }
 
-pub(super) struct Portal {
-    pipeline: gst::Pipeline,
-    sink: gst_app::AppSink,
-    _remote: OwnedFd,
+pub(super) struct Share {
+    pub remote: OwnedFd,
+    pub node_id: u32,
+    pub serial: Option<u64>,
     grant: Grant,
 }
 
-impl Portal {
+impl Share {
+    pub fn check(&self) -> Result<()> {
+        ensure!(
+            !self.grant.closed.load(Ordering::Acquire),
+            "The desktop stopped sharing"
+        );
+        Ok(())
+    }
+
     pub fn open(window: bool, cursor: bool) -> Result<Self> {
-        gst::init()?;
         portal_runtime()?.block_on(async {
             timeout(Duration::from_secs(35), Self::request(window, cursor))
                 .await
@@ -138,83 +143,11 @@ impl Portal {
         let remote = portal
             .open_pipe_wire_remote(&grant.session, Default::default())
             .await?;
-        let source = gst::ElementFactory::make("pipewiresrc")
-            .property("fd", remote.as_raw_fd())
-            .build()
-            .context("Install the GStreamer PipeWire plugin")?;
-        // A compositor may stop producing the node without closing its
-        // D-Bus session. End capture even if the last frame was stationary.
-        if source.has_property("on-disconnect") {
-            source.set_property_from_str("on-disconnect", "eos");
-        }
-        source.set_property(
-            "stream-properties",
-            gst::Structure::builder("props")
-                .field("node.dont-reconnect", true)
-                .build(),
-        );
-        if let Some(serial) = stream.pipewire_serial()
-            && source.has_property("target-object")
-        {
-            source.set_property("target-object", serial.to_string());
-        } else {
-            source.set_property("path", stream.pipe_wire_node_id().to_string());
-        }
-        let convert = gst::ElementFactory::make("videoconvert").build()?;
-        let sink = gst_app::AppSink::builder()
-            .caps(
-                &gst::Caps::builder("video/x-raw")
-                    .field("format", "BGRx")
-                    .build(),
-            )
-            .max_buffers(1)
-            .drop(true)
-            .sync(false)
-            .build();
-        let pipeline = gst::Pipeline::new();
-        let elements = [&source, &convert, sink.upcast_ref()];
-        pipeline.add_many(elements)?;
-        gst::Element::link_many(elements)?;
-        let result = Self {
-            pipeline,
-            sink,
+        Ok(Self {
+            remote,
+            node_id: stream.pipe_wire_node_id(),
+            serial: stream.pipewire_serial(),
             grant,
-            _remote: remote,
-        };
-        result.pipeline.set_state(gst::State::Playing)?;
-        Ok(result)
-    }
-
-    pub fn next(&self, first: bool) -> Result<Option<Frame>> {
-        ensure!(
-            !self.grant.closed.load(Ordering::Acquire),
-            "The desktop stopped sharing"
-        );
-        let wait = if first {
-            gst::ClockTime::from_seconds(5)
-        } else {
-            gst::ClockTime::ZERO
-        };
-        let sample = self.sink.try_pull_sample(wait);
-        if let Some(bus) = self.pipeline.bus() {
-            while let Some(message) = bus.pop() {
-                match message.view() {
-                    gst::MessageView::Error(e) => bail!("PipeWire: {}", e.error()),
-                    gst::MessageView::Eos(_) => bail!("The selected source stopped sharing"),
-                    _ => {}
-                }
-            }
-        }
-        ensure!(
-            !self.sink.is_eos() && !self.grant.closed.load(Ordering::Acquire),
-            "Screen sharing ended"
-        );
-        sample.map(Frame::from_sample).transpose()
-    }
-}
-
-impl Drop for Portal {
-    fn drop(&mut self) {
-        let _ = self.pipeline.set_state(gst::State::Null);
+        })
     }
 }

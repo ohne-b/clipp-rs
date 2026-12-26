@@ -1,17 +1,17 @@
-use super::{Selector, frame::Frame, pixels::Reader, portal::Portal};
+use super::{Selector, frame::Frame, pipewire, pixels};
 use anyhow::{Context, Result, ensure};
 use std::sync::{Arc, Mutex};
 
 enum Stream {
-    X11(Box<Reader>),
-    PipeWire(Portal),
+    X11(Box<pixels::Reader>),
+    PipeWire(pipewire::Reader),
 }
 
 impl Stream {
     fn next(&mut self, first: bool) -> Result<Option<Frame>> {
         match self {
             Self::X11(reader) => reader.next().map(Some),
-            Self::PipeWire(portal) => portal.next(first),
+            Self::PipeWire(reader) => reader.next(first),
         }
     }
 }
@@ -25,11 +25,11 @@ impl Input {
     pub fn open(selector: Selector, cursor: bool) -> Result<Self> {
         let mut stream = match selector {
             Selector::Display(_) | Selector::Window(_) => {
-                Stream::X11(Box::new(Reader::open(selector, cursor)?))
+                Stream::X11(Box::new(pixels::Reader::open(selector, cursor)?))
             }
-            Selector::PortalMonitor | Selector::PortalWindow => {
-                Stream::PipeWire(Portal::open(selector == Selector::PortalWindow, cursor)?)
-            }
+            Selector::PortalMonitor | Selector::PortalWindow => Stream::PipeWire(
+                pipewire::Reader::open(selector == Selector::PortalWindow, cursor)?,
+            ),
         };
         let frame = stream
             .next(true)?

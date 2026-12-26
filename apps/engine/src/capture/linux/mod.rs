@@ -2,6 +2,7 @@ mod audio;
 mod encoding;
 mod frame;
 mod input;
+mod pipewire;
 mod pixels;
 mod portal;
 mod process;
