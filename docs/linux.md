@@ -56,7 +56,8 @@ a remembered Wayland display, select **Settings → Capture → Choose again nex
 time**, then stop and restart capture. To end sharing immediately, stop the
 session and turn off Replay, or use your desktop's sharing controls.
 
-**Automatic** tries available NVIDIA NVENC and VA-API encoders before software.
+In [Video & replay](images/linux-video.png), **Automatic** tries available
+NVIDIA NVENC and VA-API encoders before software.
 Start with H.264 and a lower resolution if recording falls behind. HEVC and
 AV1 require corresponding FFmpeg encoders and GStreamer decoders. This preview
 records SDR. Application-only audio, push to talk and HDR are unavailable.
