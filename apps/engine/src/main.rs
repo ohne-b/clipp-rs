@@ -27,6 +27,7 @@ fn run() -> Result<()> {
                 args[2].to_str().unwrap_or_default(),
             );
         }
+        #[cfg(windows)]
         if first == "--capture-worker" {
             return capture::worker(&args[1..]);
         }

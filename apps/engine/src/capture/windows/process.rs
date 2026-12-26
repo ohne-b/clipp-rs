@@ -137,7 +137,7 @@ impl Encoder {
     pub fn message(&self) -> String {
         self.progress.lock().unwrap().message()
     }
-    pub fn audio_error(&self) -> Option<String> {
+    pub fn input_error(&self) -> Option<String> {
         self.audio.as_ref()?.failure.lock().unwrap().take()
     }
     pub fn finish(&mut self) -> Result<()> {

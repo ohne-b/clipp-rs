@@ -30,13 +30,23 @@ struct Grant {
 impl Grant {
     async fn new(portal: &Screencast) -> Result<Self> {
         let session = Arc::new(portal.create_session(Default::default()).await?);
-        let mut signals = session.receive_closed().await?;
+        let listener = session.clone();
+        let (ready, registered) = tokio::sync::oneshot::channel();
         let closed = Arc::new(AtomicBool::new(false));
         let flag = closed.clone();
         let watch = tokio::spawn(async move {
-            signals.next().await;
+            match listener.receive_closed().await {
+                Ok(mut signals) => {
+                    let _ = ready.send(Ok(()));
+                    signals.next().await;
+                }
+                Err(error) => {
+                    let _ = ready.send(Err(error));
+                }
+            }
             flag.store(true, Ordering::Release);
         });
+        registered.await??;
         Ok(Self {
             session,
             closed,

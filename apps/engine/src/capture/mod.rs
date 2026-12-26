@@ -1,4 +1,8 @@
 pub(crate) mod games;
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+use linux as platform;
 mod progress;
 mod recovery;
 mod spool;
@@ -43,6 +47,7 @@ struct Run {
     closed: u32,
     retain: u32,
     disk_check: Instant,
+    #[cfg(windows)]
     audio_game_check: Option<Instant>,
     backend: &'static str,
     last_frame: u64,
@@ -201,6 +206,7 @@ impl Capture {
                         closed: 0,
                         retain: settings.replay_buffer_seconds(),
                         disk_check: Instant::now(),
+                        #[cfg(windows)]
                         audio_game_check: (settings.desktop_audio
                             == clipp_protocol::APPLICATION_AUDIO
                             && settings
@@ -368,7 +374,7 @@ impl Capture {
             return Ok(());
         };
         let dead = run.encoder.child.try_wait()?.is_some();
-        let mut why = run.encoder.audio_error();
+        let mut why = run.encoder.input_error();
         if dead {
             why = Some(format!("Capture process exited. {}", run.encoder.message()));
         }
@@ -392,6 +398,7 @@ impl Capture {
             return self.finish_run();
         }
         let exe = self.detector.sample(run.selector);
+        #[cfg(windows)]
         if let Some(next) = &mut run.audio_game_check
             && Instant::now() >= *next
         {
