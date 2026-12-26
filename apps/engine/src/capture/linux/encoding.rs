@@ -94,7 +94,7 @@ pub(super) fn command(ffmpeg: &Path, frame: &Frame, s: &Settings, name: &str) ->
                     "-usage",
                     "realtime",
                     "-cpu-used",
-                    if fast { "10" } else { "8" },
+                    if fast { "8" } else { "7" },
                     "-lag-in-frames",
                     "0",
                 ]);
