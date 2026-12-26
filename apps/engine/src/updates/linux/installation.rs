@@ -15,6 +15,10 @@ pub struct Installation {
 
 pub fn running() -> Result<Installation> {
     static INITIAL: OnceLock<(u64, u64)> = OnceLock::new();
+    ensure!(
+        clipp_protocol::scope()? == "app",
+        "Updates are disabled in test scopes"
+    );
     let package = Package::running()?;
     let dir = package.location();
     let meta = dir.symlink_metadata()?;
