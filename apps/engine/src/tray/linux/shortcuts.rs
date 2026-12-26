@@ -76,6 +76,13 @@ fn trigger(chord: Chord) -> String {
     name
 }
 
+fn activation(keys: Keys, shortcut: &str) -> Option<Event> {
+    keys.into_iter()
+        .zip(ACTIONS)
+        .find(|(key, (id, _, _))| key.is_some() && *id == shortcut)
+        .map(|(_, (_, _, action))| action())
+}
+
 async fn portal(
     keys: Keys,
     events: &SyncSender<Event>,
@@ -105,20 +112,18 @@ async fn portal(
             ));
         }
         loop {
-            tokio::select! {
-                _=closed.next()=>bail!("Desktop shortcut session ended"),
-                signal=activated.next()=>{
-                    let signal=signal.context("Shortcut service disconnected")?;
-                    if let Some((_,(_,_,action)))=ACTIONS.iter().enumerate().find(|(i,(id,_,_))|keys[*i].is_some() && *id==signal.shortcut_id()){
-                        let _=events.try_send(action());
-                    }
-                }
+            let signal = tokio::select! {
+                _ = closed.next() => bail!("Desktop shortcut session ended"),
+                signal = activated.next() => signal.context("Shortcut service disconnected")?,
+            };
+            if let Some(event) = activation(keys, signal.shortcut_id()) {
+                let _ = events.try_send(event);
             }
         }
     };
     let result = tokio::select! {
-        result=listen=>result,
-        _=rx.wait_for(|next|*next!=keys)=>Ok(()),
+        result = listen => result,
+        _ = rx.wait_for(|next| *next != keys) => Ok(()),
     };
     let _ = session.close().await;
     result
@@ -143,11 +148,16 @@ async fn x11(keys: Keys, events: &SyncSender<Event>, rx: &mut watch::Receiver<Ke
             Trigger::Function(n) => 0xffbd + u32::from(n),
             Trigger::Key(c) => u32::from(c.to_ascii_lowercase()),
         };
-        let offset = map
+        let Some(offset) = map
             .keysyms
             .chunks(usize::from(map.keysyms_per_keycode))
             .position(|group| group.first() == Some(&sym))
-            .context("Shortcut is unavailable on this keyboard")?;
+        else {
+            let _ = events.try_send(Event::Notice(format!(
+                "Shortcut error: {description} is unavailable on this keyboard"
+            )));
+            continue;
+        };
         let code = first + u8::try_from(offset)?;
         let mut mods = ModMask::default();
         for (enabled, mask) in [
@@ -213,8 +223,24 @@ async fn x11(keys: Keys, events: &SyncSender<Event>, rx: &mut watch::Receiver<Ke
             }
         }
         tokio::select! {
-            ready=fd.readable()=>ready?.clear_ready(),
-            _=rx.wait_for(|next|*next!=keys)=>return Ok(()),
+            ready = fd.readable() => ready?.clear_ready(),
+            _ = rx.wait_for(|next| *next != keys) => return Ok(()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tray::chord;
+
+    #[test]
+    fn portal_activations_only_dispatch_current_bindings() {
+        let mut keys = Keys::default();
+        keys[1] = chord("Alt+F7").unwrap();
+        assert_eq!(trigger(keys[1].unwrap()), "ALT+F7");
+        assert!(matches!(activation(keys, "session"), Some(Event::Toggle)));
+        assert!(activation(keys, "screenshot").is_none());
+        assert!(activation(keys, "unknown").is_none());
     }
 }
