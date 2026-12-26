@@ -86,6 +86,22 @@ def exercise():
             assert float(streams[0]["duration"]) > 0.9
             assert (streams[0]["width"], streams[0]["height"]) == (640, 360)
             check_tracks(video)
+
+        # A single live input still exports all three tracks. Exercise the
+        # fragmented MP4 encoder too when this FFmpeg build supports it.
+        encoders = sp.check_output(["ffmpeg", "-hide_banner", "-encoders"], text=True)
+        for off in ("desktop_audio", "microphone"):
+            single = {**settings, off: ""}
+            if off == "microphone" and "libx265" in encoders:
+                single.update(encoding={"format": "hevc", "performance": True}, fps=24)
+            command("configure", settings=single)
+            wait_for(replay, "Single input stalled")
+            previous = set(library.rglob("Clip-*.mp4"))
+            command("save", seconds=2)
+            clip = wait_for(lambda: next(iter(set(library.rglob("Clip-*.mp4")) - previous), None),
+                            "Missing single-input clip")
+            check_tracks(clip, off)
+        command("configure", settings=settings)
         assert json.loads(media("Session-*.bookmarks.json").read_text())
 
         with sp.Popen(["xmessage", "-borderwidth", "0", "-geometry", "480x320", "-title", "Fixture", "Synthetic"]) as window:

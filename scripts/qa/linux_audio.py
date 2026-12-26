@@ -75,18 +75,25 @@ def peak(samples, frequency):
                for start in range(0, len(samples) - 399, 400))
 
 
-def check_tracks(video):
+def check_tracks(video, off=None):
     levels = []
-    for index in range(3):
+    for index, name in enumerate(("mix", "desktop_audio", "microphone")):
         raw = sp.check_output([
             "ffmpeg", "-v", "error", "-nostdin", "-i", video, "-map", f"0:a:{index}",
             "-t", "8", "-ac", "1", "-ar", "8000", "-f", "s16le", "pipe:1",
         ], timeout=15)
         samples = array("h", raw)
         assert len(samples) >= 400, (video.name, index)
+        if name == off:
+            assert max(map(abs, samples)) <= 1, f"Unexpected signal on disabled {name} track"
         levels.append([round(peak(samples, frequency)) for frequency in (400, 1200)])
     mix, system, mic = levels
-    assert min(mix) > 400, levels
-    assert system[0] > max(400, 8 * system[1]), levels
-    assert mic[1] > max(400, 8 * mic[0]), levels
+    if off != "desktop_audio":
+        assert mix[0] > 400 and system[0] > max(400, 8 * system[1]), levels
+    else:
+        assert mix[0] * 8 < mix[1], levels
+    if off != "microphone":
+        assert mix[1] > 400 and mic[1] > max(400, 8 * mic[0]), levels
+    else:
+        assert mix[1] * 8 < mix[0], levels
     print(f"{video.name.split('-')[0]} track levels at 400 and 1200 Hz: {levels}")
