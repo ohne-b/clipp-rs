@@ -32,7 +32,8 @@ sudo apt install ffmpeg pulseaudio-utils xdg-utils xdg-desktop-portal \
 
 On Wayland, enable your desktop's portal backend and PipeWire. For example,
 use the GNOME backend on GNOME and the KDE backend on Plasma. Audio needs a
-PulseAudio server or PipeWire's PulseAudio service.
+PulseAudio server or PipeWire's PulseAudio service and a version of `pactl`
+that supports JSON output.
 
 ## Make your first clip
 
@@ -43,6 +44,11 @@ PulseAudio server or PipeWire's PulseAudio service.
    Wait for the buffer to start, then click **Clip** or press **F8**.
 4. Open the new clip in the library. See [Recording and editing](usage.md)
    for longer sessions, bookmarks, trimming and export.
+
+The recorder checks the default audio devices each time capture starts.
+If the desktop uses a playback monitor as the default microphone, select a
+specific input or set **Microphone** to **Off**. To record playback, use the
+system audio selector.
 
 | Feature | Wayland | X11 |
 | --- | --- | --- |
