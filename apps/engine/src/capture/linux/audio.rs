@@ -49,12 +49,7 @@ pub(super) fn configure(
         ("system", output, options.system_volume),
         ("mic", mic, options.mic_volume),
     ] {
-        let Some(source) = device else {
-            if separate {
-                chains.push(format!("anullsrc=r=48000:cl=stereo[{name}]"))
-            }
-            continue;
-        };
+        let Some(source) = device else { continue };
         tracks.push(Track::attach(cmd, name, source)?);
         let inputs = tracks.len();
         let mut chain = format!("[{inputs}:a]aresample=48000:async=1000:first_pts=0");
@@ -76,10 +71,18 @@ pub(super) fn configure(
         chains.push(chain);
         mix.push_str(&format!("[{name}mix]"));
     }
-    chains.push(format!(
-        "{mix}amix=inputs={}:normalize=0[mix]",
-        tracks.len()
-    ));
+    if separate && tracks.len() == 1 {
+        // Keep the disabled track silent and exactly as long as the input.
+        // All pipes now end on stop, so FFmpeg can drain without -shortest
+        // buffering live audio while it waits for the next video frame.
+        let off = if output.is_some() { "mic" } else { "system" };
+        chains.push(format!("{mix}asplit=2[mix][mute];[mute]volume=0[{off}]"));
+    } else {
+        chains.push(format!(
+            "{mix}amix=inputs={}:normalize=0[mix]",
+            tracks.len()
+        ));
+    }
     cmd.args([
         "-filter_complex",
         &chains.join(";"),
@@ -100,7 +103,6 @@ pub(super) fn configure(
         "48000",
         "-ac",
         "2",
-        "-shortest",
     ]);
     Ok(tracks)
 }
