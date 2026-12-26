@@ -1,7 +1,6 @@
 //! Desktop services share one D-Bus event loop for the lifetime of the engine.
 pub mod autostart;
 pub mod display;
-pub mod replay;
 
 use std::sync::LazyLock;
 use tokio::runtime::{Builder, Runtime};

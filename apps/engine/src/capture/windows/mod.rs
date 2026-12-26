@@ -20,6 +20,13 @@ pub(crate) use {
     target::{Binding, Selector},
 };
 
+pub(crate) fn replay_policy() -> super::ReplayPolicy {
+    super::ReplayPolicy {
+        pause_on_source_loss: false,
+        requires_grant: false,
+    }
+}
+
 pub(super) fn sources(
     offers: &WindowOffers,
     selected: Option<&Binding>,

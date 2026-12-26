@@ -1,4 +1,5 @@
 mod commands;
+mod replay;
 
 use crate::{
     capture::{Binding, Capture, CaptureEvent},
@@ -125,7 +126,8 @@ impl Engine {
         if commit.is_err() && prior.active {
             let (settings, _) = effective(&self.settings, self.selected_window.as_deref());
             self.capture
-                .start(&settings, self.selected_window.as_deref())?;
+                .start(&settings, self.selected_window.as_deref())
+                .map_err(|error| replay::restart_failed(&self.root, &mut self.settings, error))?;
             if prior.recording {
                 self.capture.start_session()?;
             }
@@ -145,7 +147,6 @@ impl Engine {
     fn collect(&mut self) -> bool {
         // Explicit stops (including a normal quit) finish before poll.
         // Only a live run ending inside poll represents an interruption.
-        #[cfg(target_os = "linux")]
         let was_active = self.capture.active();
         let mut saved = true;
         for event in self.capture.poll() {
@@ -165,11 +166,10 @@ impl Engine {
                 }
             }
         }
-        #[cfg(target_os = "linux")]
         if was_active
             && !self.capture.active()
-            && let Err(error) =
-                crate::linux::replay::pause_after_interruption(&self.root, &mut self.settings)
+            && crate::capture::replay_policy().pause_on_source_loss
+            && let Err(error) = replay::pause_after_interruption(&self.root, &mut self.settings)
         {
             self.note(format!(
                 "{}. Replay stopped, but could not save the change: {error:#}",
@@ -271,7 +271,8 @@ pub(crate) fn run() -> Result<()> {
         && settings.target != clipp_protocol::AUTO_GAME
         && let Err(e) = capture.start(&settings, None)
     {
-        last = format!("Capture error: {e}");
+        let error = replay::restart_failed(&root, &mut settings, e);
+        last = format!("Capture error: {error:#}");
         tray.notify(&last);
     }
     let mut engine = Engine {

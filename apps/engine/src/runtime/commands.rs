@@ -264,14 +264,15 @@ impl Engine {
         })();
         if let Err(e) = apply {
             let _ = self.tray.bind(&self.settings);
-            if restart {
-                let _ = self.capture.stop_input();
-                self.collect();
-                if state.active && self.settings.replay_enabled {
-                    let (old, _) =
-                        super::effective(&self.settings, self.selected_window.as_deref());
-                    let _ = self.capture.start(&old, self.selected_window.as_deref());
-                }
+            if !restart {
+                return Err(e);
+            }
+            let _ = self.capture.stop_input();
+            self.collect();
+            let e = super::replay::restart_failed(&self.root, &mut self.settings, e);
+            if state.active && self.settings.replay_enabled {
+                let (old, _) = super::effective(&self.settings, self.selected_window.as_deref());
+                let _ = self.capture.start(&old, self.selected_window.as_deref());
             }
             return Err(e);
         }

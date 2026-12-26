@@ -9,7 +9,7 @@ mod spool;
 #[cfg(windows)]
 mod windows;
 pub(crate) use platform::{
-    Binding, GameFinder, Selector, WindowOffers, available_space, screenshot,
+    Binding, GameFinder, Selector, WindowOffers, available_space, replay_policy, screenshot,
 };
 #[cfg(windows)]
 use windows as platform;
@@ -81,6 +81,11 @@ pub(crate) struct CaptureState {
     pub active: bool,
     pub recording: bool,
     pub pending_exports: usize,
+}
+
+pub(crate) struct ReplayPolicy {
+    pub pause_on_source_loss: bool,
+    pub requires_grant: bool,
 }
 
 pub struct Capture {

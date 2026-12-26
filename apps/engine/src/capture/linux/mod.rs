@@ -18,6 +18,13 @@ pub(super) use encoding::candidates;
 pub(super) use process::Encoder;
 pub(crate) use target::{Binding, GameFinder, Selector, WindowOffers};
 
+pub(crate) fn replay_policy() -> super::ReplayPolicy {
+    super::ReplayPolicy {
+        pause_on_source_loss: true,
+        requires_grant: crate::linux::wayland(),
+    }
+}
+
 pub(super) fn sources(
     offers: &WindowOffers,
     _selected: Option<&Binding>,

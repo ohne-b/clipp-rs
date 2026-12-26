@@ -1,10 +1,28 @@
-//! Keep a lost source from reopening automatically at the next login.
+//! Decide when replay needs an explicit restart.
 use crate::storage::settings::store_settings;
 use anyhow::Result;
 use clipp_protocol::Settings;
 use std::path::Path;
 
-pub fn pause_after_interruption(root: &Path, settings: &mut Settings) -> Result<()> {
+pub(super) fn restart_failed(
+    root: &Path,
+    settings: &mut Settings,
+    error: anyhow::Error,
+) -> anyhow::Error {
+    // Reopening the old source would request another grant, or silently
+    // restore a remembered display after the user cancelled the picker.
+    if !settings.replay_enabled || !crate::capture::replay_policy().requires_grant {
+        return error;
+    }
+    match pause_after_interruption(root, settings) {
+        Ok(()) => error.context("Replay paused"),
+        Err(save) => error.context(format!(
+            "Replay paused, but could not save the change: {save:#}"
+        )),
+    }
+}
+
+pub(super) fn pause_after_interruption(root: &Path, settings: &mut Settings) -> Result<()> {
     // Automatic game capture stays armed between windows. A manually selected
     // source needs an explicit restart after its grant or device disappears.
     if settings.replay_enabled && settings.target != clipp_protocol::AUTO_GAME {

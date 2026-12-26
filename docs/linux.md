@@ -62,6 +62,10 @@ If switching a display, window or audio device fails, Replay stays off.
 Check the selected sources and turn Replay back on to resume. Finish any
 running session before changing sources.
 
+On Wayland, a video settings change can require a new sharing request.
+If you cancel it, the recorder keeps the previous video settings and turns
+Replay off. Cancelling at sign-in also keeps Replay off on the next launch.
+
 To change a remembered Wayland display, select **Settings → Capture → Choose again next
 time**, then stop and restart capture. To end sharing immediately, stop the
 session and turn off Replay, or use your desktop's sharing controls.
