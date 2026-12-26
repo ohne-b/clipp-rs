@@ -67,6 +67,14 @@ session, audio server, home and library. It checks dashboard activation and
 exit, replay, session recording, bookmarks, separate audio tracks and
 XComposite capture. No package is installed by the tests.
 
+For recorder changes, run the capture checks without building the dashboard.
+The same isolated desktop and audio server are used.
+
+```sh
+cargo build --locked -p clipp-engine
+scripts/test-linux.sh --engine-only
+```
+
 For Wayland, test in a disposable graphical session with PipeWire and a
 ScreenCast backend. Approve a display, save a replay and check that stopping
 sharing ends capture. Test cancellation, window-only selection, restoring and
