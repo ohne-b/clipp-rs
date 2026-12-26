@@ -13,6 +13,7 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
 };
+#[cfg(windows)]
 mod epic;
 #[cfg(windows)]
 mod icon;
@@ -163,6 +164,7 @@ fn installed_title(exe: &Path) -> Option<(String, Option<StoreId>)> {
             return steam::game(apps, folder, exe, layout, &exe_name)
                 .map(|(name, id)| (name, Some(StoreId::Steam(id))));
         }
+        #[cfg(windows)]
         if folder.join(".egstore").is_dir()
             && let Some((name, id)) = epic::game(folder, exe, &exe_name)
         {

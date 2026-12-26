@@ -41,11 +41,11 @@ impl Input {
         })
     }
 
-    pub fn snapshot(&self) -> Arc<Frame> {
+    pub(super) fn snapshot(&self) -> Arc<Frame> {
         self.current.lock().unwrap().clone()
     }
 
-    pub fn next(&self) -> Result<Arc<Frame>> {
+    pub(super) fn next(&self) -> Result<Arc<Frame>> {
         // Wayland can send only damage. Keep the last frame for still
         // images and screenshots without building a queue of old frames.
         let frame = self.stream.next(false)?;
