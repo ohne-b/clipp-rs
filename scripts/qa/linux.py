@@ -40,6 +40,56 @@ def command(op, **data):
     return response["Ok"]
 
 
+def offered_window(title):
+    return next((t["id"] for t in command("sources")["targets"]
+                 if t["label"] == title and t["id"].startswith("window:")), None)
+
+
+def recorder_ready(process):
+    # A previous recorder can leave its socket on disk until the next bind.
+    if process.poll() is not None:
+        raise RuntimeError(f"Recorder exited with {process.returncode}")
+    try:
+        status = command("status")
+    except RuntimeError:
+        return None
+    return status if status["pid"] == process.pid else None
+
+
+def check_window_tickets():
+    previous = None
+    for title in ("First window", "Replacement window"):
+        with sp.Popen(["xmessage", "-title", title, "Synthetic"]) as window:
+            recorder = sp.Popen([engine, "--background"])
+            try:
+                state = wait_for(lambda: recorder_ready(recorder), "Recorder did not start")
+                current = wait_for(lambda: offered_window(title), "Missing X11 window")
+                assert offered_window(title) == current
+                if previous is not None:
+                    saved = state["settings"]
+                    assert saved["target"] == "window:0" and not saved["replay_enabled"]
+                    assert previous != current
+                    try:
+                        command("configure", settings=dict(target=previous))
+                    except RuntimeError as error:
+                        assert "Refresh the window list" in str(error), error
+                    else:
+                        raise AssertionError("A previous recorder's window ticket was accepted")
+                command("configure", settings=dict(target=current))
+                previous = current
+            finally:
+                window.terminate()
+                try:
+                    if (runtime / "engine-v1.sock").is_socket():
+                        command("quit")
+                    assert recorder.wait(timeout=10) == 0
+                finally:
+                    if recorder.poll() is None:
+                        recorder.terminate()
+                        recorder.wait(timeout=5)
+    print("Window choices survive refresh and expire on recorder restart")
+
+
 def media(pattern):
     return wait_for(lambda: next(library.rglob(pattern), None), f"Missing {pattern}")
 
@@ -138,11 +188,7 @@ def exercise():
 
         with sp.Popen(["xmessage", "-borderwidth", "0", "-geometry", "480x320", "-title", "Fixture", "Synthetic"]) as window:
             try:
-                def offered():
-                    return next((t["id"] for t in command("sources")["targets"]
-                                 if t["label"] == "Fixture" and t["id"].startswith("window:")), None)
-
-                settings.update(target=wait_for(offered, "Missing X11 window"),
+                settings.update(target=wait_for(lambda: offered_window("Fixture"), "Missing X11 window"),
                                 desktop_audio="", microphone="", replay_enabled=False)
                 command("configure", settings=settings)
                 command("screenshot")
@@ -193,3 +239,5 @@ with sp.Popen(audio) as server:
             exercise()
     finally:
         server.terminate()
+
+check_window_tickets()
