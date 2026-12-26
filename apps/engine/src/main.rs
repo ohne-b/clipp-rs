@@ -3,6 +3,8 @@
 mod capture;
 mod discord;
 mod ipc;
+#[cfg(target_os = "linux")]
+mod linux;
 mod media_process;
 mod runtime;
 mod storage;

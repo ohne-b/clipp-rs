@@ -9,11 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub(crate) fn wayland() -> bool {
-    ["WAYLAND_DISPLAY", "WAYLAND_SOCKET"]
-        .iter()
-        .any(|key| std::env::var_os(key).is_some_and(|s| !s.is_empty()))
-}
+use crate::linux::wayland;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Selector {
