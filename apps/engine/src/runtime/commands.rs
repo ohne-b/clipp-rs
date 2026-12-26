@@ -189,46 +189,14 @@ impl Engine {
                 &self.tray.windows,
             )?
         };
-        let (mut old_capture, old_mode) =
+        let (old_capture, old_mode) =
             super::effective(&self.settings, self.selected_window.as_deref());
         let (next_capture, next_mode) = super::effective(&next, selected_window.as_deref());
-        let graph_options = |s: &Settings| {
-            let p = s.preferences.clone().unwrap_or_default();
-            (
-                p.applications,
-                p.game_volume,
-                p.talk_key,
-                p.separate_tracks,
-                s.replay_buffer_seconds(),
-            )
-        };
-        let graph_changed = graph_options(&old_capture) != graph_options(&next_capture);
-        old_capture.discord_game = next_capture.discord_game;
-        old_capture.discord_presence = next_capture.discord_presence;
-        old_capture.start_clips_muted = next_capture.start_clips_muted;
-        old_capture.playback_volume = next_capture.playback_volume;
-        old_capture.theme = next_capture.theme;
-        old_capture.dashboard_hardware_acceleration = next_capture.dashboard_hardware_acceleration;
-        old_capture.trash_retention_days = next_capture.trash_retention_days;
-        old_capture.preferences = next_capture.preferences.clone();
-        let options_changed = !old_capture
-            .recording_options
-            .unwrap_or_default()
-            .same_capture(next_capture.recording_options.unwrap_or_default());
-        old_capture.recording_options = next_capture.recording_options;
-        old_capture.save_hotkey.clone_from(&next.save_hotkey);
-        old_capture.session_hotkey.clone_from(&next.session_hotkey);
-        old_capture
-            .bookmark_hotkey
-            .clone_from(&next.bookmark_hotkey);
-        old_capture
-            .screenshot_hotkey
-            .clone_from(&next.screenshot_hotkey);
         let state = self.capture.state();
-        let restart = graph_changed
-            || options_changed
-            || old_mode != next_mode
-            || old_capture != next_capture
+        let restart = old_mode != next_mode
+            || !super::capture_settings::same_stream(&old_capture, &next_capture)
+            || old_capture.replay_seconds != next_capture.replay_seconds
+            || old_capture.replay_buffer_seconds() != next_capture.replay_buffer_seconds()
             || (next.replay_enabled && !state.active && next == self.settings);
         ensure!(
             !restart || !state.recording,
