@@ -62,9 +62,7 @@ pub(super) fn backend(selector: Selector) -> &'static str {
 }
 
 pub(super) fn source_failure(message: &str) -> bool {
-    message.contains("PulseAudio")
-        || message.contains("Error opening input")
-        || message.starts_with("Capture input:") && !message.contains("Broken pipe")
+    message.starts_with("Capture input:") || message.contains("Error opening input")
 }
 
 pub(crate) fn available_space(dir: &Path) -> Result<u64> {

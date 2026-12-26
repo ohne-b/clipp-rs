@@ -70,13 +70,13 @@ impl Track {
         })
     }
 
-    pub(in crate::capture::linux) fn error(&mut self) -> Option<String> {
+    pub(in crate::capture::linux) fn error(&mut self) -> Option<anyhow::Error> {
         if !self.worker.as_ref()?.is_finished() {
             return None;
         }
         match self.worker.take()?.join() {
-            Ok(Err(error)) => Some(format!("{error:#}")),
-            _ => Some("PulseAudio input worker stopped".into()),
+            Ok(Err(error)) => Some(error),
+            _ => Some(anyhow::anyhow!("PulseAudio input worker stopped")),
         }
     }
 }
