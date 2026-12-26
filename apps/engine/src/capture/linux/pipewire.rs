@@ -5,7 +5,10 @@ use super::{
 };
 use anyhow::{Context, Result, bail, ensure};
 use gst::prelude::*;
-use std::os::fd::AsRawFd;
+use std::{
+    os::fd::AsRawFd,
+    time::{Duration, Instant},
+};
 
 pub(super) struct Reader {
     pipeline: gst::Pipeline,
@@ -74,12 +77,22 @@ impl Reader {
     }
 
     pub fn next(&self, first: bool) -> Result<Option<Frame>> {
+        // A compositor may revoke the grant before it sends the first frame.
+        // Check for that between short waits, then switch to nonblocking reads.
+        if first {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while Instant::now() < deadline {
+                if let Some(frame) = self.pull(gst::ClockTime::from_mseconds(50))? {
+                    return Ok(Some(frame));
+                }
+            }
+            return Ok(None);
+        }
+        self.pull(gst::ClockTime::ZERO)
+    }
+
+    fn pull(&self, wait: gst::ClockTime) -> Result<Option<Frame>> {
         self.share.check()?;
-        let wait = if first {
-            gst::ClockTime::from_seconds(5)
-        } else {
-            gst::ClockTime::ZERO
-        };
         let sample = self.sink.try_pull_sample(wait);
         if let Some(bus) = self.pipeline.bus() {
             while let Some(message) = bus.pop() {

@@ -7,19 +7,13 @@ use ashpd::desktop::{
     screencast::{CursorMode, Screencast, SelectSourcesOptions, SourceType},
 };
 use futures_util::StreamExt;
-use std::{
-    os::fd::OwnedFd,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
-    time::Duration,
-};
+use std::{os::fd::OwnedFd, sync::Arc, time::Duration};
 use tokio::time::timeout;
+
+const CLOSED: &str = "The desktop stopped sharing";
 
 struct Grant {
     session: Arc<Session<Screencast>>,
-    closed: Arc<AtomicBool>,
     watch: tokio::task::JoinHandle<()>,
 }
 
@@ -28,8 +22,6 @@ impl Grant {
         let session = Arc::new(portal.create_session(Default::default()).await?);
         let listener = session.clone();
         let (ready, registered) = tokio::sync::oneshot::channel();
-        let closed = Arc::new(AtomicBool::new(false));
-        let flag = closed.clone();
         let watch = tokio::spawn(async move {
             match listener.receive_closed().await {
                 Ok(mut signals) => {
@@ -40,14 +32,11 @@ impl Grant {
                     let _ = ready.send(Err(error));
                 }
             }
-            flag.store(true, Ordering::Release);
         });
+        // Even a timeout while subscribing must close the new session.
+        let grant = Self { session, watch };
         registered.await??;
-        Ok(Self {
-            session,
-            closed,
-            watch,
-        })
+        Ok(grant)
     }
 }
 
@@ -108,10 +97,7 @@ pub(super) struct Share {
 
 impl Share {
     pub fn check(&self) -> Result<()> {
-        ensure!(
-            !self.grant.closed.load(Ordering::Acquire),
-            "The desktop stopped sharing"
-        );
+        ensure!(!self.grant.watch.is_finished(), CLOSED);
         Ok(())
     }
 
@@ -136,7 +122,26 @@ impl Share {
             portal.available_source_types().await?.contains(kind),
             "The desktop cannot share that source type"
         );
-        let grant = Grant::new(&portal).await?;
+        let mut grant = Grant::new(&portal).await?;
+        // The portal may revoke sharing while a request is still pending.
+        let (remote, target) = tokio::select! {
+            biased;
+            _ = &mut grant.watch => bail!(CLOSED),
+            result = Self::select(&portal, &grant.session, kind, cursor) => result?,
+        };
+        Ok(Self {
+            remote,
+            target,
+            grant,
+        })
+    }
+
+    async fn select(
+        portal: &Screencast,
+        session: &Session<Screencast>,
+        kind: SourceType,
+        cursor: bool,
+    ) -> Result<(OwnedFd, Target)> {
         let mut options = SelectSourcesOptions::default()
             .set_sources(kind)
             .set_multiple(false);
@@ -152,18 +157,16 @@ impl Share {
         // A newly opened window can only be identified heuristically by
         // some compositors. Restore displays only, never guess a window.
         let root = crate::storage::data_root()?;
-        if !window && portal.version() >= 4 {
+        let persist = kind == SourceType::MONITOR && portal.version() >= 4;
+        if persist {
             let saved = display::read(&root);
             options = options
                 .set_persist_mode(PersistMode::ExplicitlyRevoked)
                 .set_restore_token(saved.as_deref());
         }
-        portal
-            .select_sources(&grant.session, options)
-            .await?
-            .response()?;
+        portal.select_sources(session, options).await?.response()?;
         let response = portal
-            .start(&grant.session, None, Default::default())
+            .start(session, None, Default::default())
             .await?
             .response()?;
         let [stream] = response.streams() else {
@@ -175,17 +178,13 @@ impl Share {
             stream.pipe_wire_node_id(),
             stream.pipewire_serial(),
         )?;
-        if !window {
+        if persist {
             display::save(&root, response.restore_token())?;
         }
         let remote = portal
-            .open_pipe_wire_remote(&grant.session, Default::default())
+            .open_pipe_wire_remote(session, Default::default())
             .await?;
-        Ok(Self {
-            remote,
-            target,
-            grant,
-        })
+        Ok((remote, target))
     }
 }
 
