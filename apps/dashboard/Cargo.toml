@@ -14,6 +14,7 @@ workspace = true
 arboard = { version = "3.7", default-features = false }
 anyhow.workspace = true
 clipp-protocol.workspace = true
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 heck = "0.5"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 serde_json.workspace = true
@@ -42,7 +43,6 @@ windows = { version = "0.62.2", features = [
     "Win32_System_LibraryLoader",
     "Win32_System_SystemServices",
     "Win32_System_Threading",
-    "Win32_System_Time",
     "Win32_UI_Accessibility", "Win32_UI_Controls",
     "Win32_UI_HiDpi",
     "Win32_UI_Input_KeyboardAndMouse",

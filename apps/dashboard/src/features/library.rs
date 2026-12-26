@@ -1,17 +1,19 @@
 mod images;
-use crate::{
-    AppPage, ClipCard, ClipGroup, Dashboard,
-    platform::{client::Page, local_time},
-};
+use crate::{AppPage, ClipCard, ClipGroup, Dashboard, platform::client::Page};
+use chrono::{DateTime, Local, NaiveDateTime};
 use clipp_protocol::Clip;
 use heck::ToKebabCase;
 use images::Target;
 pub(crate) use images::{Loader, Thumbnails};
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
-use windows::Win32::Foundation::SYSTEMTIME;
 
-fn date(local: &SYSTEMTIME) -> String {
-    format!("{:04}-{:02}-{:02}", local.wYear, local.wMonth, local.wDay)
+fn local_time(created_ms: u64) -> Option<NaiveDateTime> {
+    let utc = DateTime::from_timestamp_millis(created_ms.try_into().ok()?)?;
+    Some(utc.with_timezone(&Local).naive_local())
+}
+
+fn date(local: &NaiveDateTime) -> String {
+    local.format("%Y-%m-%d").to_string()
 }
 
 pub(crate) fn render_page(ui: &Dashboard, page: &Page, view: AppPage, loader: &mut Thumbnails) {
@@ -162,27 +164,12 @@ pub(crate) fn file_size(bytes: u64) -> String {
     }
 }
 
-fn display_time(time: &SYSTEMTIME) -> String {
-    const MONTHS: [&str; 12] = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
-    let Some(month) = MONTHS.get(usize::from(time.wMonth.wrapping_sub(1))) else {
-        return recorded_at(time);
-    };
-    format!(
-        "{} {month} {}  ·  {:02}:{:02}:{:02}",
-        time.wDay, time.wYear, time.wHour, time.wMinute, time.wSecond
-    )
+fn display_time(time: &NaiveDateTime) -> String {
+    time.format("%-d %b %Y  ·  %T").to_string()
 }
 
-fn recorded_at(time: &SYSTEMTIME) -> String {
-    format!(
-        "{} {:02}:{:02}:{:02}",
-        date(time),
-        time.wHour,
-        time.wMinute,
-        time.wSecond
-    )
+fn recorded_at(time: &NaiveDateTime) -> String {
+    time.format("%Y-%m-%d %T").to_string()
 }
 
 pub(crate) fn export_name(title: &str, created_ms: u64, screenshot: bool) -> String {
@@ -215,15 +202,10 @@ mod tests {
 
     #[test]
     fn clip_dates_distinguish_recordings_with_the_same_title() {
-        let time = SYSTEMTIME {
-            wYear: 2026,
-            wMonth: 12,
-            wDay: 4,
-            wHour: 18,
-            wMinute: 3,
-            wSecond: 7,
-            ..Default::default()
-        };
+        let time = chrono::NaiveDate::from_ymd_opt(2026, 12, 4)
+            .unwrap()
+            .and_hms_opt(18, 3, 7)
+            .unwrap();
         assert_eq!(display_time(&time), "4 Dec 2026  ·  18:03:07");
         assert_eq!(recorded_at(&time), "2026-12-04 18:03:07");
     }
@@ -232,13 +214,7 @@ mod tests {
     fn export_names_follow_library_time_and_use_kebab_case() {
         let created_ms = 1_796_408_587_000;
         let local = local_time(created_ms).unwrap();
-        let prefix = format!(
-            "clipp-rs-{}-{:02}-{:02}-{:02}",
-            date(&local),
-            local.wHour,
-            local.wMinute,
-            local.wSecond
-        );
+        let prefix = local.format("clipp-rs-%Y-%m-%d-%H-%M-%S").to_string();
         assert_eq!(
             export_name("Replay clip", created_ms, false),
             format!("{prefix}-replay-clip.mp4")

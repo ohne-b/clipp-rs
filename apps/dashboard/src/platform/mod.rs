@@ -13,11 +13,8 @@ use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::ComponentHandle;
 use std::{ffi::OsStr, os::windows::ffi::OsStrExt};
 use windows::Win32::{
-    Foundation::{FILETIME, HWND, SYSTEMTIME},
-    System::{
-        Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize},
-        Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime},
-    },
+    Foundation::HWND,
+    System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize},
 };
 
 fn wide(text: &OsStr) -> Vec<u16> {
@@ -44,21 +41,4 @@ impl Drop for ComApartment {
     fn drop(&mut self) {
         unsafe { CoUninitialize() }
     }
-}
-
-pub(crate) fn local_time(created_ms: u64) -> Option<SYSTEMTIME> {
-    let ticks = created_ms
-        .saturating_mul(10_000)
-        .saturating_add(116_444_736_000_000_000);
-    let file_time = FILETIME {
-        dwLowDateTime: ticks as u32,
-        dwHighDateTime: (ticks >> 32) as u32,
-    };
-    let mut utc = SYSTEMTIME::default();
-    let mut local = SYSTEMTIME::default();
-    let converted = unsafe {
-        FileTimeToSystemTime(&file_time, &mut utc)
-            .and_then(|_| SystemTimeToTzSpecificLocalTime(None, &utc, &mut local))
-    };
-    converted.ok().map(|_| local)
 }

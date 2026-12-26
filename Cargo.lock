@@ -819,6 +819,7 @@ version = "0.1.0-alpha.10"
 dependencies = [
  "anyhow",
  "arboard",
+ "chrono",
  "clipp-protocol",
  "cpal",
  "embed-resource",
