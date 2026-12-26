@@ -25,9 +25,11 @@ fn main() {
         ""
     };
     println!("cargo:rustc-env=CLIPP_UPDATE_PUBLIC_KEY={key}");
-    println!("cargo:rerun-if-changed=../../assets/clipp.rc");
-    println!("cargo:rerun-if-changed=../../assets/clipp.ico");
-    embed_resource::compile("../../assets/clipp.rc", embed_resource::NONE)
-        .manifest_optional()
-        .expect("compile clipp-rs icon and version information");
+    if std::env::var_os("CARGO_CFG_WINDOWS").is_some() {
+        println!("cargo:rerun-if-changed=../../assets/clipp.rc");
+        println!("cargo:rerun-if-changed=../../assets/clipp.ico");
+        embed_resource::compile("../../assets/clipp.rc", embed_resource::NONE)
+            .manifest_optional()
+            .expect("compile clipp-rs icon and version information");
+    }
 }
