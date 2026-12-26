@@ -108,7 +108,9 @@ This keeps the strict `status.settings` schema readable by older dashboards.
 ### Linux
 
 1. **Acquire one source.** [Wayland](../apps/engine/src/capture/linux/portal.rs)
-   uses a single ScreenCast session and its restricted PipeWire connection.
+   validates the ScreenCast grant before opening its restricted remote.
+   The [PipeWire reader](../apps/engine/src/capture/linux/pipewire.rs) selects
+   the granted serial or a specific legacy node ID and disables fallback.
    Only a monitor can have a restore token. On [X11](../apps/engine/src/capture/linux/x11.rs)
    the selected source is a RandR monitor or a window ticket. A destroy event
    retires the ticket even when the server recycles the window ID. Window

@@ -81,6 +81,18 @@ sharing ends capture. Test cancellation, window-only selection, restoring and
 forgetting a display, shortcuts and a desktop without a tray. Verify hardware
 encoders on machines with the relevant drivers.
 
+For a headless Wayland check, use a test machine with PipeWire, WirePlumber
+with the `policy` profile, GStreamer tools, `dbus-run-session`, `python3-dbus`
+and `python3-gi`. The [test runner](../scripts/test-wayland.sh) starts a
+private PipeWire server and a simulated ScreenCast portal. It checks rejected
+grants, display restore tokens, window replay and source loss using a test
+pattern. Check the real permission dialog separately on your desktop.
+
+```sh
+cargo build --locked -p clipp-engine
+scripts/test-wayland.sh
+```
+
 ### Windows
 
 Use Windows 11 x64, Rust 1.97.1 for MSVC, Visual Studio C++ Build Tools, and the

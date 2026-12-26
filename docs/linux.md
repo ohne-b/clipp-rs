@@ -54,7 +54,7 @@ or choose another input before starting again.
 | Feature | Wayland | X11 |
 | --- | --- | --- |
 | Display | Pick one display in the ScreenCast dialog. | Pick a monitor in Capture settings. |
-| Window | Pick one window each time sharing starts. Some portals only offer displays. | Pick an open window. XComposite isolates its contents even if another window covers it. |
+| Window | Pick one window each time sharing starts. Recording stays off if the portal cannot confirm a single window. | Pick an open window. XComposite isolates its contents even if another window covers it. |
 | Games | Select a game as a window if the portal supports it. | Automatic recognition, custom games and game presets are available. |
 | Global shortcuts | Approve the requested shortcuts if your desktop offers the GlobalShortcuts portal. The desktop can assign different keys. | The recorder registers individual key combinations. Reassign conflicting keys in Settings. |
 
