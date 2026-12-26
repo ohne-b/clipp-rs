@@ -1,9 +1,11 @@
+mod startup;
+
 use crate::{AppPage, Dashboard, Shortcuts};
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result};
 use clipp_protocol::{Clip, Command, Settings, Sources, Status, UpdatePhase, request};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 pub enum Job {
     Connect,
@@ -67,12 +69,28 @@ pub enum Update {
 pub struct Client {
     pub jobs: SyncSender<Job>,
     pub updates: Receiver<Update>,
-    pub worker: thread::JoinHandle<()>,
+    pub worker: Worker,
     pub attach: SyncSender<slint::Weak<Dashboard>>,
     pub acceleration: Option<bool>,
 }
 
+pub struct Worker {
+    thread: thread::JoinHandle<()>,
+    cancel_startup: mpsc::Sender<()>,
+}
+
+impl Worker {
+    pub fn stop(self, jobs: &SyncSender<Job>) {
+        // Wake a pending launch even if the job queue is full. Stop still
+        // follows any edits already queued for a connected recorder.
+        drop(self.cancel_startup);
+        let _ = jobs.send(Job::Stop);
+        let _ = self.thread.join();
+    }
+}
+
 pub fn start() -> Result<Client> {
+    let (cancel_startup, closing) = mpsc::channel();
     let (choice, preference) = mpsc::sync_channel(1);
     let (attach, window) = mpsc::sync_channel::<slint::Weak<Dashboard>>(1);
     let (job_tx, jobs) = mpsc::sync_channel(16);
@@ -81,7 +99,7 @@ pub fn start() -> Result<Client> {
         .name("dashboard-ipc".into())
         .spawn(move || {
             // Select Slint's renderer from the first recorder reply, before creating the window.
-            let initial = start_engine();
+            let initial = startup::connect(&closing);
             let _ = choice.send(
                 initial
                     .as_ref()
@@ -89,7 +107,7 @@ pub fn start() -> Result<Client> {
                     .and_then(|s| s.dashboard_hardware_acceleration),
             );
             let Ok(ui) = window.recv() else { return };
-            run(jobs, initial, move |update| {
+            run(jobs, initial, closing, move |update| {
                 if updates.send(update).is_ok() {
                     let _ = ui.upgrade_in_event_loop(|ui| ui.invoke_dispatch());
                 }
@@ -103,7 +121,10 @@ pub fn start() -> Result<Client> {
     Ok(Client {
         jobs: job_tx,
         updates: update_rx,
-        worker,
+        worker: Worker {
+            thread: worker,
+            cancel_startup,
+        },
         attach,
         acceleration,
     })
@@ -123,7 +144,7 @@ fn latest_browse(mut next: Browse, jobs: &Receiver<Job>, pending: &mut Option<Jo
     next
 }
 
-fn run(jobs: Receiver<Job>, initial: Result<Status>, send: impl Fn(Update)) {
+fn run(jobs: Receiver<Job>, initial: Result<Status>, closing: Receiver<()>, send: impl Fn(Update)) {
     let mut initial = Some(initial);
     let mut pending = None;
     let mut revision = None;
@@ -247,7 +268,7 @@ fn run(jobs: Receiver<Job>, initial: Result<Status>, send: impl Fn(Update)) {
         }
 
         let result = if connect {
-            initial.take().unwrap_or_else(start_engine)
+            initial.take().unwrap_or_else(|| startup::connect(&closing))
         } else {
             status()
         };
@@ -334,36 +355,6 @@ fn status() -> Result<Status> {
 
 fn sources() -> Result<Sources> {
     Ok(serde_json::from_value(request(&Command::Sources)?)?)
-}
-
-fn start_engine() -> Result<Status> {
-    if let Ok(status) = status() {
-        return Ok(status);
-    }
-    ensure!(
-        !clipp_protocol::installation_in_progress(),
-        "clipp-rs is installing an update"
-    );
-    let mut child = clipp_protocol::installation::engine_command()?
-        .arg("--background")
-        .spawn()
-        .context("Start the recorder")?;
-    let deadline = Instant::now() + Duration::from_secs(5);
-    loop {
-        if let Ok(status) = status() {
-            return Ok(status);
-        }
-        if Instant::now() >= deadline {
-            anyhow::bail!("The recorder did not become ready");
-        }
-        if let Some(exit) = child.try_wait()? {
-            ensure!(
-                exit.success(),
-                "The recorder stopped during startup ({exit})"
-            );
-        }
-        thread::sleep(Duration::from_millis(150));
-    }
 }
 
 fn detail(id: String) -> Result<Clip> {

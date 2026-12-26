@@ -29,7 +29,7 @@ use std::sync::mpsc::{Receiver, SyncSender, TrySendError};
 struct App {
     jobs: SyncSender<Job>,
     updates: Receiver<Update>,
-    client_thread: Option<std::thread::JoinHandle<()>>,
+    client_thread: Option<client::Worker>,
     settings: Option<Settings>,
     settings_choices: crate::features::settings::SavedChoices,
     submitted_settings: Option<Settings>,
@@ -200,9 +200,8 @@ fn run_window(
     let mut app = closing.borrow_mut();
     // Closing immediately after an edit must still let the recorder acknowledge it.
     app.updates = std::sync::mpsc::channel().1;
-    let _ = app.jobs.send(Job::Stop);
     if let Some(worker) = app.client_thread.take() {
-        let _ = worker.join();
+        worker.stop(&app.jobs);
     }
     result?;
     Ok(())
