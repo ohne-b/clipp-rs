@@ -19,6 +19,8 @@ export { AppPage, AudioApp, ClipCard, ClipGroup, PresetField, PresetGroup, Prese
 
 export component Dashboard inherits Window {
     title: "clipp-rs";
+    in property <bool> integrated-frame;
+    no-frame: root.integrated-frame;
     icon: @image-url("../../../assets/clipp.png");
     min-width: 910px;
     min-height: 640px;

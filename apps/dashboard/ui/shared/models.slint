@@ -42,6 +42,7 @@ export struct UpdateView {
 
 // View state persists when navigation recreates a feature component.
 export global Store {
+    in property <bool> system-titlebar;
     callback view-diagnostics();
     callback copy-diagnostics();
     in-out property <bool> diagnostics-open;

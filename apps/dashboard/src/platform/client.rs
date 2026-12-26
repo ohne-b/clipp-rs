@@ -344,7 +344,8 @@ fn start_engine() -> Result<Status> {
         !clipp_protocol::installation_in_progress(),
         "clipp-rs is installing an update"
     );
-    let engine = std::env::current_exe()?.with_file_name(clipp_protocol::media::executable("clipp-engine"));
+    let engine =
+        std::env::current_exe()?.with_file_name(clipp_protocol::media::executable("clipp-engine"));
     ensure!(
         engine.is_file(),
         "clipp-engine is missing from this installation"

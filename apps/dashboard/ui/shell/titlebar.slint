@@ -134,6 +134,7 @@ export component TitleBar inherits Rectangle {
         }
     }
     captions := HorizontalLayout {
+        visible: !Store.system-titlebar;
         x: parent.width - 3 * Theme.caption-button-width; width: 3 * Theme.caption-button-width; height: parent.height;
         CaptionButton { label: "Minimize"; kind: 0; native-hover: root.caption-hover == 0; clicked => { root.window-minimize(); } }
         CaptionButton { label: root.window-is-maximized ? "Restore" : "Maximize"; kind: 1; maximized: root.window-is-maximized; native-hover: root.caption-hover == 1; clicked => { root.window-toggle-maximize(); } }

@@ -72,6 +72,10 @@ struct App {
 
 pub(crate) fn run() -> Result<()> {
     let mut args = std::env::args().skip(1).peekable();
+    #[cfg(target_os = "linux")]
+    if args.next_if(|arg| arg == "--after-update").is_some() {
+        frame::wait_for_exit()?;
+    }
     let software = args.next_if(|arg| arg == "--software-rendering").is_some();
     let clip = match args.next().as_deref() {
         None => None,
@@ -146,6 +150,12 @@ fn run_window(
         .renderer_name(if accelerated { "femtovg" } else { "software" }.into())
         .select()?;
     let ui = Dashboard::new()?;
+    #[cfg(target_os = "linux")]
+    {
+        let system = std::env::var_os("CLIPP_SYSTEM_TITLEBAR").is_some_and(|v| v == "1");
+        ui.set_integrated_frame(!system);
+        ui.global::<crate::Store>().set_system_titlebar(system);
+    }
     ui.global::<crate::Store>()
         .set_software_fallback(!accelerated && client.acceleration != Some(false));
     crate::diagnostics::attach(&ui);
@@ -175,6 +185,13 @@ fn run_window(
                 Ok(window) => instance = Some(window),
                 Err(error) => ui.set_message(error.to_string().into()),
             }
+        }
+        #[cfg(target_os = "linux")]
+        if let Some(frame) = instance.as_mut()
+            && let Some(ui) = weak.upgrade()
+            && frame.handle(&ui, event)
+        {
+            return EventResult::PreventDefault;
         }
         if let Some(ui) = weak.upgrade()
             && resize.defer(&ui, event)
