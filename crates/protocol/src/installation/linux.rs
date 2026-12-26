@@ -59,3 +59,26 @@ pub fn installed_directory() -> Result<PathBuf> {
 pub fn installation_in_progress() -> bool {
     false
 }
+
+// Give each process its own AppImage mount. Closing the dashboard can
+// unmount its copy while the recorder and its tray are still running.
+pub fn engine_command() -> Result<std::process::Command> {
+    sibling("clipp-engine")
+}
+
+pub fn dashboard_command() -> Result<std::process::Command> {
+    sibling("clipp-dashboard")
+}
+
+fn sibling(file: &str) -> Result<std::process::Command> {
+    use std::process::Command;
+    if let Ok(Package::AppImage(image)) = Package::running() {
+        let mut command = Command::new(image);
+        command.env_remove("APPDIR").env_remove("APPIMAGE");
+        if file == "clipp-engine" {
+            command.arg("--engine");
+        }
+        return Ok(command);
+    }
+    Ok(Command::new(std::env::current_exe()?.with_file_name(file)))
+}

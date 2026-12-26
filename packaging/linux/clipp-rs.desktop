@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=clipp-rs
+Comment=Save replays, record sessions and browse your clips
+Exec=clipp-rs
+Icon=clipp-rs
+Terminal=false
+Categories=AudioVideo;Recorder;Video;
+StartupWMClass=clipp-dashboard

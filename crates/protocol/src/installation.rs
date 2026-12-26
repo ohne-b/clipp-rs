@@ -133,6 +133,15 @@ pub fn installed_directory() -> Result<PathBuf> {
 
 pub const UPDATE_LOCK: &str = "update.lock";
 
+pub fn engine_command() -> Result<std::process::Command> {
+    let path = std::env::current_exe()?.with_file_name("clipp-engine.exe");
+    anyhow::ensure!(
+        path.is_file(),
+        "clipp-engine.exe is missing from this installation"
+    );
+    Ok(crate::media::media_command(&path))
+}
+
 pub fn installation_in_progress() -> bool {
     if crate::scope().as_deref().ok() != Some("app") {
         return false;

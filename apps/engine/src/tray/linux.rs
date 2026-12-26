@@ -19,8 +19,8 @@ fn launch(command: &mut Command) {
 }
 
 fn open() {
-    if let Ok(exe) = std::env::current_exe() {
-        launch(&mut Command::new(exe.with_file_name("clipp-dashboard")));
+    if let Ok(mut dashboard) = clipp_protocol::installation::dashboard_command() {
+        launch(&mut dashboard);
     }
 }
 
