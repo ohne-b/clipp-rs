@@ -164,8 +164,12 @@ job when quitting or installing an update.
 ## Library and settings
 
 The engine writes settings through a temporary file and replacement. It stores
-clips in SQLite with a write-ahead log. A bounded worker runs imports, thumbnail
-generation, original-file exports and deletion.
+the [Linux desktop type](../apps/engine/src/linux/desktop.rs) in the same file,
+outside the settings sent to the dashboard. The recorder checks it before
+resuming Replay because X11 and Wayland both use `display:0`.
+
+The engine stores clips in SQLite with a write-ahead log. A bounded worker
+runs imports, thumbnail generation, original-file exports and deletion.
 A separate catalog connection serves searches, pages and favorite edits during media jobs.
 The star updates on click, and the recorder acknowledges the SQLite write before reporting success.
 
