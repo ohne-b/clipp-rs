@@ -271,7 +271,7 @@ pub(crate) fn run() -> Result<()> {
         last: storage_notice.unwrap_or(last),
     };
     let presence = crate::discord::Presence::start(&engine.root);
-    ipc::serve(reader, engine.media.revision.clone(), events)?;
+    let server = ipc::serve(reader, engine.media.revision.clone(), events)?;
     loop {
         engine.collect();
         if let Err(e) = engine.find_game() {
@@ -373,14 +373,17 @@ pub(crate) fn run() -> Result<()> {
             }
         }
     }
+    // Release queued requests and senders before joining the command server.
+    drop(rx);
     if let Some(presence) = presence {
         presence.shutdown();
     }
     let stopped = engine.capture.stop();
+    let commands = server.stop();
     engine.collect();
     engine.media.finish();
     engine.tray.close();
-    stopped
+    stopped.and(commands)
 }
 
 #[cfg(test)]

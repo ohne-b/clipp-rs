@@ -55,15 +55,24 @@ pub fn request(cmd: &Command) -> Result<Value> {
 }
 
 pub type Response = oneshot::Sender<Result<Value, String>>;
+const MAX_CONNECTIONS: u32 = 8;
+
 // One request per connection. Each slow or disconnected peer has a fixed deadline.
-pub fn serve(dispatch: impl Fn(Command, Response) + Send + Sync + 'static) -> Result<()> {
+pub fn serve(
+    mut shutdown: oneshot::Receiver<()>,
+    dispatch: impl Fn(Command, Response) + Send + Sync + 'static,
+) -> Result<()> {
     let rt = Builder::new_current_thread().enable_all().build()?;
     rt.block_on(async {
         let mut listener = transport::Listener::bind()?;
-        let slots = Arc::new(Semaphore::new(8));
+        let slots = Arc::new(Semaphore::new(MAX_CONNECTIONS as usize));
         let dispatch = Arc::new(dispatch);
         loop {
-            let mut peer = listener.accept().await?;
+            let mut peer = tokio::select! {
+                biased;
+                _ = &mut shutdown => break,
+                peer = listener.accept() => peer?,
+            };
             let Ok(permit) = slots.clone().try_acquire_owned() else {
                 continue;
             };
@@ -90,6 +99,16 @@ pub fn serve(dispatch: impl Fn(Command, Response) + Send + Sync + 'static) -> Re
                 let _ = timeout(Duration::from_secs(3), write(&mut peer, result)).await;
             });
         }
+        // Release the endpoint before draining admitted replies, including
+        // the acknowledgement for Quit. A partial frame must not delay exit
+        // for its full read deadline.
+        drop(listener);
+        let _ = timeout(
+            Duration::from_millis(250),
+            slots.acquire_many(MAX_CONNECTIONS),
+        )
+        .await;
+        Ok(())
     })
 }
 
