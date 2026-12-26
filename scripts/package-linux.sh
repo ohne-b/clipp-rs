@@ -36,7 +36,7 @@ Section: video
 Priority: optional
 Maintainer: ohne-b <192783337+ohne-b@users.noreply.github.com>
 Homepage: https://github.com/ohne-b/clipp-rs
-Depends: libc6 (>= 2.39), libgcc-s1, libfontconfig1, libxkbcommon-x11-0, libglib2.0-0t64, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, gstreamer1.0-libav, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-pipewire, gstreamer1.0-pulseaudio, ffmpeg, pulseaudio-utils, xdg-utils
+Depends: libc6 (>= 2.39), libgcc-s1, libfontconfig1, libxkbcommon-x11-0, libglib2.0-0t64, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, gstreamer1.0-libav, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-pipewire, gstreamer1.0-pulseaudio, ffmpeg, libpulse0, xdg-utils
 Recommends: xdg-desktop-portal, libnotify-bin, wl-clipboard, libcanberra-gtk3-bin
 Description: Desktop replay and session recorder
  Save recent gameplay, record sessions, take screenshots and edit clips.

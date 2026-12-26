@@ -24,7 +24,7 @@ its runtime dependencies. For an AppImage on Ubuntu, install the following
 packages if needed.
 
 ```sh
-sudo apt install ffmpeg pulseaudio-utils xdg-utils xdg-desktop-portal \
+sudo apt install ffmpeg libpulse0 xdg-utils xdg-desktop-portal \
   gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav \
   gstreamer1.0-pipewire gstreamer1.0-pulseaudio libxkbcommon-x11-0 \
   libnotify-bin wl-clipboard libcanberra-gtk3-bin
@@ -32,8 +32,7 @@ sudo apt install ffmpeg pulseaudio-utils xdg-utils xdg-desktop-portal \
 
 On Wayland, enable your desktop's portal backend and PipeWire. For example,
 use the GNOME backend on GNOME and the KDE backend on Plasma. Audio needs a
-PulseAudio server or PipeWire's PulseAudio service and a version of `pactl`
-that supports JSON output.
+PulseAudio server or PipeWire's PulseAudio service.
 
 ## Make your first clip
 
@@ -48,7 +47,9 @@ that supports JSON output.
 The recorder checks the default audio devices each time capture starts.
 If the desktop uses a playback monitor as the default microphone, select a
 specific input or set **Microphone** to **Off**. To record playback, use the
-system audio selector.
+system audio selector. If a selected device disconnects, capture stops and
+the recorder saves the completed part of the session. Reconnect the device
+or choose another input before starting again.
 
 | Feature | Wayland | X11 |
 | --- | --- | --- |
