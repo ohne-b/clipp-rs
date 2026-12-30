@@ -257,6 +257,8 @@ pub struct ClipEdit {
     pub end_us: u64,
     /// None explicitly drops all audio.
     pub audio: Option<EditAudio>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop: Option<crate::Crop>,
     pub quality: Quality,
     pub limit_mb: Option<u32>,
     pub output: EditOutput,

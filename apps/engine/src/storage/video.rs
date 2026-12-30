@@ -64,7 +64,7 @@ impl Library {
     fn inspect(&self, input: VideoInput<'_>, formats: &str) -> Result<Probe, String> {
         let mut command = media_command(&self.ffprobe);
         command.args(["-v", "error", "-show_entries",
-            "format=format_name,duration:format_tags=clipp_game,clipp_mix_v1:stream=height,codec_type,codec_name,pix_fmt,duration,channels:stream_disposition=attached_pic,default:stream_tags=handler_name",
+            "format=format_name,duration:format_tags=clipp_game,clipp_mix_v1:stream=width,height,sample_aspect_ratio,codec_type,codec_name,pix_fmt,duration,channels:stream_side_data=rotation:stream_disposition=attached_pic,default:stream_tags=handler_name",
             "-of", "json"]);
         let output = invoke(input.attach(&mut command, formats)?, "FFprobe", QUICK_JOB)?;
         checked(serde_json::from_slice(&output))
@@ -124,7 +124,7 @@ impl Library {
         );
         Ok(VideoInfo {
             mix,
-            height: video.height,
+            size: video.size,
             game: probed
                 .format
                 .tags
@@ -280,7 +280,8 @@ struct Tags {
 
 #[derive(Deserialize)]
 struct Stream {
-    height: Option<u32>,
+    #[serde(flatten)]
+    size: clipp_protocol::VideoSize,
     codec_type: String,
     #[serde(default)]
     codec_name: String,
@@ -311,7 +312,7 @@ pub(super) struct AudioInfo {
 
 pub(super) struct VideoInfo {
     pub(super) mix: clipp_protocol::mixer::RecordedMix,
-    pub(super) height: Option<u32>,
+    pub(super) size: clipp_protocol::VideoSize,
     pub(super) game: Option<String>,
     pub(super) duration_ms: u64,
     pub(super) mov: bool,

@@ -1,4 +1,4 @@
-use super::{App, Dashboard, Editor, message};
+use super::{App, Dashboard, Editor, crop, message};
 use crate::{
     features::library::export_name,
     platform::{
@@ -131,11 +131,11 @@ impl App {
         let (Some(clip), Some(edit)) = (&self.selected, &self.editor) else {
             return;
         };
-        let limit_mb = if matches!(output, EditOutput::Audio { .. }) {
-            None
+        let (limit_mb, crop) = if matches!(output, EditOutput::Audio { .. }) {
+            (None, None)
         } else {
             match size_limit(editor.get_size_index(), &editor.get_custom_size()) {
-                Ok(limit) => limit,
+                Ok(limit) => (limit, crop::request(&editor)),
                 Err(e) => return self.feedback(ui, &clip.id, e, true),
             }
         };
@@ -149,6 +149,7 @@ impl App {
         let audio = super::audio_selection(editor.get_track(), count);
         let request = ClipEdit {
             id: clip.id.clone(),
+            crop,
             output,
             limit_mb,
             start_us: edit.range.start,

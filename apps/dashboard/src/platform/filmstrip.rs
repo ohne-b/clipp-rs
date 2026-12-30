@@ -16,6 +16,7 @@ const HEIGHT: u32 = 90;
 const SCALE: &str = "scale=160:90:force_original_aspect_ratio=increase,crop=160:90";
 
 pub struct Info {
+    pub size: clipp_protocol::VideoSize,
     pub mix: clipp_protocol::mixer::RecordedMix,
     pub frame_us: f64,
     pub audio: Vec<(u32, String)>,
@@ -213,7 +214,7 @@ fn single_frame_requires_exact_rgb_data() {
 fn inspect(media: &Path, path: &Path, stopped: impl Fn() -> bool) -> Result<Info, String> {
     let mut cmd = media_command(&media.join(clipp_protocol::media::executable("ffprobe")));
     cmd.args(["-v","error","-of","json","-show_entries",
-        "format_tags=clipp_mix_v1:stream=index,codec_type,avg_frame_rate,r_frame_rate:stream_tags=handler_name,title:stream_disposition=attached_pic"]);
+        "format_tags=clipp_mix_v1:stream=index,width,height,sample_aspect_ratio,codec_type,avg_frame_rate,r_frame_rate:stream_side_data=rotation:stream_tags=handler_name,title:stream_disposition=attached_pic"]);
     let bytes = run_media(
         file_input(&mut cmd, path, "mov"),
         "Clip details",
@@ -256,6 +257,7 @@ fn inspect(media: &Path, path: &Path, stopped: impl Fn() -> bool) -> Result<Info
         .and_then(|s| s["tags"]["handler_name"].as_str())
         .unwrap_or_default();
     Ok(Info {
+        size: serde_json::from_value(video.clone()).map_err(|e| e.to_string())?,
         mix: clipp_protocol::mixer::RecordedMix::read(
             data["format"]["tags"]["clipp_mix_v1"].as_str(),
             audio.len(),

@@ -104,11 +104,17 @@ impl Player {
         if let Some(callbacks) = callbacks {
             sink.set_callbacks(callbacks);
         }
+        // Match FFmpeg's autorotation before the editor applies its crop.
+        let orientation = gst::ElementFactory::make("videoflip")
+            .property("video-direction", gst_video::VideoOrientationMethod::Auto)
+            .build()
+            .context("Install GStreamer Good plugins for video orientation")?;
         let pipeline = runtime
             .factory
             .create()
             .property("uri", gst::glib::filename_to_uri(path, None)?.as_str())
             .property("video-sink", &sink)
+            .property("video-filter", &orientation)
             .property("mute", muted)
             .property("volume", f64::from(volume) / 100.)
             .build()?;
@@ -377,6 +383,22 @@ mod tests {
         next_image(&mut player)?;
         assert!(player.playing());
         assert_eq!(player.cycle_speed()?, 0.75);
+        drop(player);
+
+        let rotated = tmp.path().join("portrait.mp4");
+        let status = Command::new("ffmpeg")
+            .args(["-nostdin", "-v", "error", "-display_rotation", "90", "-i"])
+            .arg(path)
+            .args(["-c", "copy"])
+            .arg(&rotated)
+            .status()?;
+        ensure!(
+            status.success(),
+            "Tag the test clip with a display rotation"
+        );
+        let mut player = Player::load(None, &rotated, &mut None, true, 50)?;
+        let frame = next_image(&mut player)?;
+        assert_eq!((frame.size().width, frame.size().height), (180, 320));
         Ok(())
     }
 }

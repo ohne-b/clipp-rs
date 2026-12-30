@@ -78,6 +78,7 @@ fn mixer_round_trip_preserves_video_and_never_resurrects_muted_tracks() {
         start_us: 0,
         end_us: info.duration_ms * 1000,
         audio: Some(EditAudio::Track(0)),
+        crop: None,
         levels: vec![],
         quality: Quality::High,
         limit_mb: None,

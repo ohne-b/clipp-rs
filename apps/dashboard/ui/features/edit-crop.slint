@@ -1,0 +1,168 @@
+import { Theme } from "../shared/tokens.slint";
+import { Store } from "../shared/models.slint";
+import { Action } from "../shared/controls.slint";
+import { Editor, CropMode, CropRect } from "editor-model.slint";
+import { RecordingLevel } from "recording-level.slint";
+
+component Caption inherits Text {
+    font-size: 12px; font-weight: 550; color: Theme.muted;
+    vertical-alignment: center; height: 18px;
+}
+
+export component CropOverlay inherits FocusScope {
+    accessible-role: image; accessible-label: Editor.free-crop
+        ? "Move with arrows, resize with Shift and arrows" : "Move crop with the arrow keys";
+    key-pressed(event) => {
+        let dx = event.text == Key.LeftArrow ? -1 : event.text == Key.RightArrow ? 1 : 0;
+        let dy = event.text == Key.UpArrow ? -1 : event.text == Key.DownArrow ? 1 : 0;
+        if dx == 0 && dy == 0 { return reject; }
+        let resize = Editor.free-crop && event.modifiers.shift;
+        let w = resize ? clamp(Editor.crop.width + 2 * dx, 2, Editor.source-width) : Editor.crop.width;
+        let h = resize ? clamp(Editor.crop.height + 2 * dy, 2, Editor.source-height) : Editor.crop.height;
+        Editor.crop = {
+            x: clamp(Editor.crop.x + (resize ? 0 : 2 * dx), 0, Editor.source-width - w),
+            y: clamp(Editor.crop.y + (resize ? 0 : 2 * dy), 0, Editor.source-height - h),
+            width: w, height: h
+        };
+        return accept;
+    }
+    private property <length> left: Editor.frame.x * self.width;
+    private property <length> top: Editor.frame.y * self.height;
+    private property <length> crop-width: Editor.frame.width * self.width;
+    private property <length> crop-height: Editor.frame.height * self.height;
+    // The Windows video child draws the same guides above its native surface.
+    if Store.playback-frame.width > 0: Rectangle {
+        clip: true;
+        for guide in Editor.crop-guides(root.width, root.height, Editor.frame, Editor.free-crop, Theme.accent): Rectangle {
+            x: guide.x; y: guide.y; width: guide.width; height: guide.height; background: guide.ink;
+        }
+    }
+    TouchArea {
+        private property <CropRect> initial;
+        private property <int> drag-x;
+        private property <int> drag-y;
+        private property <length> dx: self.mouse-x - root.left;
+        private property <length> dy: self.mouse-y - root.top;
+        private property <bool> near: Editor.free-crop && self.dx >= -9px && self.dx <= root.crop-width + 9px
+            && self.dy >= -9px && self.dy <= root.crop-height + 9px;
+        pure function edge(at: length, span: length) -> int {
+            if !self.near { return 0; }
+            let reach = min(12px, span / 3);
+            return at < reach ? -1 : at > span - reach ? 1 : 0;
+        }
+        private property <int> grip-x: self.pressed ? self.drag-x : self.edge(self.dx, root.crop-width);
+        private property <int> grip-y: self.pressed ? self.drag-y : self.edge(self.dy, root.crop-height);
+        mouse-cursor: self.grip-x == 0 ? (self.grip-y == 0 ? move : ns-resize)
+            : self.grip-y == 0 ? ew-resize : self.grip-x == self.grip-y ? nwse-resize : nesw-resize;
+
+        // Anchor every move to the original source pixels, including after a drag hits a limit.
+        pure function drag(start: int, span: int, limit: int, grip: int, delta: float)
+            -> {pos: int, size: int} {
+            let shift = round(delta * limit / 2) * 2;
+            if self.drag-x == 0 && self.drag-y == 0 {
+                return {pos: clamp(start + shift, 0, limit - span), size: span};
+            }
+            let end = start + span;
+            let a = grip < 0 ? clamp(start + shift, 0, end - 2) : start;
+            let b = grip > 0 ? clamp(end + shift, start + 2, limit) : end;
+            return {pos: a, size: b - a};
+        }
+        pointer-event(event) => {
+            if event.kind != PointerEventKind.down || event.button != PointerEventButton.left { return; }
+            root.focus();
+            self.drag-x = self.edge(self.dx, root.crop-width);
+            self.drag-y = self.edge(self.dy, root.crop-height);
+            if self.drag-x == 0 && self.drag-y == 0
+                && (self.dx < 0px || self.dx > root.crop-width || self.dy < 0px || self.dy > root.crop-height) {
+                Editor.crop.x = self.drag(Editor.crop.x, Editor.crop.width, Editor.source-width, 0,
+                    (self.dx - root.crop-width / 2) / self.width).pos;
+                Editor.crop.y = self.drag(Editor.crop.y, Editor.crop.height, Editor.source-height, 0,
+                    (self.dy - root.crop-height / 2) / self.height).pos;
+            }
+            self.initial = Editor.crop;
+        }
+        moved => {
+            if !self.pressed { return; }
+            let x = self.drag(self.initial.x, self.initial.width, Editor.source-width,
+                self.drag-x, (self.mouse-x - self.pressed-x) / self.width);
+            let y = self.drag(self.initial.y, self.initial.height, Editor.source-height,
+                self.drag-y, (self.mouse-y - self.pressed-y) / self.height);
+            Editor.crop = {x: x.pos, y: y.pos, width: x.size, height: y.size};
+        }
+    }
+}
+
+export component CropPanel inherits VerticalLayout {
+    in property <bool> compact;
+    callback focus-player;
+    vertical-stretch: 1; min-height: 0px;
+    spacing: root.compact ? 5px : 10px;
+    HorizontalLayout {
+        height: 24px;
+        Caption { text: "Aspect ratio"; horizontal-stretch: 1; }
+        Action {
+            label: "Reset crop"; hint: self.label; quiet: true;
+            height: 24px; icon-only: true; icon-size: 15px; enabled: Editor.crop-mode != CropMode.original;
+            symbol: @image-url("../../../../assets/icons/reset-trim.svg");
+            clicked => { Editor.select-crop(CropMode.original, 100); root.focus-player(); }
+        }
+    }
+    HorizontalLayout {
+        spacing: 6px; height: root.compact ? 44px : 54px;
+        accessible-role: radio-group; accessible-label: "Aspect ratio";
+        for option in [
+            {mode: CropMode.original, label: "Original", width: 23px},
+            {mode: CropMode.portrait, label: "9:16", width: 10px},
+            {mode: CropMode.square, label: "1:1", width: 16px},
+            {mode: CropMode.free, label: "Free", width: 0px}
+        ]: Action {
+            label: option.label; display-text: ""; height: parent.height;
+            min-width: 0px; preferred-width: 0px; horizontal-stretch: 1;
+            accessible-role: radio-button; accessible-checkable: true; accessible-checked: self.selected;
+            selected: Editor.crop-mode == option.mode;
+            border-width: 1px; border-color: self.selected ? Theme.accent : Theme.border;
+            background: self.focus-visible || self.hovered ? Theme.raised-hover
+                : self.selected ? Theme.accent.with-alpha(0.09) : Theme.field;
+            clicked => {
+                Editor.select-crop(option.mode, Editor.crop-zoom);
+                if !self.focus-visible { root.focus-player(); }
+            }
+            if option.mode != CropMode.free: Rectangle {
+                y: (parent.height - 34px) / 2; height: 16px;
+                width: option.width;
+                border-radius: 2px; border-width: 1.5px; border-color: parent.selected ? Theme.accent : Theme.muted;
+            }
+            if option.mode == CropMode.free: Image {
+                y: (parent.height - 38px) / 2; width: 20px; height: 20px;
+                source: @image-url("../../../../assets/icons/fullscreen.svg");
+                colorize: parent.selected ? Theme.accent : Theme.text;
+            }
+            Text {
+                y: parent.height / 2 + 1px; height: 18px; horizontal-alignment: center;
+                text: option.label; font-size: 12px; font-weight: 600; color: parent.selected ? Theme.accent : Theme.text;
+            }
+        }
+    }
+    if Editor.crop-mode != CropMode.original: HorizontalLayout {
+        height: 24px;
+        Caption { text: "Crop size"; }
+        Caption {
+            text: "\{Editor.crop.width} × \{Editor.crop.height} px";
+            color: Theme.text; horizontal-alignment: right;
+        }
+    }
+    if !Editor.free-crop && Editor.crop-mode != CropMode.original: VerticalLayout {
+        spacing: 2px;
+        Caption { text: "Zoom"; }
+        RecordingLevel {
+            label: "Crop zoom"; minimum: 100; maximum: 300; value: Editor.crop-zoom; live: true;
+            adjusted(value) => { Editor.select-crop(Editor.crop-mode, value); }
+        }
+    }
+    if Editor.preview-crop || Editor.crop-mode == CropMode.original: Text {
+        text: Editor.preview-crop ? "Choose Adjust crop to return to the frame."
+            : "Choose a ratio or Free to start cropping.";
+        color: Theme.muted; font-size: 12px; wrap: word-wrap;
+    }
+    Rectangle { min-height: 0px; vertical-stretch: 1; }
+}

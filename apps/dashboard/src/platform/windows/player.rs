@@ -18,7 +18,7 @@ use windows::Win32::{
         MF_MEDIA_ENGINE_CALLBACK, MF_MEDIA_ENGINE_EVENT_CANPLAY, MF_MEDIA_ENGINE_EVENT_ERROR,
         MF_MEDIA_ENGINE_EVENT_FIRSTFRAMEREADY, MF_MEDIA_ENGINE_EVENT_STREAMRENDERINGERROR,
         MF_MEDIA_ENGINE_PLAYBACK_HWND, MF_VERSION, MFCreateAttributes, MFSTARTUP_FULL, MFShutdown,
-        MFStartup,
+        MFStartup, MFVideoNormalizedRect,
     },
     System::{
         Com::{CLSCTX_INPROC_SERVER, CoCreateInstance},
@@ -73,7 +73,9 @@ impl IMFMediaEngineNotify_Impl for Notify_Impl {
     }
 }
 
+mod crop;
 mod edge;
+mod overlay;
 
 struct Surface(HWND);
 
@@ -254,6 +256,8 @@ pub struct Player {
     bounds: [i32; 4],
     cutouts: [Option<OverlayCutout>; 2],
     aspect: Option<f64>,
+    crop: MFVideoNormalizedRect,
+    guides: Option<crop::Guides>,
     visible: bool,
     probe: Option<HWND>,
 }
@@ -299,6 +303,8 @@ impl Player {
             bounds: [0; 4],
             cutouts: [None, None],
             aspect: None,
+            crop: MFVideoNormalizedRect::default(),
+            guides: None,
             visible: false,
             probe,
         })
@@ -307,7 +313,17 @@ impl Player {
     fn resize(&mut self, ui: &impl PlaybackView) -> Result<()> {
         let scale = ui.window().scale_factor();
         let [x, y, width, height] = ui.video_rect().map(|px| (px * scale).round() as i32);
-        let bounds = if let Some(aspect) = self.aspect {
+        let frame = ui.editor().get_video_frame();
+        let crop = MFVideoNormalizedRect {
+            left: frame.x,
+            top: frame.y,
+            right: (frame.x + frame.width).min(1.),
+            bottom: (frame.y + frame.height).min(1.),
+        };
+        let aspect = (frame.aspect > 0.)
+            .then_some(f64::from(frame.aspect))
+            .or(self.aspect);
+        let bounds = if let Some(aspect) = aspect {
             let w = width
                 .min((f64::from(height) * aspect).round() as i32)
                 .max(1);
@@ -338,6 +354,8 @@ impl Player {
             if self.visible {
                 super::backdrop::fill(hwnd(ui)?, previous, ui.theme().get_player());
             }
+        }
+        if moved || crop != self.crop {
             let rect = RECT {
                 left: 0,
                 top: 0,
@@ -347,8 +365,9 @@ impl Player {
             unsafe {
                 self.playback
                     .engine
-                    .UpdateVideoStream(None, Some(&rect), None)?
+                    .UpdateVideoStream(Some(&crop), Some(&rect), None)?
             };
+            self.crop = crop;
             self.bounds = bounds;
         }
         let cutouts = ui.overlays().map(|overlay| {
@@ -384,6 +403,7 @@ impl Player {
             self.surface.set_cutouts(width, height, openings)?;
             self.cutouts = cutouts;
         }
+        self.update_guides(ui, moved, region_changed)?;
         if self.visible && (moved || region_changed) {
             repaint_exposed(ui, previous);
         }

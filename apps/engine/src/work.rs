@@ -462,6 +462,7 @@ mod tests {
                 start_us: 0,
                 end_us: 1000,
                 audio: None,
+                crop: None,
                 levels: vec![],
                 quality: clipp_protocol::Quality::Balanced,
                 limit_mb: None,

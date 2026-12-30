@@ -3,7 +3,9 @@ import { Store } from "../shared/models.slint";
 
 export component RecordingLevel inherits Rectangle {
     in property <string> label;
+    in property <float> minimum: 0;
     in property <float> maximum: 100;
+    private property <float> span: root.maximum - root.minimum;
     in property <bool> live;
     in property <bool> enabled: Store.connected;
     callback adjusted(int);
@@ -12,7 +14,7 @@ export component RecordingLevel inherits Rectangle {
     private property <bool> focused: keys.has-focus && !root.pointer-focus;
     private property <bool> active: mouse.has-hover || mouse.pressed || root.focused;
     private property <length> grab-offset;
-    private property <float> pointer-level: clamp(round(root.maximum * (mouse.mouse-x - track.x - root.grab-offset) / max(1px, track.width)), 0, root.maximum);
+    private property <float> pointer-level: clamp(root.minimum + round(root.span * (mouse.mouse-x - track.x - root.grab-offset) / max(1px, track.width)), root.minimum, root.maximum);
     // Preview the drag locally and commit once, even if a status refresh arrives mid-drag.
     private property <float> level: mouse.pressed ? root.pointer-level : round(root.value);
     min-width: 100px;
@@ -25,7 +27,7 @@ export component RecordingLevel inherits Rectangle {
     accessible-enabled: root.enabled;
     accessible-orientation: horizontal;
     accessible-value: root.level;
-    accessible-value-minimum: 0;
+    accessible-value-minimum: root.minimum;
     accessible-value-maximum: root.maximum;
     accessible-value-step: 1;
     accessible-action-set-value(v) => { if v.is-float() { root.commit(v.to-float()); } }
@@ -33,7 +35,7 @@ export component RecordingLevel inherits Rectangle {
     accessible-action-decrement => { root.commit(root.value - 1); }
 
     function commit(v: float) {
-        let next = clamp(round(v), 0, root.maximum);
+        let next = clamp(round(v), root.minimum, root.maximum);
         if root.enabled && next != root.value {
             if root.live {
                 root.adjusted(next);
@@ -52,7 +54,7 @@ export component RecordingLevel inherits Rectangle {
             y: (parent.height - self.height) / 2;
             height: 4px; border-radius: 2px; background: Theme.focus-fill;
             fill := Rectangle {
-                x: 0px; width: parent.width * root.level / root.maximum;
+                x: 0px; width: parent.width * (root.level - root.minimum) / root.span;
                 height: parent.height; border-radius: 2px; background: Theme.accent;
             }
         }
@@ -77,7 +79,7 @@ export component RecordingLevel inherits Rectangle {
                     if event.kind == PointerEventKind.down {
                         root.pointer-focus = true;
                         keys.focus();
-                        let offset = self.mouse-x - track.x - track.width * root.value / root.maximum;
+                        let offset = self.mouse-x - track.x - track.width * (root.value - root.minimum) / root.span;
                         root.grab-offset = abs(offset) <= 7px ? offset : 0px;
                         if root.live { root.commit(root.pointer-level); }
                     }
@@ -92,7 +94,7 @@ export component RecordingLevel inherits Rectangle {
                 root.pointer-focus = false;
                 if event.text == Key.LeftArrow || event.text == Key.DownArrow { root.commit(root.value - 1); }
                 else if event.text == Key.RightArrow || event.text == Key.UpArrow { root.commit(root.value + 1); }
-                else if event.text == Key.Home { root.commit(0); }
+                else if event.text == Key.Home { root.commit(root.minimum); }
                 else if event.text == Key.End { root.commit(root.maximum); }
                 else { return reject; }
                 return accept;

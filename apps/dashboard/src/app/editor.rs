@@ -1,4 +1,5 @@
 mod copy_tick;
+mod crop;
 mod mixer;
 mod output;
 mod preview;
@@ -8,7 +9,7 @@ pub(super) use retry::Retry;
 
 use super::{App, message};
 use crate::{
-    Dashboard, Editor, Store,
+    Dashboard, Editor, EditorTab, Store,
     features::library::timestamp,
     platform::filmstrip::{self, Filmstrip, Info, Sample},
 };
@@ -205,7 +206,7 @@ impl App {
         editor.set_quality(1);
         editor.set_size_index(0);
         editor.set_custom_size("25".into());
-        editor.set_mixer_open(false);
+        editor.invoke_select_panel(EditorTab::Clip);
         editor.set_adjusted(false);
         editor.set_faders(Default::default());
         editor.set_track(0);
@@ -307,6 +308,7 @@ impl App {
                         .chain(["No audio".into()])
                         .collect::<Vec<_>>();
                     editor.set_tracks(ModelRc::new(VecModel::from(tracks)));
+                    crop::setup(&editor, info.size);
                     mixer::reset(&editor, &info);
                     edit.range.frame = info.frame_us;
                     edit.info = Some(info);
@@ -717,6 +719,7 @@ mod tests {
             .to_vec(),
         )));
         let info = Info {
+            size: Default::default(),
             frame_us: 33333.,
             audio: ["Recording mix", "Game", "Microphone", "Discord"]
                 .into_iter()
@@ -923,6 +926,7 @@ mod tests {
             edit.view = (3_003_000, 4_504_500);
             edit.show_view(&editor);
             edit.info = Some(Info {
+                size: Default::default(),
                 frame_us: edit.range.frame,
                 mix: Default::default(),
                 audio: vec![(1, "Game".into())],

@@ -1238,7 +1238,7 @@ fn locked_legacy_screenshot_can_retry_budget_eviction() {
 #[test]
 fn edits_keep_sources_and_only_publish_verified_outputs() {
     use crate::work::Render;
-    use clipp_protocol::{ClipEdit, EditAudio, EditOutput, Quality, RenderState};
+    use clipp_protocol::{ClipEdit, Crop, CropAspect, EditAudio, EditOutput, Quality, RenderState};
     let (ffmpeg, ffprobe) = media_tools();
     let dir = tempfile::tempdir().unwrap();
     let lib = Library::open(dir.path().into(), ffmpeg.clone(), ffprobe.clone()).unwrap();
@@ -1302,6 +1302,7 @@ fn edits_keep_sources_and_only_publish_verified_outputs() {
         start_us: 500_000,
         end_us: 4_500_000,
         audio: Some(EditAudio::Track(1)),
+        crop: None,
         levels: vec![],
         quality: Quality::High,
         limit_mb: Some(1),
@@ -1416,6 +1417,45 @@ fn edits_keep_sources_and_only_publish_verified_outputs() {
     };
     assert_eq!(audio_hash(&full), audio_hash(&original));
     assert_eq!(lib.probe(&full).unwrap().audio_tracks[1].name, "Track 2");
+    // A full-length crop must bypass H.264 stream copy, but can still copy AAC.
+    let portrait = Crop {
+        x: 438,
+        y: 0,
+        width: 202,
+        height: 360,
+        aspect: CropAspect::Portrait,
+    };
+    edit.crop = Some(Crop { x: 440, ..portrait });
+    assert_eq!(lib.render(&edit, &job).unwrap_err(), "Invalid video crop");
+    edit.crop = Some(portrait);
+    let RenderState::Clipboard(path) = lib.render(&edit, &job).unwrap() else {
+        panic!()
+    };
+    let size = lib.probe(&path).unwrap().size;
+    assert_eq!((size.width, size.height), (202, 360));
+    assert!((size.width as f32 * size.pixel_aspect / size.height as f32 - 9. / 16.).abs() < 0.001);
+    assert_eq!(audio_hash(&path), audio_hash(&original));
+
+    edit.limit_mb = Some(1);
+    edit.end_us = 2_000_000;
+    for (aspect, width, height) in [(CropAspect::Square, 240, 240), (CropAspect::Free, 414, 282)] {
+        edit.crop = Some(Crop {
+            x: 64,
+            y: 28,
+            width,
+            height,
+            aspect,
+        });
+        let RenderState::Clipboard(path) = lib.render(&edit, &job).unwrap() else {
+            panic!()
+        };
+        let size = lib.probe(&path).unwrap().size;
+        assert_eq!(
+            (size.width, size.height, size.pixel_aspect),
+            (width, height, 1.)
+        );
+    }
+    edit.crop = None;
     edit.audio = None;
     edit.limit_mb = None;
     edit.quality = Quality::Compact;

@@ -1,10 +1,59 @@
+import { Store } from "../shared/models.slint";
+
 export struct Fader { name: string, level: int, muted: bool, locked: bool, grouped: bool }
 
+export enum EditorTab { clip, crop, mixer }
+export enum CropMode { original, portrait, square, free }
+// Keep the selection in source pixels. Only the player uses normalized coordinates.
+export struct CropRect { x: int, y: int, width: int, height: int }
+export struct CropFrame { x: float, y: float, width: float, height: float, aspect: float }
+export struct CropGuide { x: length, y: length, width: length, height: length, ink: color }
+
 export global Editor {
+    in-out property <EditorTab> panel;
+    in property <int> source-width;
+    in property <int> source-height;
+    in property <float> source-aspect;
+    in-out property <CropRect> crop;
+    in-out property <CropMode> crop-mode;
+    in-out property <int> crop-zoom: 100;
+    in-out property <bool> preview-crop;
+    out property <bool> free-crop: self.crop-mode == CropMode.free;
+    out property <bool> cropped: self.active && self.ready
+        && (self.crop.width < self.source-width || self.crop.height < self.source-height);
+    out property <bool> framing: self.active && self.ready && self.panel == EditorTab.crop
+        && self.crop-mode != CropMode.original && !self.preview-crop && !Store.player-fullscreen;
+    pure callback fit-crop(CropRect, CropMode, int) -> CropRect;
+    pure callback crop-frame(CropRect, CropMode) -> CropFrame;
+    pure callback crop-guides(length, length, CropFrame, bool, color) -> [CropGuide];
+    out property <CropFrame> frame: self.cropped
+        ? self.crop-frame(self.crop, self.crop-mode) : {x: 0, y: 0, width: 1, height: 1, aspect: 0};
+    out property <CropFrame> video-frame: self.framing
+        ? {x: 0, y: 0, width: 1, height: 1, aspect: self.source-aspect} : self.frame;
+
+    public function select-crop(mode: CropMode, zoom: int) {
+        self.preview-crop = false;
+        self.crop-mode = mode;
+        self.crop-zoom = mode == CropMode.original || mode == CropMode.free ? 100 : zoom;
+        if mode == CropMode.original {
+            self.crop = {x: 0, y: 0, width: self.source-width, height: self.source-height};
+        } else if mode != CropMode.free {
+            self.crop = self.fit-crop(self.crop, mode, zoom);
+        }
+    }
+
+    public function select-panel(tab: EditorTab) {
+        self.panel = tab;
+        self.preview-crop = false;
+        if tab == EditorTab.crop && self.crop-mode == CropMode.original {
+            self.select-crop(CropMode.free, 100);
+        }
+    }
+
     in property <[Fader]> faders;
     in property <[int]> visible-faders;
     in property <bool> adjusted;
-    in-out property <bool> mixer-open;
+    out property <bool> mixer-open: self.panel == EditorTab.mixer;
     callback adjust(int, int);
     callback mute(int);
     callback reset-mix;

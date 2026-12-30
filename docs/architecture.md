@@ -290,11 +290,20 @@ scrubbing, the playhead follows the pointer directly. The player requests the
 latest preview frame when the previous seek finishes. Releasing the pointer
 seeks to the selected frame immediately.
 
-The dashboard sends the source ID, start and exclusive end in microseconds, audio choice, quality,
-optional size limit and destination to the engine. A single render can be queued
-or running. Its token and progress travel in Status independently of recorder
-notices. Closing the dashboard releases the preview and leaves the job with the
-library worker.
+The [crop editor](../apps/dashboard/src/app/editor/crop.rs) keeps the selection
+in source pixels after display rotation. The player maps that rectangle onto
+the picture inside any letterboxing. Slint handles input on all platforms.
+Windows draws the same guides over the native video in a click-through layer.
+
+The dashboard sends the source ID, start and exclusive end in microseconds,
+audio choice, quality, optional [crop](../crates/protocol/src/crop.rs), size
+limit and destination to the engine. The engine checks that the rectangle
+fits the source and uses even pixel coordinates and dimensions. FFmpeg crops
+before scaling and preserves the display ratio of fixed presets.
+
+Only one render can be queued or running. Its token and progress travel in
+Status independently of recorder notices. Closing the dashboard releases
+the preview and leaves the job with the library worker.
 
 The worker encodes H.264 and optional stereo AAC into a staging file. Keeping
 all tracks copies compatible AAC for full-length, uncapped exports. Trims and
@@ -308,7 +317,7 @@ is tied to one replay job in memory and never restored during recovery. [Editor]
 
 ### Editor audio
 
-For full-length uncapped edits, the worker can copy compatible H.264 at High
+For full-length uncapped edits without a crop, the worker can copy compatible H.264 at High
 or at Balanced up to 1080p. Copying stereo AAC requires an unchanged route and
 gain. A trim always re-encodes to avoid including audio before the selection.
 

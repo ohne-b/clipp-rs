@@ -260,10 +260,11 @@ also applies to fullscreen. Restore missing files and choose **Retry playback**.
 1. Open a [video](images/playback.png) and choose **Edit clip**.
 2. Drag the [selection handles](images/clip-editor.png) or move the playhead
    and press **I** for start and **O** for end. The end frame is excluded.
-3. Choose **Preview selection**. Space pauses or resumes. Select one audio track,
+3. To change the framing, open [**Crop**](#crop-a-clip) and choose **Free**, **9:16** or **1:1**.
+4. Choose **Preview selection**. Space pauses or resumes. Select one audio track,
    **No audio** or **Keep all tracks**. Choose **Mixer** to [adjust audio](#adjust-audio).
    Switch back to **Clip** to edit the title, quality and file size limit.
-4. Choose **High** for original resolution, **Balanced** for up to 1080p or
+5. Choose **High** for native resolution, **Balanced** for up to 1080p or
    **Compact** for up to 720p. **Custom** limits size to 1–4096 MB.
    If the clip won't fit, shorten it or raise the limit.
 
@@ -280,6 +281,23 @@ mutes apply. Video quality and the file size limit only affect MP4s.
 
 The original stays intact. Save and export can finish after the dashboard closes.
 Choose **Cancel** during rendering to stop the job.
+
+### Crop a clip
+
+Open [**Crop**](images/clip-crop.png) and drag the frame on the main video.
+The shaded area falls outside the saved clip.
+
+- **Free** starts with the whole picture or your current preset. Drag any
+  edge or corner to resize it.
+- **9:16** and **1:1** lock the shape. Use **Zoom** to adjust the size.
+- **Original** removes the crop and keeps your trim and audio edits.
+
+Click inside the frame to move it with the arrow keys. In **Free** mode,
+**Shift + arrow keys** resizes it by two pixels.
+
+Choose **Preview selection** to play the result and **Adjust crop** to return
+to the frame. Saving, exporting an MP4 and copying a file use the same crop
+throughout the selection. Audio exports ignore it.
 
 ### Adjust audio
 
