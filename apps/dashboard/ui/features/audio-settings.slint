@@ -22,6 +22,8 @@ component ToggleRow inherits SettingRow {
 export component AudioSettings inherits VerticalLayout {
     private property <bool> app-audio: Store.has-preferences && Store.app-audio-index >= 0
         && Store.system-index == Store.app-audio-index;
+    private property <bool> device-audio: Store.has-preferences && !root.app-audio
+        && (Store.output-devices.length > 1 || Store.audio-devices.length > 0);
     spacing: 12px; alignment: start;
 
     GroupLabel { text: "AUDIO SOURCES"; }
@@ -146,6 +148,44 @@ export component AudioSettings inherits VerticalLayout {
             Action {
                 label: "Choose application"; enabled: Store.audio-apps.length < 8;
                 clicked => { Store.add-audio-app(); }
+            }
+        }
+    }
+
+    if root.device-audio: GroupLabel { text: "ADDITIONAL OUTPUT DEVICES"; }
+    if root.device-audio: SettingsGroup {
+        for device[i] in Store.audio-devices: SettingRow {
+            label: device.name;
+            HorizontalLayout {
+                spacing: 8px;
+                RecordingLevel { label: device.name + " level"; value <=> device.volume; }
+                Action {
+                    label: "Remove " + device.name; icon-only: true; quiet: true;
+                    symbol: @image-url("../../../../assets/icons/x.svg");
+                    clicked => { Store.remove-audio-device(i); Store.save-settings(); }
+                }
+            }
+        }
+        SettingRow {
+            label: "Record another device"; last: true;
+            HorizontalLayout {
+                spacing: 6px;
+                DropDown {
+                    model: Store.output-devices; current-index: 0;
+                    accessible-label: "Record another device";
+                    enabled: Store.audio-devices.length < 8;
+                    selected(index) => {
+                        if index > 0 {
+                            Store.add-audio-device(index - 1);
+                            self.current-index = 0;
+                        }
+                    }
+                }
+                Action {
+                    label: "Refresh output devices"; icon-only: true; quiet: true;
+                    symbol: @image-url("../../../../assets/icons/refresh.svg");
+                    clicked => { Store.refresh-sources(); }
+                }
             }
         }
     }

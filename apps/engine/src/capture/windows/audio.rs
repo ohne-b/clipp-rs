@@ -1,7 +1,8 @@
 use crate::capture::tracks::{self, Track};
 use anyhow::{Context, Result, bail};
 use clipp_protocol::{
-    APPLICATION_AUDIO, ApplicationAudio, Choice, Preferences, RecordingOptions, Settings,
+    APPLICATION_AUDIO, ApplicationAudio, Choice, DeviceAudio, Preferences, RecordingOptions,
+    Settings,
 };
 use cpal::{
     Device, FromSample, Sample, SampleFormat, SizedSample, Stream, StreamConfig,
@@ -257,11 +258,24 @@ impl Input {
     }
 }
 
+/// Where an endpoint's samples go before the tracks are interleaved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Bus {
+    System,
+    Microphone,
+    /// An additional output device with its own track.
+    Device(usize),
+}
+
 #[derive(Default)]
 struct MixerPreferences {
     talk_key: u16,
     applications: Vec<ApplicationAudio>,
     game_volume: Option<u8>,
+    /// Additional output devices with their saved positions.
+    devices: Vec<(usize, DeviceAudio)>,
+    /// Without separate tracks, these devices join the system audio.
+    split_devices: bool,
 }
 
 impl MixerPreferences {
@@ -271,13 +285,14 @@ impl MixerPreferences {
             talk_key: prefs.map_or(0, |p| p.talk_key),
             applications: process.map(|p| p.applications.clone()).unwrap_or_default(),
             game_volume: process.and_then(|p| p.game_volume),
+            ..Default::default()
         }
     }
 }
 
 struct MixerInputs<T> {
     // Drop CPAL streams before the process mix releases the thread's COM apartment.
-    devices: Vec<(T, f32, bool, bool)>,
+    devices: Vec<(T, f32, bool, Bus)>,
     apps: Option<applications::ProcessMix>,
 }
 
@@ -293,16 +308,20 @@ impl<T> MixerInputs<T> {
     ) -> Result<Self> {
         let process_capture = desktop == APPLICATION_AUDIO;
         // CPAL accepts an existing MTA, but its default STA blocks process loopback.
-        let apps = if process_capture
-            && (!prefs.applications.is_empty() || prefs.game_volume.is_some())
-        {
-            Some(
-                applications::ProcessMix::new(prefs.applications, game, prefs.game_volume, origin)
+        let apps =
+            if process_capture && (!prefs.applications.is_empty() || prefs.game_volume.is_some()) {
+                Some(
+                    applications::ProcessMix::new(
+                        prefs.applications.clone(),
+                        game,
+                        prefs.game_volume,
+                        origin,
+                    )
                     .context("Application audio")?,
-            )
-        } else {
-            None
-        };
+                )
+            } else {
+                None
+            };
         let mut devices = Vec::new();
         for (name, output, volume, mono) in [
             (desktop, true, options.system_volume, false),
@@ -313,7 +332,17 @@ impl<T> MixerInputs<T> {
             }
             let device = open_device(name, output, if output { 0 } else { prefs.talk_key })
                 .context("Opening WASAPI endpoint")?;
-            devices.push((device, f32::from(volume) / 100.0, mono, output));
+            let bus = if output { Bus::System } else { Bus::Microphone };
+            devices.push((device, f32::from(volume) / 100.0, mono, bus));
+        }
+        for (index, extra) in prefs.devices.iter().filter(|_| !process_capture) {
+            let device = open_device(&extra.name, true, 0).context("Opening WASAPI endpoint")?;
+            let bus = if prefs.split_devices {
+                Bus::Device(*index)
+            } else {
+                Bus::System
+            };
+            devices.push((device, f32::from(extra.volume) / 100.0, false, bus));
         }
         Ok(Self { devices, apps })
     }
@@ -334,6 +363,7 @@ pub(super) fn interleave(
     system: &Block,
     mic: &Block,
     processes: &[Block],
+    devices: &[Block],
     bytes: &mut [u8],
 ) {
     for (i, frame) in bytes
@@ -357,6 +387,7 @@ pub(super) fn interleave(
                 Track::Microphone => mic[i],
                 Track::Game => processes[0][i],
                 Track::Application(index) => processes[index + 1][i],
+                Track::Device(index) => devices[*index][i],
             };
             if gain == 0. {
                 samples = [0.; 2];
@@ -390,9 +421,20 @@ impl Audio {
         let error = failure.clone();
         let (inputs, gains) = tracks::isolated_inputs(settings);
         let options = inputs.recording_options.unwrap_or_default();
-        let prefs = MixerPreferences::new(&inputs.desktop_audio, inputs.preferences.as_ref());
+        let mut prefs = MixerPreferences::new(&inputs.desktop_audio, inputs.preferences.as_ref());
         let layout = tracks::layout(settings);
         let tracks = layout.len();
+        prefs.devices = inputs
+            .output_devices()
+            .map(|(index, device)| (index, device.clone()))
+            .collect();
+        prefs.split_devices = layout.iter().any(|t| matches!(t, Track::Device(_)));
+        let mut extras = if prefs.split_devices {
+            let saved = settings.preferences.as_ref().map_or(0, |p| p.devices.len());
+            vec![[[0.; 2]; BLOCK]; saved]
+        } else {
+            vec![]
+        };
         // Slot zero stays reserved for the game even while no game is recognized.
         let mut processes = if layout
             .iter()
@@ -409,6 +451,16 @@ impl Audio {
         let desktop = settings.desktop_audio.clone();
         let microphone = settings.microphone.clone();
         let worker = thread::spawn(move || {
+            if desktop == "default" && !prefs.devices.is_empty() {
+                // The default endpoint is already the system audio. Opening it
+                // again by name would record the same sound twice.
+                let current = cpal::default_host()
+                    .default_output_device()
+                    .and_then(|device| device.name().ok());
+                prefs
+                    .devices
+                    .retain(|(_, device)| Some(&device.name) != current.as_ref());
+            }
             let inputs = MixerInputs::open(
                 &desktop,
                 &microphone,
@@ -458,24 +510,28 @@ impl Audio {
                     *error.lock().unwrap() = Some(format!("Application audio: {e:#}"));
                     break;
                 }
-                for (input, gain, mono, output) in &mut inputs.devices {
+                extras.fill([[0.; 2]; BLOCK]);
+                for (input, gain, mono, bus) in &mut inputs.devices {
                     input.queue.extend(input.receiver.try_iter());
                     while input.queue.len() > 128 {
                         input.queue.pop_front();
                     }
-                    if !*output && let Some(filter) = &mut filter {
+                    if *bus == Bus::Microphone
+                        && let Some(filter) = &mut filter
+                    {
                         filter.render(&mut input.queue, sample_index, &mut mic, *gain, *mono);
                         continue;
                     }
-                    mix_packets(
-                        &mut input.queue,
-                        sample_index,
-                        if *output { &mut system } else { &mut mic },
-                        *gain,
-                        *mono,
-                    );
+                    let block = match *bus {
+                        Bus::System => &mut system,
+                        Bus::Microphone => &mut mic,
+                        Bus::Device(index) => &mut extras[index],
+                    };
+                    mix_packets(&mut input.queue, sample_index, block, *gain, *mono);
                 }
-                interleave(&layout, &gains, &system, &mic, &processes, &mut bytes);
+                interleave(
+                    &layout, &gains, &system, &mic, &processes, &extras, &mut bytes,
+                );
                 if pipe
                     .write_all(&bytes[..count * STEREO_BYTES * tracks])
                     .is_err()
@@ -556,7 +612,147 @@ mod tests {
         assert!(inputs.apps.is_none());
         assert_eq!(
             inputs.devices,
-            [(0, 0.75, false, true), (0xA3, 0.5, true, false)]
+            [
+                (0, 0.75, false, Bus::System),
+                (0xA3, 0.5, true, Bus::Microphone)
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn additional_devices_join_the_system_mix_or_keep_their_own_tracks() -> Result<()> {
+        use clipp_protocol::AudioTracks;
+        let mut settings = Settings {
+            desktop_audio: "System".into(),
+            microphone: "mic".into(),
+            recording_options: Some(RecordingOptions {
+                system_volume: 50,
+                ..Default::default()
+            }),
+            preferences: Some(Preferences {
+                devices: [("Game", 80), ("System", 100), ("Chat", 0)]
+                    .map(|(name, volume)| DeviceAudio {
+                        name: name.into(),
+                        volume,
+                    })
+                    .into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let open = |settings: &Settings| {
+            let (inputs, gains) = tracks::isolated_inputs(settings);
+            let layout = tracks::layout(settings);
+            let mut prefs =
+                MixerPreferences::new(&inputs.desktop_audio, inputs.preferences.as_ref());
+            prefs.devices = inputs
+                .output_devices()
+                .map(|(index, device)| (index, device.clone()))
+                .collect();
+            prefs.split_devices = layout.iter().any(|t| matches!(t, Track::Device(_)));
+            let mut opened = vec![];
+            let inputs = MixerInputs::open(
+                &inputs.desktop_audio,
+                &inputs.microphone,
+                inputs.recording_options.unwrap_or_default(),
+                prefs,
+                Arc::default(),
+                Instant::now(),
+                |name, output, key| {
+                    assert_eq!((output, key), (name != "mic", 0));
+                    opened.push(name.to_owned());
+                    Ok(())
+                },
+            )?;
+            let routes: Vec<_> = inputs.devices.iter().map(|d| (d.1, d.3)).collect();
+            anyhow::Ok((opened, routes, layout, gains))
+        };
+
+        // One mix: each device keeps its level and the selected system device is opened once.
+        let (opened, routes, layout, gains) = open(&settings)?;
+        assert_eq!(opened, ["System", "mic", "Game", "Chat"]);
+        assert_eq!(
+            routes,
+            [
+                (0.5, Bus::System),
+                (1., Bus::Microphone),
+                (0.8, Bus::System),
+                (0., Bus::System)
+            ]
+        );
+        assert_eq!(layout, [Track::Mix]);
+        assert!(gains.is_empty());
+
+        // Separate tracks stay at unity until the mix. A zero level is never recorded.
+        settings.preferences.as_mut().unwrap().audio_tracks = AudioTracks::Separate;
+        let (_, routes, layout, gains) = open(&settings)?;
+        assert_eq!(
+            routes,
+            [
+                (1., Bus::System),
+                (1., Bus::Microphone),
+                (1., Bus::Device(0)),
+                (0., Bus::Device(2))
+            ]
+        );
+        assert_eq!(
+            layout,
+            [
+                Track::Mix,
+                Track::System,
+                Track::Microphone,
+                Track::Device(0),
+                Track::Device(2)
+            ]
+        );
+        assert_eq!(gains, [0.5, 1., 0.8, 0.]);
+        assert_eq!(
+            tracks::audio(&settings).names,
+            [
+                "Recording mix",
+                "System and applications",
+                "Microphone",
+                "Game",
+                "Chat"
+            ]
+        );
+
+        let tone = |level: f32| [[level; 2]; BLOCK];
+        let mut devices = vec![tone(0.); 3];
+        devices[0] = tone(0.5);
+        devices[2] = tone(0.75);
+        let mut bytes = vec![0; BLOCK * STEREO_BYTES * layout.len()];
+        interleave(
+            &layout,
+            &gains,
+            &tone(0.25),
+            &tone(0.),
+            &[],
+            &devices,
+            &mut bytes,
+        );
+        let first: Vec<_> = bytes[..STEREO_BYTES * layout.len()]
+            .chunks_exact(STEREO_BYTES)
+            .map(|frame| f32::from_le_bytes(frame[..4].try_into().unwrap()))
+            .collect();
+        assert_eq!(first, [0.25 * 0.5 + 0.5 * 0.8, 0.25, 0., 0.5, 0.]);
+
+        // Application capture replaces every output device.
+        settings.desktop_audio = APPLICATION_AUDIO.into();
+        let (opened, _, layout, _) = open(&settings)?;
+        assert_eq!(opened, ["mic"]);
+        assert_eq!(layout, [Track::Mix, Track::System, Track::Microphone]);
+
+        // Devices alone are enough to record sound.
+        settings.desktop_audio.clear();
+        settings.microphone.clear();
+        let (opened, _, layout, _) = open(&settings)?;
+        assert_eq!(opened, ["Game", "System", "Chat"]);
+        assert_eq!(layout.len(), 6);
+        assert_eq!(
+            tracks::recorded(&settings).unwrap().levels(),
+            [100, 0, 0, 80, 100, 0]
         );
         Ok(())
     }

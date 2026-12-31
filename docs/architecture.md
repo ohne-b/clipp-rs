@@ -132,7 +132,9 @@ segments already pruned.
 2. **Encode.** The [worker](../apps/engine/src/capture/windows/encoding.rs) selects
    the codec and input layout. The C adapter handles [encoder options](../apps/engine/src/capture/windows/encoding.h)
    and [HDR conversion](../apps/engine/src/capture/windows/hdr.h). WASAPI supplies
-   device or process-tree loopback and microphone audio. Apply [mic filtering](../apps/engine/src/capture/windows/audio/denoise.rs)
+   device or process-tree loopback and microphone audio. Additional output
+   devices are separate loopback endpoints that join the system audio or keep
+   their own tracks. Apply [mic filtering](../apps/engine/src/capture/windows/audio/denoise.rs)
    before mixing. [Track order](../apps/engine/src/capture/tracks.rs) follows
    the run settings. The save intent carries track names and recording levels
    across recovery without executable paths. See [media tools](media-tools.md) for clocks and limits.

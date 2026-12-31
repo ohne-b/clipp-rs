@@ -150,12 +150,22 @@ Test the mic for five seconds. Turn both sources off for silent video.
   Add an executable or pick from **Apps playing sound**. **Include game audio**
   follows the recognized game. Adjust each level separately. On Mac use
   [Selected applications](macos.md#audio) to pick from running apps.
+- On Windows, **Additional output devices** records more playback devices
+  beside **System audio**. Use it with a hardware or virtual mixer that
+  presents channels such as game, chat and music as separate outputs. Choose
+  one channel as **System audio** and add up to eight others, each with its
+  own level. **Mixed** combines them. **Separate** also gives every device a
+  track named after it, so you can rebalance or drop a channel
+  [later](#adjust-audio). A device also chosen as **System audio**, or
+  the Windows default while **System audio** follows it, is recorded once on
+  the system track. **Specific applications** replaces device capture.
+  Recording stops with an error if an added device is disconnected.
 - **Audio mix** keeps the original level at 100%. **Mono microphone** averages
   both channels. **Push to talk** records the mic only while you hold its key.
 - **Microphone noise suppression** reduces steady noise locally. It can soften
   speech, so try turning it off for music. Game audio stays unchanged.
 - **Audio tracks** defaults to **Mixed**. **Separate** adds system and microphone
-  tracks alongside the mix. With **Specific applications** on supported Windows
+  tracks alongside the mix, then one for each additional output device. With **Specific applications** on supported Windows
   and [Linux](linux.md) systems or **Selected applications** on macOS,
   **Per application** adds the game and microphone when enabled, then
   up to eight apps in selection order. The game takes priority if you also

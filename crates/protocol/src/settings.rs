@@ -127,6 +127,9 @@ pub struct Preferences {
     pub alternate_key: String,
     pub alternate_seconds: u32,
     pub applications: Vec<ApplicationAudio>,
+    /// Output endpoints recorded in addition to `Settings::desktop_audio`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub devices: Vec<DeviceAudio>,
     pub game_volume: Option<u8>,
     pub talk_key: u16,
     #[serde(rename = "separate_tracks")]
@@ -164,11 +167,23 @@ impl<'de> Deserialize<'de> for AudioTracks {
 }
 
 pub const MAX_AUDIO_APPLICATIONS: usize = 8;
+pub const MAX_AUDIO_DEVICES: usize = 8;
+// The mix, then either game and microphone with each application, or system
+// and microphone with each additional device.
 pub const MAX_AUDIO_TRACKS: usize = MAX_AUDIO_APPLICATIONS + 3;
+const _: () = assert!(MAX_AUDIO_DEVICES + 3 <= MAX_AUDIO_TRACKS);
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApplicationAudio {
     pub executable: std::path::PathBuf,
+    pub volume: u8,
+}
+
+/// A named output endpoint, such as one channel of a hardware or virtual mixer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeviceAudio {
+    pub name: String,
     pub volume: u8,
 }
 
@@ -289,6 +304,21 @@ impl Settings {
             })
     }
 
+    /// Additional output devices for this run, with their saved positions.
+    /// Application capture replaces device capture, and a preset can select
+    /// one of these devices as system audio. It is then recorded once.
+    pub fn output_devices(&self) -> impl Iterator<Item = (usize, &DeviceAudio)> {
+        let devices = self
+            .preferences
+            .as_ref()
+            .filter(|_| cfg!(windows) && self.desktop_audio != crate::APPLICATION_AUDIO)
+            .map_or(&[][..], |p| &p.devices);
+        devices
+            .iter()
+            .enumerate()
+            .filter(|(_, d)| d.name != self.desktop_audio)
+    }
+
     pub fn retention_days(&self) -> u32 {
         self.trash_retention_days.unwrap_or(30)
     }
@@ -348,6 +378,22 @@ impl Settings {
                         && keys.insert(crate::executable_key(&a.executable))
                         && a.volume <= 100,
                     "Choose distinct local audio applications with levels from 0 to 100"
+                );
+            }
+            ensure!(
+                p.devices.len() <= MAX_AUDIO_DEVICES,
+                "Remove an output device before adding another"
+            );
+            let mut names = std::collections::BTreeSet::new();
+            for d in &p.devices {
+                ensure!(
+                    !d.name.trim().is_empty()
+                        && d.name.len() <= 1024
+                        && !d.name.contains(char::is_control)
+                        && !matches!(d.name.as_str(), "default" | crate::APPLICATION_AUDIO)
+                        && names.insert(d.name.as_str())
+                        && d.volume <= 100,
+                    "Choose distinct output devices with levels from 0 to 100"
                 );
             }
             ensure!(
@@ -586,6 +632,57 @@ mod tests {
                 saved
             );
         }
+    }
+
+    #[test]
+    fn additional_devices_are_optional_distinct_and_recorded_once() {
+        let saved = serde_json::to_string(&Preferences::default()).unwrap();
+        assert!(!saved.contains("devices"));
+        let device = |name: &str, volume| DeviceAudio {
+            name: name.into(),
+            volume,
+        };
+        let mut settings = Settings {
+            desktop_audio: "System".into(),
+            preferences: Some(Preferences {
+                devices: vec![device("Game", 100), device("System", 50), device("Chat", 0)],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        settings.validate().unwrap();
+        let round_trip: Settings =
+            serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
+        assert_eq!(round_trip, settings);
+        let used = |s: &Settings| s.output_devices().map(|(i, _)| i).collect::<Vec<_>>();
+        assert_eq!(
+            used(&settings),
+            if cfg!(windows) { vec![0, 2] } else { vec![] }
+        );
+        settings.desktop_audio = crate::APPLICATION_AUDIO.into();
+        assert!(used(&settings).is_empty());
+        settings.desktop_audio.clear();
+        assert_eq!(used(&settings).len(), if cfg!(windows) { 3 } else { 0 });
+
+        fn devices(s: &mut Settings) -> &mut Vec<DeviceAudio> {
+            &mut s.preferences.as_mut().unwrap().devices
+        }
+        for invalid in [
+            device("Game", 100),
+            device("default", 100),
+            device(crate::APPLICATION_AUDIO, 100),
+            device(" ", 100),
+            device("Music", 101),
+        ] {
+            devices(&mut settings).push(invalid);
+            assert!(settings.validate().is_err());
+            devices(&mut settings).pop();
+        }
+        devices(&mut settings)
+            .extend((3..MAX_AUDIO_DEVICES).map(|i| device(&format!("Extra {i}"), 100)));
+        settings.validate().unwrap();
+        devices(&mut settings).push(device("Overflow", 100));
+        assert!(settings.validate().is_err());
     }
 
     #[test]

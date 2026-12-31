@@ -189,6 +189,16 @@ pub(crate) fn populate(ui: &Dashboard, settings: &Settings, sources: &mut Source
             AudioTracks::Separate => 1,
             AudioTracks::PerApplication => 2,
         });
+        store.set_audio_devices(ModelRc::new(VecModel::from(
+            p.devices
+                .iter()
+                .map(|d| crate::AudioApp {
+                    path: d.name.as_str().into(),
+                    name: d.name.as_str().into(),
+                    volume: f32::from(d.volume),
+                })
+                .collect::<Vec<_>>(),
+        )));
         store.set_audio_apps(ModelRc::new(VecModel::from(
             p.applications
                 .iter()
@@ -394,6 +404,14 @@ pub(crate) fn read(
                 volume: app.volume.round() as u8,
             })
             .collect();
+        p.devices = store
+            .get_audio_devices()
+            .iter()
+            .map(|device| clipp_protocol::DeviceAudio {
+                name: device.path.as_str().into(),
+                volume: device.volume.round() as u8,
+            })
+            .collect();
     }
     if let Some(encoding) = &mut settings.encoding {
         encoding.format = choice_with_extra(
@@ -475,7 +493,7 @@ pub(crate) fn apply_edit(
         &before.preferences,
         after.preferences,
     ) {
-        copy_changes!(c, b, a; library_folder, budget_gib, applications,
+        copy_changes!(c, b, a; library_folder, budget_gib, applications, devices,
             game_volume, talk_key, audio_tracks);
     }
     if let (Some(c), Some(b), Some(a)) = (
@@ -587,9 +605,27 @@ fn populate_sources(ui: &Dashboard, sources: &mut Sources, target: &str, desktop
         source_options(&mut sources.desktop_audio, desktop, "Current system audio");
     ui.set_system_options(options);
     ui.set_system_index(index);
+    let devices = std::iter::once(SharedString::from("Choose an output device"))
+        .chain(output_devices(sources).map(|device| device.label.as_str().into()))
+        .collect::<Vec<_>>();
+    ui.global::<Store>()
+        .set_output_devices(ModelRc::new(VecModel::from(devices)));
     let (index, options) = source_options(&mut sources.microphones, mic, "Current microphone");
     ui.set_mic_options(options);
     ui.set_mic_index(index);
+}
+
+/// Named output endpoints that can be recorded beside the system audio.
+/// Only the Windows recorder captures more than one output device.
+pub(crate) fn output_devices(sources: &Sources) -> impl Iterator<Item = &Choice> {
+    sources.desktop_audio.iter().filter(|choice| {
+        cfg!(windows)
+            && !matches!(
+                choice.id.as_str(),
+                "" | "default" | clipp_protocol::APPLICATION_AUDIO
+            )
+            && choice.label != "Current system audio"
+    })
 }
 
 fn choice<T: Copy>(values: &[T], index: i32, prior: T) -> T {

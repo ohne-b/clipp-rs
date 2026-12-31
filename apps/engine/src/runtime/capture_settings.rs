@@ -69,6 +69,7 @@ fn audio_changed(current: &Settings, next: &Settings, exe: Option<&std::path::Pa
         || current.microphone != next.microphone
         || a.talk_key != b.talk_key
         || a.applications != b.applications
+        || a.devices != b.devices
         || a.game_volume != b.game_volume
         || levels(current) != levels(next)
         || (current.game_presets != next.game_presets && preset(current) != preset(next))
@@ -81,6 +82,7 @@ fn keep_audio_selection(current: &mut Settings, next: &Settings) {
     let mut prefs = current.preferences.take().unwrap_or_default();
     let audio = next.preferences.as_ref().cloned().unwrap_or_default();
     prefs.applications = audio.applications;
+    prefs.devices = audio.devices;
     prefs.game_volume = audio.game_volume;
     prefs.talk_key = audio.talk_key;
     current.preferences = (prefs != Preferences::default()).then_some(prefs);
@@ -106,6 +108,7 @@ pub(super) fn same_stream(current: &Settings, next: &Settings) -> bool {
         && current.desktop_audio == next.desktop_audio
         && current.microphone == next.microphone
         && audio.applications == next_audio.applications
+        && audio.devices == next_audio.devices
         && audio.game_volume == next_audio.game_volume
         && audio.talk_key == next_audio.talk_key
         && audio.audio_tracks == next_audio.audio_tracks
@@ -216,6 +219,14 @@ mod tests {
         next.preferences.as_mut().unwrap().talk_key = 0xA5;
         assert!(audio_changed(&current, &next, None));
         keep_audio_selection(&mut current, &next);
+        let devices = &mut next.preferences.as_mut().unwrap().devices;
+        devices.push(clipp_protocol::DeviceAudio {
+            name: "Chat".into(),
+            volume: 100,
+        });
+        assert!(audio_changed(&current, &next, None));
+        keep_audio_selection(&mut current, &next);
+        assert!(!audio_changed(&current, &next, None));
         let exe = std::path::Path::new("/Games/Pilot");
         next.game_presets.push(clipp_protocol::GamePreset {
             executable: exe.into(),
@@ -250,6 +261,13 @@ mod tests {
             |s| s.recording_options.get_or_insert_default().capture_cursor = false,
             |s| s.preferences.get_or_insert_default().game_volume = Some(80),
             |s| s.preferences.get_or_insert_default().talk_key = 0xA3,
+            |s| {
+                let devices = &mut s.preferences.get_or_insert_default().devices;
+                devices.push(clipp_protocol::DeviceAudio {
+                    name: "Chat".into(),
+                    volume: 100,
+                })
+            },
             |s| {
                 s.preferences.get_or_insert_default().audio_tracks =
                     clipp_protocol::AudioTracks::Separate

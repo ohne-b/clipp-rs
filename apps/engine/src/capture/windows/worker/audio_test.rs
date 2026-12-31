@@ -137,6 +137,7 @@ fn encode(tools: &Path, settings: &Settings) -> Result<()> {
             &[[0.; 2]; BLOCK],
             &tone(600., 0.125),
             &sources,
+            &[],
             bytes,
         );
     }

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- feat: Record additional Windows output devices, such as the game, chat and music channels of a hardware or virtual mixer, each with its own level and optional separate track. ([#211](https://github.com/ohne-b/clipp-rs/pull/211))
 - feat: Record a display, window or game on macOS 15 and later. The Mac preview includes separate downloads for Apple silicon and Intel, menu bar controls, application audio and hardware encoding where available. ([#103](https://github.com/ohne-b/clipp-rs/pull/103))
 - feat: Open the most recent saved clip in a standalone player with an optional global shortcut. ([#208](https://github.com/ohne-b/clipp-rs/pull/208))
 

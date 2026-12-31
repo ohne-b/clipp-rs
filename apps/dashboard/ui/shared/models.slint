@@ -123,6 +123,10 @@ export global Store {
     callback choose-folder;
     callback add-audio-app;
     callback remove-audio-app(int);
+    in property <[string]> output-devices: ["Choose an output device"];
+    in-out property <[AudioApp]> audio-devices;
+    callback add-audio-device(int);
+    callback remove-audio-device(int);
     callback add-custom-game;
     callback open-game(string);
     callback export-card(string);

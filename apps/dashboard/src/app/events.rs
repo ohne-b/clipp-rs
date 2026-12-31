@@ -140,6 +140,48 @@ pub(super) fn attach(ui: &Dashboard, app: &Rc<RefCell<App>>) {
     });
     let weak = ui.as_weak();
     let state = Rc::downgrade(app);
+    ui.global::<crate::Store>().on_add_audio_device(move |i| {
+        let (Some(ui), Some(app)) = (weak.upgrade(), state.upgrade()) else {
+            return;
+        };
+        let app = app.borrow();
+        let Some(device) = crate::features::settings::output_devices(&app.sources).nth(i as usize)
+        else {
+            return;
+        };
+        let store = ui.global::<crate::Store>();
+        let mut devices: Vec<_> = store.get_audio_devices().iter().collect();
+        if devices.iter().any(|d| d.path.as_str() == device.id) {
+            message(&ui, "This output device is already recorded.");
+            return;
+        }
+        if devices.len() >= clipp_protocol::MAX_AUDIO_DEVICES {
+            message(&ui, "Remove an output device before adding another.");
+            return;
+        }
+        devices.push(crate::AudioApp {
+            path: device.id.as_str().into(),
+            name: device.label.as_str().into(),
+            volume: 100.0,
+        });
+        store.set_audio_devices(ModelRc::new(VecModel::from(devices)));
+        drop(app);
+        store.invoke_save_settings();
+    });
+    let weak = ui.as_weak();
+    ui.global::<crate::Store>()
+        .on_remove_audio_device(move |i| {
+            if let Some(ui) = weak.upgrade() {
+                let store = ui.global::<crate::Store>();
+                let mut devices: Vec<_> = store.get_audio_devices().iter().collect();
+                if (i as usize) < devices.len() {
+                    devices.remove(i as usize);
+                    store.set_audio_devices(ModelRc::new(VecModel::from(devices)));
+                }
+            }
+        });
+    let weak = ui.as_weak();
+    let state = Rc::downgrade(app);
     ui.global::<crate::Store>().on_test_mic(move || {
         let (Some(ui), Some(app)) = (weak.upgrade(), state.upgrade()) else {
             return;
@@ -854,6 +896,69 @@ impl App {
         }
         self.tick_player(ui);
     }
+}
+
+#[test]
+fn additional_output_devices_are_distinct_named_endpoints() -> anyhow::Result<()> {
+    use slint::Model;
+    use std::{cell::Cell, sync::mpsc};
+
+    let ui = crate::test_dashboard()?;
+    let app = super::bind_dashboard(&ui, None, mpsc::sync_channel(1).0, mpsc::channel().1);
+    let store = ui.global::<crate::Store>();
+    let choice = |id: &str, label: &str| clipp_protocol::Choice {
+        id: id.into(),
+        label: label.into(),
+    };
+    let mut outputs = vec![
+        choice("", "Off"),
+        choice("default", "Windows default"),
+        choice(clipp_protocol::APPLICATION_AUDIO, "Specific applications"),
+        choice("Missing", "Current system audio"),
+    ];
+    outputs.extend((0..=8).map(|i| choice(&format!("Output {i}"), &format!("Output {i}"))));
+    app.borrow_mut().sources.desktop_audio = outputs;
+    let saves = Rc::new(Cell::new(0));
+    let count = saves.clone();
+    store.on_save_settings(move || count.set(count.get() + 1));
+
+    store.invoke_add_audio_device(0);
+    let names = || {
+        let devices = store.get_audio_devices();
+        devices
+            .iter()
+            .map(|d| d.path.to_string())
+            .collect::<Vec<_>>()
+    };
+    if !cfg!(windows) {
+        assert!(names().is_empty());
+        return Ok(());
+    }
+    assert_eq!(names(), ["Output 0"]);
+    store.invoke_add_audio_device(0);
+    assert_eq!(ui.get_message(), "This output device is already recorded.");
+    for i in 1..=8 {
+        store.invoke_add_audio_device(i);
+    }
+    assert_eq!(
+        ui.get_message(),
+        "Remove an output device before adding another."
+    );
+    assert_eq!(names().len(), 8);
+    assert_eq!(saves.get(), 8);
+    store.invoke_remove_audio_device(0);
+    assert_eq!(names()[0], "Output 1");
+
+    let mut settings = clipp_protocol::Settings {
+        preferences: Some(Default::default()),
+        ..Default::default()
+    };
+    let app = app.borrow();
+    settings = crate::features::settings::read(&ui, settings, &app.sources, &app.settings_choices);
+    let saved = settings.preferences.unwrap().devices;
+    assert_eq!(saved.len(), 7);
+    assert_eq!((saved[0].name.as_str(), saved[0].volume), ("Output 1", 100));
+    Ok(())
 }
 
 #[test]

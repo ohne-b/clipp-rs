@@ -166,6 +166,7 @@ fn snapshot() -> String {
         level(&status.settings.desktop_audio, options.system_volume),
         level(&status.settings.microphone, options.mic_volume)
     );
+    let devices = status.settings.output_devices().count();
     if let Some(prefs) = status.settings.preferences {
         match prefs.audio_tracks {
             clipp_protocol::AudioTracks::Separate => report.push_str(", separate tracks"),
@@ -173,6 +174,9 @@ fn snapshot() -> String {
                 report.push_str(", per-application tracks")
             }
             clipp_protocol::AudioTracks::Mixed => {}
+        }
+        if devices > 0 {
+            let _ = write!(report, ", {devices} additional output devices");
         }
         if prefs.talk_key != 0 && !status.settings.microphone.is_empty() {
             report.push_str(", push to talk");

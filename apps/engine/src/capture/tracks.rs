@@ -9,10 +9,14 @@ pub(super) enum Track {
     Game,
     Microphone,
     Application(usize),
+    /// An additional output device, by its position in the saved list.
+    #[cfg(windows)]
+    Device(usize),
 }
 
 pub(super) fn layout(settings: &Settings) -> Vec<Track> {
-    if settings.desktop_audio.is_empty() && settings.microphone.is_empty() {
+    let silent = settings.desktop_audio.is_empty() && settings.microphone.is_empty();
+    if silent && settings.output_devices().next().is_none() {
         return vec![];
     }
     let mut tracks = vec![Track::Mix];
@@ -29,7 +33,11 @@ pub(super) fn layout(settings: &Settings) -> Vec<Track> {
                 tracks.extend((0..p.applications.len()).map(Track::Application));
             }
             // A game preset can override application capture with a device.
-            _ => tracks.extend([Track::System, Track::Microphone]),
+            _ => {
+                tracks.extend([Track::System, Track::Microphone]);
+                #[cfg(windows)]
+                tracks.extend(settings.output_devices().map(|(i, _)| Track::Device(i)));
+            }
         }
     }
     tracks
@@ -63,6 +71,8 @@ pub(super) fn recorded(settings: &Settings) -> Option<RecordedMix> {
                 Track::Microphone => options.mic_volume,
                 Track::Game => prefs.game_volume.unwrap_or(0),
                 Track::Application(i) => prefs.applications[i].volume,
+                #[cfg(windows)]
+                Track::Device(i) => prefs.devices[i].volume,
                 Track::Mix => unreachable!(),
             };
             let pre_fader = cfg!(any(windows, target_os = "linux"));
@@ -88,6 +98,10 @@ pub(super) fn isolated_inputs(settings: &Settings) -> (Settings, Vec<f32>) {
     let options = inputs.recording_options.get_or_insert_default();
     options.system_volume = unity(options.system_volume);
     options.mic_volume = unity(options.mic_volume);
+    #[cfg(windows)]
+    for device in &mut inputs.preferences.as_mut().unwrap().devices {
+        device.volume = unity(device.volume);
+    }
     if mix.system.is_some() {
         let prefs = inputs.preferences.as_mut().unwrap();
         prefs.game_volume = prefs.game_volume.map(unity);
@@ -106,6 +120,35 @@ pub(super) fn isolated_inputs(settings: &Settings) -> (Settings, Vec<f32>) {
     (inputs, gains)
 }
 
+/// Names are stored in save intents and MP4 titles. Keep private paths out
+/// and leave room for the suffix that separates equal names.
+fn source_name(names: &[String], label: &str, fallback: &str, index: usize) -> String {
+    let base: String = label
+        .chars()
+        .map(|c| match c {
+            '/' | '\\' | ':' => ' ',
+            c if c.is_control() => ' ',
+            c => c,
+        })
+        .collect();
+    let base: String = base.trim().chars().take(42).collect();
+    let base = if valid_track_name(base.trim_end()) {
+        base.trim_end().to_owned()
+    } else {
+        format!("{fallback} {}", index + 1)
+    };
+    let mut name = base.clone();
+    let mut n = 2;
+    while names
+        .iter()
+        .any(|existing| existing.eq_ignore_ascii_case(&name))
+    {
+        name = format!("{base} ({n})");
+        n += 1;
+    }
+    name
+}
+
 pub(super) fn audio(settings: &Settings) -> Audio {
     let mut names = Vec::<String>::new();
     for track in layout(settings) {
@@ -121,22 +164,12 @@ pub(super) fn audio(settings: &Settings) -> Audio {
                     .file_stem()
                     .and_then(|s| s.to_str())
                     .unwrap_or("");
-                let base: String = stem.trim().chars().take(42).collect();
-                let base = if valid_track_name(&base) {
-                    base
-                } else {
-                    format!("Application {}", index + 1)
-                };
-                let mut name = base.clone();
-                let mut n = 2;
-                while names
-                    .iter()
-                    .any(|existing| existing.eq_ignore_ascii_case(&name))
-                {
-                    name = format!("{base} ({n})");
-                    n += 1;
-                }
-                name
+                source_name(&names, stem, "Application", index)
+            }
+            #[cfg(windows)]
+            Track::Device(index) => {
+                let device = &settings.preferences.as_ref().unwrap().devices[index];
+                source_name(&names, &device.name, "Device", index)
             }
         };
         names.push(name);
@@ -198,4 +231,45 @@ fn isolated_capture_preserves_privacy_and_aggregate_levels() {
             .system_volume,
         50
     );
+}
+
+#[cfg(windows)]
+#[test]
+fn device_tracks_get_valid_distinct_names_without_separators() {
+    use clipp_protocol::{DeviceAudio, Preferences};
+    let names = [
+        "Chat Mic (2- TC-Helicon GoXLR)",
+        "Speakers (Interface: Line 1/2)",
+        "speakers (interface  line 1 2)",
+        "A very long endpoint name that a driver reports for one mixer channel",
+        "Microphone",
+        " \t ",
+    ];
+    let settings = Settings {
+        preferences: Some(Preferences {
+            audio_tracks: AudioTracks::Separate,
+            devices: names
+                .map(|name| DeviceAudio {
+                    name: name.into(),
+                    volume: 100,
+                })
+                .into(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let audio = audio(&settings);
+    assert_eq!(
+        audio.names[3..],
+        [
+            "Chat Mic (2- TC-Helicon GoXLR)",
+            "Speakers (Interface  Line 1 2)",
+            "speakers (interface  line 1 2) (2)",
+            "A very long endpoint name that a driver re",
+            "Microphone (2)",
+            "Device 6",
+        ]
+    );
+    assert!(audio.names.iter().all(|name| valid_track_name(name)));
+    assert!(audio.mix.unwrap().valid(audio.names.len()));
 }
