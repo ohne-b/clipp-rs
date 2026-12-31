@@ -12,6 +12,8 @@
 4. [Check your work](#validation) and open a PR against `main`. Explain what
    changed and why, and link any related issue. Describe **what you tested
    and what you observed**. Mention anything you couldn't check.
+5. If you used an AI agent, name the model and harness (the tool that ran
+   the model) on the last line of the PR description.
 
 For visible UI changes, attach **before and after screenshots** of the same
 view to the PR. Use synthetic media and hide private paths and window titles.
