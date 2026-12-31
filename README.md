@@ -79,3 +79,6 @@ Manrope and Tabler Icons. [Artwork and third-party licenses](NOTICE.md)
 </a>
 
 <a href="https://www.opensourcealternatives.to"><img src="https://www.opensourcealternatives.to/badge-osa.svg" alt="As seen on Open Source Alternatives"></a>
+
+> [!NOTE]
+> I created clipp-rs with help from AI.
